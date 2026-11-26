@@ -64,7 +64,8 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 			continue
 		}
 
-		exceptionFound, err := isResourceException(endpoints.Name, endpoints.Namespace, config.ExceptionServices)
+		serviceName := endpoints.Labels["kubernetes.io/service-name"]
+		exceptionFound, err := isResourceException(serviceName, endpoints.Namespace, config.ExceptionServices)
 		if err != nil {
 			return nil, err
 		}
@@ -73,7 +74,7 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 			continue
 		}
 
-		status := ResourceInfo{Name: endpoints.Labels["kubernetes.io/service-name"]}
+		status := ResourceInfo{Name: serviceName}
 
 		// Already reported as pending deletion, so don't report it a second time for its usage
 		if _, found := pendingDeletion[status.Name]; found {

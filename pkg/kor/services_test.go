@@ -395,6 +395,51 @@ func TestProcessNamespaceServicesPendingDeletion(t *testing.T) {
 	}
 }
 
+func TestServiceExceptionsMatchServiceName(t *testing.T) {
+	clientset := fake.NewClientset()
+
+	endpointSlices := []struct {
+		namespace string
+		service   string
+	}{
+		{"kube-system", "vpa-recommender"},
+		{"gmp-system", "alertmanager"},
+		{"gmp-system", "frontend"},
+		{"openshift-monitoring", "prometheus"},
+	}
+	for _, s := range endpointSlices {
+		slice := CreateTestEndpoint(s.namespace, s.service, 0, map[string]string{})
+		slice.Name = s.service + "-abcde"
+		_, err := clientset.DiscoveryV1().EndpointSlices(s.namespace).Create(context.TODO(), slice, v1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("Error creating fake endpoint slice: %v", err)
+		}
+	}
+
+	tests := []struct {
+		namespace string
+		expected  []string
+	}{
+		{"kube-system", nil},
+		{"gmp-system", []string{"frontend"}},
+		{"openshift-monitoring", nil},
+	}
+	for _, tt := range tests {
+		unused, err := processNamespaceServices(clientset, tt.namespace, &filters.Options{}, common.Opts{})
+		if err != nil {
+			t.Fatalf("Error retrieving unused services: %v", err)
+		}
+
+		var names []string
+		for _, r := range unused {
+			names = append(names, r.Name)
+		}
+		if !reflect.DeepEqual(names, tt.expected) {
+			t.Errorf("Namespace %s: expected unused services %v, got %v", tt.namespace, tt.expected, names)
+		}
+	}
+}
+
 func init() {
 	scheme.Scheme = runtime.NewScheme()
 	_ = appsv1.AddToScheme(scheme.Scheme)
