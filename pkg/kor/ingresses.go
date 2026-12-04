@@ -41,11 +41,12 @@ func retrieveUsedIngress(clientset kubernetes.Interface, namespace string, filte
 			continue
 		}
 
-		used := true
-
-		if ingress.Spec.DefaultBackend != nil {
-			used = validateServiceBackend(clientset, namespace, ingress.Spec.DefaultBackend)
+		if ingress.Spec.DefaultBackend != nil && validateServiceBackend(clientset, namespace, ingress.Spec.DefaultBackend) {
+			usedIngresses = append(usedIngresses, ingress.Name)
+			continue
 		}
+
+		used := ingress.Spec.DefaultBackend == nil
 		for _, rule := range ingress.Spec.Rules {
 			if rule.HTTP == nil {
 				used = true
