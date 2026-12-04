@@ -8,6 +8,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
@@ -112,6 +113,27 @@ func TestRetrieveUsedIngress(t *testing.T) {
 
 	if !contains(usedIngresses, "test-ingress-1") {
 		t.Error("Expected specific Ingress objects in the list")
+	}
+}
+
+func TestProcessNamespaceIngressesWithValidDefaultBackend(t *testing.T) {
+	service := CreateTestService(testNamespace, "default-service")
+	service.Spec.Ports = []corev1.ServicePort{{Port: 80}}
+	ingress := CreateTestIngress(testNamespace, "test-ingress", "missing-service", "test-secret", AppLabels)
+	path := &ingress.Spec.Rules[0].HTTP.Paths[0]
+	pathType := networkingv1.PathTypePrefix
+	path.PathType = &pathType
+	path.Backend.Service.Port.Number = 80
+	ingress.Spec.DefaultBackend = path.Backend.DeepCopy()
+	ingress.Spec.DefaultBackend.Service.Name = service.Name
+	clientset := fake.NewClientset(service, ingress)
+
+	unused, err := processNamespaceIngresses(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(unused) != 0 {
+		t.Fatalf("Ingress with an existing default backend was reported unused: %+v", unused)
 	}
 }
 
