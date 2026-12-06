@@ -75,6 +75,11 @@ func processStorageClasses(clientset kubernetes.Interface, filterOpts *filters.O
 			continue
 		}
 
+		if CheckFinalizers(sc.Finalizers, sc.DeletionTimestamp) {
+			unusedStorageClasses = append(unusedStorageClasses, ResourceInfo{Name: sc.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if sc.Labels["kor/used"] == "false" {
 			unusedStorageClasses = append(unusedStorageClasses, ResourceInfo{Name: sc.Name, Reason: "Marked with unused label"})
 			continue

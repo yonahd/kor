@@ -68,13 +68,13 @@ func retrieveUsedIngress(clientset kubernetes.Interface, namespace string, filte
 	return usedIngresses, nil
 }
 
-func retrieveIngressNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []string, error) {
+func retrieveIngressNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
 	ingresses, err := clientset.NetworkingV1().Ingresses(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
 
-	var unusedIngressNames []string
+	var unusedIngressNames []ResourceInfo
 	names := make([]string, 0, len(ingresses.Items))
 
 	for _, ingress := range ingresses.Items {
@@ -87,8 +87,13 @@ func retrieveIngressNames(clientset kubernetes.Interface, namespace string, filt
 			continue
 		}
 
+		if CheckFinalizers(ingress.Finalizers, ingress.DeletionTimestamp) {
+			unusedIngressNames = append(unusedIngressNames, ResourceInfo{Name: ingress.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if ingress.Labels["kor/used"] == "false" {
-			unusedIngressNames = append(unusedIngressNames, ingress.Name)
+			unusedIngressNames = append(unusedIngressNames, ResourceInfo{Name: ingress.Name, Reason: "Marked with unused label"})
 			continue
 		}
 		names = append(names, ingress.Name)
@@ -113,10 +118,7 @@ func processNamespaceIngresses(clientset kubernetes.Interface, namespace string,
 		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedIngressNames {
-		reason := "Marked with unused label"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
+	diff = append(diff, unusedIngressNames...)
 	if opts.DeleteFlag {
 		if diff, err = DeleteResource(diff, clientset, namespace, "Ingress", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete Ingress %s in namespace %s: %v\n", diff, namespace, err)

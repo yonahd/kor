@@ -33,6 +33,11 @@ func processNamespacePods(clientset kubernetes.Interface, namespace string, filt
 			continue
 		}
 
+		if CheckFinalizers(pod.Finalizers, pod.DeletionTimestamp) {
+			evictedPods = append(evictedPods, ResourceInfo{Name: pod.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if pod.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			evictedPods = append(evictedPods, ResourceInfo{Name: pod.Name, Reason: reason})

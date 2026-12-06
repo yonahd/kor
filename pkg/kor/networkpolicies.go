@@ -134,6 +134,11 @@ func processNamespaceNetworkPolicies(clientset kubernetes.Interface, namespace s
 			continue
 		}
 
+		if CheckFinalizers(netpol.Finalizers, netpol.DeletionTimestamp) {
+			unusedNetpols = append(unusedNetpols, ResourceInfo{Name: netpol.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if netpol.Labels["kor/used"] == "false" {
 			unusedNetpols = append(unusedNetpols, ResourceInfo{Name: netpol.Name, Reason: unusedLabelReason})
 			continue

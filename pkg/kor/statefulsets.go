@@ -51,6 +51,12 @@ func processNamespaceStatefulSets(clientset kubernetes.Interface, namespace stri
 
 		status := ResourceInfo{Name: statefulSet.Name}
 
+		if CheckFinalizers(statefulSet.Finalizers, statefulSet.DeletionTimestamp) {
+			status.Reason = pendingDeletionReason
+			statefulSetsWithoutReplicas = append(statefulSetsWithoutReplicas, status)
+			continue
+		}
+
 		if statefulSet.Labels["kor/used"] == "false" {
 			status.Reason = "Marked with unused label"
 			statefulSetsWithoutReplicas = append(statefulSetsWithoutReplicas, status)

@@ -211,6 +211,8 @@ kor [subcommand] --help
 | StorageClasses  | StorageClasses not used by any PVs / PVCs                                                                                                                                                                                         |                                                                                                                                                                       |
 | VolumeAttachments | VolumeAttachments referencing a non-existent Node, PV, or CSIDriver                                                                                                                                                               |
 
+Resources of these types (except Services) that are stuck in deletion on finalizers are also reported, with the reason `Pending deletion waiting for finalizers`. To list stuck resources of any type, use `kor finalizer`.
+
 ### Deleting Unused resources
 
 If you want to delete resources in an interactive way using Kor you can run:

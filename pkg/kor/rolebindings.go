@@ -102,6 +102,11 @@ func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace stri
 			continue
 		}
 
+		if CheckFinalizers(rb.Finalizers, rb.DeletionTimestamp) {
+			unusedRoleBindingNames = append(unusedRoleBindingNames, ResourceInfo{Name: rb.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if rb.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			unusedRoleBindingNames = append(unusedRoleBindingNames, ResourceInfo{Name: rb.Name, Reason: reason})

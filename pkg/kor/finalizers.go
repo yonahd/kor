@@ -18,6 +18,8 @@ import (
 	"github.com/yonahd/kor/pkg/filters"
 )
 
+const pendingDeletionReason = "Pending deletion waiting for finalizers"
+
 func CheckFinalizers(finalizers []string, deletionTimestamp *metav1.Time) bool {
 	if len(finalizers) > 0 && deletionTimestamp != nil {
 		return true
@@ -57,7 +59,7 @@ func retrievePendingDeletionResources(resourceTypes []*metav1.APIResourceList, d
 						}
 						finalizerInfo := ResourceInfo{
 							Name:   item.GetName(),
-							Reason: "Pending deletion waiting for finalizers",
+							Reason: pendingDeletionReason,
 						}
 						pendingDeletionResources[item.GetNamespace()][gvr] = append(pendingDeletionResources[item.GetNamespace()][gvr], finalizerInfo)
 					}

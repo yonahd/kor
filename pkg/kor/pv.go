@@ -33,6 +33,11 @@ func processPvs(clientset kubernetes.Interface, filterOpts *filters.Options) ([]
 			continue
 		}
 
+		if CheckFinalizers(pv.Finalizers, pv.DeletionTimestamp) {
+			unusedPvs = append(unusedPvs, ResourceInfo{Name: pv.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if pv.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			unusedPvs = append(unusedPvs, ResourceInfo{Name: pv.Name, Reason: reason})
