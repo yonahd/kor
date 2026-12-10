@@ -229,7 +229,7 @@ func resourceInfoContains(slice []ResourceInfo, item string) bool {
 }
 
 // Convert a slice of names into a map for fast lookup
-func convertNamesToPresenseMap(names []string, _ []string, err error) (map[string]bool, error) {
+func convertNamesToPresenseMap(names []string, _ []ResourceInfo, err error) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}

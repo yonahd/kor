@@ -44,7 +44,7 @@ func processNamespacePvcs(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	var unusedPvcNames []string
+	var unusedPvcNames []ResourceInfo
 	pvcNames := make([]string, 0, len(pvcs.Items))
 	for _, pvc := range pvcs.Items {
 		// Skip resources with ownerReferences if the general flag is set
@@ -56,8 +56,13 @@ func processNamespacePvcs(clientset kubernetes.Interface, namespace string, filt
 			continue
 		}
 
+		if CheckFinalizers(pvc.Finalizers, pvc.DeletionTimestamp) {
+			unusedPvcNames = append(unusedPvcNames, ResourceInfo{Name: pvc.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if pvc.Labels["kor/used"] == "false" {
-			unusedPvcNames = append(unusedPvcNames, pvc.Name)
+			unusedPvcNames = append(unusedPvcNames, ResourceInfo{Name: pvc.Name, Reason: "Marked with unused label"})
 			continue
 		}
 
@@ -75,10 +80,7 @@ func processNamespacePvcs(clientset kubernetes.Interface, namespace string, filt
 		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedPvcNames {
-		reason := "Marked with unused label"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
+	diff = append(diff, unusedPvcNames...)
 
 	if opts.DeleteFlag {
 		if diff, err = DeleteResource(diff, clientset, namespace, "PVC", opts.NoInteractive); err != nil {

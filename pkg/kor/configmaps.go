@@ -84,13 +84,13 @@ func retrieveUsedCM(clientset kubernetes.Interface, namespace string) ([]string,
 	return volumesCM, envCM, envFromCM, envFromInitContainerCM, nil
 }
 
-func retrieveConfigMapNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []string, error) {
+func retrieveConfigMapNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
 	configmaps, err := clientset.CoreV1().ConfigMaps(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
 
-	var unusedConfigmapNames []string
+	var unusedConfigmapNames []ResourceInfo
 	names := make([]string, 0, len(configmaps.Items))
 
 	for _, configmap := range configmaps.Items {
@@ -103,8 +103,13 @@ func retrieveConfigMapNames(clientset kubernetes.Interface, namespace string, fi
 			continue
 		}
 
+		if CheckFinalizers(configmap.Finalizers, configmap.DeletionTimestamp) {
+			unusedConfigmapNames = append(unusedConfigmapNames, ResourceInfo{Name: configmap.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if configmap.Labels["kor/used"] == "false" {
-			unusedConfigmapNames = append(unusedConfigmapNames, configmap.Name)
+			unusedConfigmapNames = append(unusedConfigmapNames, ResourceInfo{Name: configmap.Name, Reason: "Marked with unused label"})
 			continue
 		}
 
@@ -160,10 +165,7 @@ func processNamespaceCM(clientset kubernetes.Interface, namespace string, filter
 		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedConfigmapNames {
-		reason := "Marked with unused label"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
+	diff = append(diff, unusedConfigmapNames...)
 
 	if opts.DeleteFlag {
 		if diff, err = DeleteResource(diff, clientset, namespace, "ConfigMap", opts.NoInteractive); err != nil {

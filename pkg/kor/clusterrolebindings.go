@@ -71,6 +71,11 @@ func processClusterRoleBindings(clientset kubernetes.Interface, filterOpts *filt
 			continue
 		}
 
+		if CheckFinalizers(crb.Finalizers, crb.DeletionTimestamp) {
+			unusedClusterRoleBindingNames = append(unusedClusterRoleBindingNames, ResourceInfo{Name: crb.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if crb.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			unusedClusterRoleBindingNames = append(unusedClusterRoleBindingNames, ResourceInfo{Name: crb.Name, Reason: reason})
