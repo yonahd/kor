@@ -1,9 +1,11 @@
 name: Release Charts
 on:
   push:
-    tags:
-      - "v*"
-      - "kor-*"
+    branches:
+      - main
+    paths:
+      - "charts/**"
+
 jobs:
   chart-release:
     name: Chart Release
