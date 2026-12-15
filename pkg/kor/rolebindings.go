@@ -45,8 +45,12 @@ func isUsingValidServiceAccount(clientset kubernetes.Interface, namespace string
 		}
 
 		_, err := clientset.CoreV1().ServiceAccounts(sa.Namespace).Get(context.TODO(), sa.Name, metav1.GetOptions{})
+		if err == nil {
+			return true
+		}
 		// Only NotFound proves the service account is missing, so do not report the RoleBinding on other errors.
-		if err == nil || !apierrors.IsNotFound(err) {
+		if !apierrors.IsNotFound(err) {
+			fmt.Fprintf(os.Stderr, "Warning: failed to get ServiceAccount %s/%s, assuming it exists: %v\n", sa.Namespace, sa.Name, err)
 			return true
 		}
 	}

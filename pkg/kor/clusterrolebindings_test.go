@@ -3,16 +3,19 @@ package kor
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/kubernetes/scheme"
+	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
@@ -520,6 +523,51 @@ func TestProcessClusterRoleBindingsClusterRoleExistenceIgnoresFilters(t *testing
 				t.Errorf("Expected unused cluster role bindings %v, got %v", expected, got)
 			}
 		})
+	}
+}
+
+func TestProcessClusterRoleBindingsServiceAccountLookupError(t *testing.T) {
+	const otherNamespace = "other-namespace"
+
+	clientset := fake.NewClientset()
+
+	_, err := clientset.RbacV1().ClusterRoles().Create(context.TODO(), CreateTestClusterRole("existing-cluster-role", nil), v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake ClusterRole: %v", err)
+	}
+
+	// Reading service accounts of the other namespace is not allowed, so we cannot tell if "builder" exists.
+	clientset.PrependReactor("get", "serviceaccounts", func(action clienttesting.Action) (bool, runtime.Object, error) {
+		if action.GetNamespace() != otherNamespace {
+			return false, nil, nil
+		}
+		return true, nil, apierrors.NewForbidden(corev1.Resource("serviceaccounts"), "builder", errors.New("not allowed"))
+	})
+
+	clusterRoleBindings := map[string]string{
+		"lookup-forbidden": otherNamespace,
+		"lookup-not-found": testNamespace,
+	}
+	for name, namespace := range clusterRoleBindings {
+		clusterRoleBinding := CreateTestClusterRoleBindingRoleRef(namespace, name, "builder", CreateTestRoleRefForClusterRole("existing-cluster-role"))
+		_, err = clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), clusterRoleBinding, v1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("Error creating fake ClusterRoleBinding %s: %v", name, err)
+		}
+	}
+
+	unusedClusterRoleBindings, err := processClusterRoleBindings(clientset, &filters.Options{}, common.Opts{})
+	if err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+
+	var got []string
+	for _, crb := range unusedClusterRoleBindings {
+		got = append(got, crb.Name)
+	}
+	expected := []string{"lookup-not-found"}
+	if !stringSlicesEqual(got, expected) {
+		t.Errorf("Expected unused cluster role bindings %v, got %v", expected, got)
 	}
 }
 
