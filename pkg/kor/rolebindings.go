@@ -122,6 +122,11 @@ func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace stri
 			continue
 		}
 
+		if len(rb.Subjects) == 0 {
+			unusedRoleBindingNames = append(unusedRoleBindingNames, ResourceInfo{Name: rb.Name, Reason: "RoleBinding has no subjects"})
+			continue
+		}
+
 		serviceAccountSubjects := filterSubjects(rb.Subjects, "ServiceAccount")
 
 		// If other kinds (Users/Groups) are used, we assume they exists for now

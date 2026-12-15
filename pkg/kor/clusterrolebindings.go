@@ -96,6 +96,11 @@ func processClusterRoleBindings(clientset kubernetes.Interface, filterOpts *filt
 			continue
 		}
 
+		if len(crb.Subjects) == 0 {
+			unusedClusterRoleBindingNames = append(unusedClusterRoleBindingNames, ResourceInfo{Name: crb.Name, Reason: "ClusterRoleBinding has no subjects"})
+			continue
+		}
+
 		// Check if ClusterRoleBinding uses valid subjects (ServiceAccounts and/or Users/Groups)
 		if !isUsingValidServiceAccountClusterScoped(crb.Subjects, clientset) {
 			unusedClusterRoleBindingNames = append(unusedClusterRoleBindingNames, ResourceInfo{Name: crb.Name, Reason: "ClusterRoleBinding references a non-existing ServiceAccount"})

@@ -413,6 +413,46 @@ func TestGetUnusedRoleBindingsListsClusterRolesOnce(t *testing.T) {
 	}
 }
 
+func TestProcessNamespaceRoleBindingsWithoutSubjects(t *testing.T) {
+	clientset := fake.NewClientset()
+
+	_, err := clientset.RbacV1().Roles(testNamespace).Create(context.TODO(), CreateTestRole(testNamespace, "existing-role", nil), v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake Role: %v", err)
+	}
+
+	roleBindings := map[string]string{
+		"no-subjects":              "existing-role",
+		"no-subjects-missing-role": "missing-role",
+	}
+	for name, role := range roleBindings {
+		roleBinding := CreateTestRoleBinding(testNamespace, name, "unused", CreateTestRoleRef(role))
+		roleBinding.Subjects = nil
+		_, err = clientset.RbacV1().RoleBindings(testNamespace).Create(context.TODO(), roleBinding, v1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("Error creating fake RoleBinding %s: %v", name, err)
+		}
+	}
+
+	unusedRoleBindings, err := processNamespaceRoleBindings(clientset, testNamespace, testClusterRoleNames(t, clientset), &filters.Options{}, common.Opts{})
+	if err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+
+	got := make(map[string]string, len(unusedRoleBindings))
+	for _, rb := range unusedRoleBindings {
+		got[rb.Name] = rb.Reason
+	}
+	// A missing Role is reported first, as it is the more specific problem.
+	expected := map[string]string{
+		"no-subjects":              "RoleBinding has no subjects",
+		"no-subjects-missing-role": "RoleBinding references a non-existing Role",
+	}
+	if !reflect.DeepEqual(got, expected) {
+		t.Errorf("Expected unused role bindings %v, got %v", expected, got)
+	}
+}
+
 func init() {
 	scheme.Scheme = runtime.NewScheme()
 	_ = appsv1.AddToScheme(scheme.Scheme)

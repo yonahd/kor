@@ -571,6 +571,46 @@ func TestProcessClusterRoleBindingsServiceAccountLookupError(t *testing.T) {
 	}
 }
 
+func TestProcessClusterRoleBindingsWithoutSubjects(t *testing.T) {
+	clientset := fake.NewClientset()
+
+	_, err := clientset.RbacV1().ClusterRoles().Create(context.TODO(), CreateTestClusterRole("existing-cluster-role", nil), v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake ClusterRole: %v", err)
+	}
+
+	clusterRoleBindings := map[string]string{
+		"no-subjects":              "existing-cluster-role",
+		"no-subjects-missing-role": "missing-cluster-role",
+	}
+	for name, clusterRole := range clusterRoleBindings {
+		clusterRoleBinding := CreateTestClusterRoleBindingRoleRef(testNamespace, name, "unused", CreateTestRoleRefForClusterRole(clusterRole))
+		clusterRoleBinding.Subjects = nil
+		_, err = clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), clusterRoleBinding, v1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("Error creating fake ClusterRoleBinding %s: %v", name, err)
+		}
+	}
+
+	unusedClusterRoleBindings, err := processClusterRoleBindings(clientset, &filters.Options{}, common.Opts{})
+	if err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+
+	got := make(map[string]string, len(unusedClusterRoleBindings))
+	for _, crb := range unusedClusterRoleBindings {
+		got[crb.Name] = crb.Reason
+	}
+	// A missing ClusterRole is reported first, as it is the more specific problem.
+	expected := map[string]string{
+		"no-subjects":              "ClusterRoleBinding has no subjects",
+		"no-subjects-missing-role": "ClusterRoleBinding references a non-existing ClusterRole",
+	}
+	if !reflect.DeepEqual(got, expected) {
+		t.Errorf("Expected unused cluster role bindings %v, got %v", expected, got)
+	}
+}
+
 func init() {
 	scheme.Scheme = runtime.NewScheme()
 	_ = appsv1.AddToScheme(scheme.Scheme)
