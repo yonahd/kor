@@ -7,6 +7,7 @@ import (
 	"os"
 
 	apiextensionsclientset "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 
@@ -310,8 +311,12 @@ func getUnusedNetworkPolicies(clientset kubernetes.Interface, namespace string, 
 	return namespaceNetpolDiff
 }
 
-func getUnusedRoleBindings(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
-	roleBindingDiff, err := processNamespaceRoleBindings(clientset, namespace, filterOpts, opts)
+func getUnusedRoleBindings(clientset kubernetes.Interface, namespace string, clusterRoleNames func() (sets.Set[string], error), filterOpts *filters.Options, opts common.Opts) ResourceDiff {
+	var roleBindingDiff []ResourceInfo
+	names, err := clusterRoleNames()
+	if err == nil {
+		roleBindingDiff, err = processNamespaceRoleBindings(clientset, namespace, names, filterOpts, opts)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to get %s namespace %s: %v\n", "RoleBindings", namespace, err)
 	}
@@ -328,6 +333,7 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 	maxWorkers := utils.MaxParallelWorkers()
 	namespaces := filterOpts.Namespaces(clientset)
 	pvSecrets := persistentVolumeSecretsOnce(clientset)
+	clusterRoleNames := existingClusterRoleNamesOnce(clientset)
 
 	type namespaceResult struct {
 		namespace string
@@ -355,7 +361,7 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 				func() ResourceDiff { return getUnusedReplicaSets(clientset, ns, filterOpts, opts) },
 				func() ResourceDiff { return getUnusedDaemonSets(clientset, ns, filterOpts, opts) },
 				func() ResourceDiff { return getUnusedNetworkPolicies(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedRoleBindings(clientset, ns, filterOpts, opts) },
+				func() ResourceDiff { return getUnusedRoleBindings(clientset, ns, clusterRoleNames, filterOpts, opts) },
 			}, maxWorkers, resourceDiffJobPanicHandler)
 
 			return namespaceResult{namespace: ns, diffs: resourceDiffs}

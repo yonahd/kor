@@ -13,6 +13,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/kubernetes/scheme"
 	clienttesting "k8s.io/client-go/testing"
@@ -104,7 +105,7 @@ func createTestRoleBindings(t *testing.T) *fake.Clientset {
 func TestProcessNamespaceRoleBindings(t *testing.T) {
 	clientset := createTestRoleBindings(t)
 
-	unusedRoleBindings, err := processNamespaceRoleBindings(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	unusedRoleBindings, err := processNamespaceRoleBindings(clientset, testNamespace, testClusterRoleNames(t, clientset), &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -214,7 +215,7 @@ func TestProcessNamespaceRoleBindingsServiceAccountNamespace(t *testing.T) {
 		}
 	}
 
-	unusedRoleBindings, err := processNamespaceRoleBindings(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	unusedRoleBindings, err := processNamespaceRoleBindings(clientset, testNamespace, testClusterRoleNames(t, clientset), &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -255,7 +256,7 @@ func TestProcessNamespaceRoleBindingsServiceAccountLookupError(t *testing.T) {
 		t.Fatalf("Error creating fake RoleBinding: %v", err)
 	}
 
-	unusedRoleBindings, err := processNamespaceRoleBindings(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	unusedRoleBindings, err := processNamespaceRoleBindings(clientset, testNamespace, testClusterRoleNames(t, clientset), &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -360,7 +361,7 @@ func TestProcessNamespaceRoleBindingsReferenceExistenceIgnoresFilters(t *testing
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			unusedRoleBindings, err := processNamespaceRoleBindings(clientset, testNamespace, tt.filterOpts, common.Opts{})
+			unusedRoleBindings, err := processNamespaceRoleBindings(clientset, testNamespace, testClusterRoleNames(t, clientset), tt.filterOpts, common.Opts{})
 			if err != nil {
 				t.Fatalf("Expected no error, got %v", err)
 			}
@@ -373,6 +374,42 @@ func TestProcessNamespaceRoleBindingsReferenceExistenceIgnoresFilters(t *testing
 				t.Errorf("Expected unused role bindings %v, got %v", expected, got)
 			}
 		})
+	}
+}
+
+func testClusterRoleNames(t *testing.T, clientset *fake.Clientset) sets.Set[string] {
+	t.Helper()
+	names, err := existingClusterRoleNames(clientset)
+	if err != nil {
+		t.Fatalf("Error listing ClusterRoles: %v", err)
+	}
+	return names
+}
+
+func TestGetUnusedRoleBindingsListsClusterRolesOnce(t *testing.T) {
+	clientset := fake.NewClientset()
+
+	for _, ns := range []string{"namespace1", "namespace2", "namespace3"} {
+		_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
+			ObjectMeta: v1.ObjectMeta{Name: ns},
+		}, v1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("Error creating namespace %s: %v", ns, err)
+		}
+	}
+
+	clusterRoleLists := 0
+	clientset.PrependReactor("list", "clusterroles", func(clienttesting.Action) (bool, runtime.Object, error) {
+		clusterRoleLists++
+		return false, nil, nil
+	})
+
+	if _, err := GetUnusedRoleBindings(&filters.Options{}, clientset, "json", common.Opts{GroupBy: "namespace"}); err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+
+	if clusterRoleLists != 1 {
+		t.Errorf("Expected ClusterRoles to be listed once for all namespaces, got %d lists", clusterRoleLists)
 	}
 }
 

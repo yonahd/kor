@@ -69,18 +69,15 @@ func validateRoleReference(rb v1.RoleBinding, roleNames, clusterRoleNames sets.S
 	return nil
 }
 
-func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+// processNamespaceRoleBindings reports the unused RoleBindings of namespace. clusterRoleNames are
+// the names of all ClusterRoles in the cluster, see existingClusterRoleNames.
+func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace string, clusterRoleNames sets.Set[string], filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 	roleBindingsList, err := clientset.RbacV1().RoleBindings(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
 	roleNames, err := existingRoleNames(clientset, namespace)
-	if err != nil {
-		return nil, err
-	}
-
-	clusterRoleNames, err := existingClusterRoleNames(clientset)
 	if err != nil {
 		return nil, err
 	}
@@ -147,8 +144,12 @@ func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace stri
 
 func GetUnusedRoleBindings(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
 	resources := make(map[string]map[string][]ResourceInfo)
+	clusterRoleNames, err := existingClusterRoleNames(clientset)
+	if err != nil {
+		return "", err
+	}
 	for _, namespace := range filterOpts.Namespaces(clientset) {
-		diff, err := processNamespaceRoleBindings(clientset, namespace, filterOpts, opts)
+		diff, err := processNamespaceRoleBindings(clientset, namespace, clusterRoleNames, filterOpts, opts)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
 			continue

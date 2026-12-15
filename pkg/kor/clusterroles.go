@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"sync"
 
 	v1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -125,6 +126,14 @@ func existingClusterRoleNames(clientset kubernetes.Interface) (sets.Set[string],
 		names.Insert(clusterRole.Name)
 	}
 	return names, nil
+}
+
+// existingClusterRoleNamesOnce lists the ClusterRoles on the first call of the returned
+// function only, so that the RoleBinding checks of all namespaces share one List.
+func existingClusterRoleNamesOnce(clientset kubernetes.Interface) func() (sets.Set[string], error) {
+	return sync.OnceValues(func() (sets.Set[string], error) {
+		return existingClusterRoleNames(clientset)
+	})
 }
 
 func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []string, error) {
