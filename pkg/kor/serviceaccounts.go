@@ -9,6 +9,7 @@ import (
 	"os"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
@@ -96,6 +97,22 @@ func retrieveUsedSA(clientset kubernetes.Interface, namespace string) ([]string,
 		return nil, nil, nil, err
 	}
 	return podServiceAccounts, roleServiceAccounts, clusterRoleServiceAccounts, nil
+}
+
+// existingServiceAccountNames returns the names of all ServiceAccounts in the namespace. It
+// applies no filters or kor/used labels: use it to check whether a ServiceAccount exists, and
+// retrieveServiceAccountNames to find the unused ones.
+func existingServiceAccountNames(clientset kubernetes.Interface, namespace string) (sets.Set[string], error) {
+	serviceAccounts, err := clientset.CoreV1().ServiceAccounts(namespace).List(context.TODO(), metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+
+	names := sets.New[string]()
+	for _, serviceAccount := range serviceAccounts.Items {
+		names.Insert(serviceAccount.Name)
+	}
+	return names, nil
 }
 
 func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []string, error) {

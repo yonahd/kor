@@ -11,6 +11,7 @@ import (
 
 	v1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
@@ -108,6 +109,22 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	}
 
 	return usedClusterRoleNames, nil
+}
+
+// existingClusterRoleNames returns the names of all ClusterRoles in the cluster. It applies
+// no filters, exceptions or kor/used labels: use it to check whether a ClusterRole exists,
+// and retrieveClusterRoleNames to find the unused ones.
+func existingClusterRoleNames(clientset kubernetes.Interface) (sets.Set[string], error) {
+	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(context.TODO(), metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+
+	names := sets.New[string]()
+	for _, clusterRole := range clusterRoles.Items {
+		names.Insert(clusterRole.Name)
+	}
+	return names, nil
 }
 
 func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []string, error) {

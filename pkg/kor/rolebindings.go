@@ -11,6 +11,7 @@ import (
 	v1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
@@ -34,10 +35,10 @@ func filterSubjects(subjects []v1.Subject, kind string) []v1.Subject {
 // Check if any valid service accounts exist in the RoleBinding.
 // serviceAccountNames holds the service accounts of the RoleBinding namespace. A subject
 // without a namespace refers to that namespace, any other subject is looked up in its own namespace.
-func isUsingValidServiceAccount(clientset kubernetes.Interface, namespace string, serviceAccounts []v1.Subject, serviceAccountNames map[string]bool) bool {
+func isUsingValidServiceAccount(clientset kubernetes.Interface, namespace string, serviceAccounts []v1.Subject, serviceAccountNames sets.Set[string]) bool {
 	for _, sa := range serviceAccounts {
 		if sa.Namespace == "" || sa.Namespace == namespace {
-			if serviceAccountNames[sa.Name] {
+			if serviceAccountNames.Has(sa.Name) {
 				return true
 			}
 			continue
@@ -52,12 +53,12 @@ func isUsingValidServiceAccount(clientset kubernetes.Interface, namespace string
 	return false
 }
 
-func validateRoleReference(rb v1.RoleBinding, roleNames, clusterRoleNames map[string]bool) *ResourceInfo {
-	if rb.RoleRef.Kind == "Role" && !roleNames[rb.RoleRef.Name] {
+func validateRoleReference(rb v1.RoleBinding, roleNames, clusterRoleNames sets.Set[string]) *ResourceInfo {
+	if rb.RoleRef.Kind == "Role" && !roleNames.Has(rb.RoleRef.Name) {
 		return &ResourceInfo{Name: rb.Name, Reason: "RoleBinding references a non-existing Role"}
 	}
 
-	if rb.RoleRef.Kind == "ClusterRole" && !clusterRoleNames[rb.RoleRef.Name] {
+	if rb.RoleRef.Kind == "ClusterRole" && !clusterRoleNames.Has(rb.RoleRef.Name) {
 		return &ResourceInfo{Name: rb.Name, Reason: "RoleBinding references a non-existing ClusterRole"}
 	}
 
@@ -70,17 +71,17 @@ func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace stri
 		return nil, err
 	}
 
-	roleNames, err := convertNamesToPresenseMap(retrieveRoleNames(clientset, namespace, filterOpts))
+	roleNames, err := existingRoleNames(clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
 
-	clusterRoleNames, err := convertNamesToPresenseMap(retrieveClusterRoleNames(clientset, filterOpts))
+	clusterRoleNames, err := existingClusterRoleNames(clientset)
 	if err != nil {
 		return nil, err
 	}
 
-	serviceAccountNames, err := convertNamesToPresenseMap(retrieveServiceAccountNames(clientset, namespace, filterOpts))
+	serviceAccountNames, err := existingServiceAccountNames(clientset, namespace)
 	if err != nil {
 		return nil, err
 	}

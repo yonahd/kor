@@ -440,6 +440,89 @@ func TestIsUsingValidServiceAccountClusterScoped(t *testing.T) {
 	}
 }
 
+// Filters, exceptions and kor/used labels decide which ClusterRoleBindings are reported, not whether the
+// ClusterRole a ClusterRoleBinding references exists.
+func TestProcessClusterRoleBindingsClusterRoleExistenceIgnoresFilters(t *testing.T) {
+	config, err := unmarshalConfig(clusterRolesConfig)
+	if err != nil {
+		t.Fatalf("Error reading ClusterRole exceptions: %v", err)
+	}
+	if excepted, err := isResourceException("view", "", config.ExceptionClusterRoles); err != nil || !excepted {
+		t.Fatalf("Expected ClusterRole view to be a built-in exception, got %v (error: %v)", excepted, err)
+	}
+
+	clientset := fake.NewClientset()
+
+	_, err = clientset.CoreV1().ServiceAccounts(testNamespace).Create(context.TODO(), CreateTestServiceAccount(testNamespace, "existing-sa", nil), v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake ServiceAccount: %v", err)
+	}
+
+	clusterRoles := map[string]map[string]string{
+		// "view" is a built-in exception of the ClusterRole check.
+		"view":                  nil,
+		"existing-cluster-role": nil,
+		"platform-cluster-role": {"team": "platform"},
+		"marked-cluster-role":   {"kor/used": "false"},
+		"owned-cluster-role":    nil,
+	}
+	for name, labels := range clusterRoles {
+		clusterRole := CreateTestClusterRole(name, labels)
+		if name == "owned-cluster-role" {
+			clusterRole.OwnerReferences = []v1.OwnerReference{{APIVersion: "v1", Kind: "Namespace", Name: "owner", UID: "owner-uid"}}
+		}
+		_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole, v1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("Error creating fake ClusterRole %s: %v", name, err)
+		}
+	}
+
+	clusterRoleBindings := map[string]string{
+		"to-existing-cluster-role": "existing-cluster-role",
+		"to-excepted-cluster-role": "view",
+		"to-filtered-cluster-role": "platform-cluster-role",
+		"to-marked-cluster-role":   "marked-cluster-role",
+		"to-owned-cluster-role":    "owned-cluster-role",
+		"to-missing-cluster-role":  "missing-cluster-role",
+	}
+	for name, clusterRole := range clusterRoleBindings {
+		clusterRoleBinding := CreateTestClusterRoleBindingRoleRef(testNamespace, name, "existing-sa", CreateTestRoleRefForClusterRole(clusterRole))
+		_, err = clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), clusterRoleBinding, v1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("Error creating fake ClusterRoleBinding %s: %v", name, err)
+		}
+	}
+
+	expected := map[string]string{
+		"to-missing-cluster-role": "ClusterRoleBinding references a non-existing ClusterRole",
+	}
+
+	tests := []struct {
+		name       string
+		filterOpts *filters.Options
+	}{
+		{"no filters", &filters.Options{}},
+		{"exclude labels", &filters.Options{ExcludeLabels: []string{"team=platform"}}},
+		{"ignore owner references", &filters.Options{IgnoreOwnerReferences: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			unusedClusterRoleBindings, err := processClusterRoleBindings(clientset, tt.filterOpts, common.Opts{})
+			if err != nil {
+				t.Fatalf("Expected no error, got %v", err)
+			}
+
+			got := make(map[string]string, len(unusedClusterRoleBindings))
+			for _, crb := range unusedClusterRoleBindings {
+				got[crb.Name] = crb.Reason
+			}
+			if !reflect.DeepEqual(got, expected) {
+				t.Errorf("Expected unused cluster role bindings %v, got %v", expected, got)
+			}
+		})
+	}
+}
+
 func init() {
 	scheme.Scheme = runtime.NewScheme()
 	_ = appsv1.AddToScheme(scheme.Scheme)

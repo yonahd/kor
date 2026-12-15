@@ -265,6 +265,117 @@ func TestProcessNamespaceRoleBindingsServiceAccountLookupError(t *testing.T) {
 	}
 }
 
+// Filters, exceptions and kor/used labels decide which RoleBindings are reported, not whether the Role,
+// ClusterRole or ServiceAccount a RoleBinding references exists.
+func TestProcessNamespaceRoleBindingsReferenceExistenceIgnoresFilters(t *testing.T) {
+	config, err := unmarshalConfig(clusterRolesConfig)
+	if err != nil {
+		t.Fatalf("Error reading ClusterRole exceptions: %v", err)
+	}
+	if excepted, err := isResourceException("edit", "", config.ExceptionClusterRoles); err != nil || !excepted {
+		t.Fatalf("Expected ClusterRole edit to be a built-in exception, got %v (error: %v)", excepted, err)
+	}
+
+	clientset := fake.NewClientset()
+
+	// "edit" is a built-in exception of the ClusterRole check.
+	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), CreateTestClusterRole("edit", nil), v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake ClusterRole: %v", err)
+	}
+
+	roles := map[string]map[string]string{
+		"existing-role": nil,
+		"platform-role": {"team": "platform"},
+		"marked-role":   {"kor/used": "false"},
+		"owned-role":    nil,
+	}
+	for name, labels := range roles {
+		role := CreateTestRole(testNamespace, name, labels)
+		if name == "owned-role" {
+			role.OwnerReferences = []v1.OwnerReference{{APIVersion: "v1", Kind: "Pod", Name: "owner", UID: "owner-uid"}}
+		}
+		_, err = clientset.RbacV1().Roles(testNamespace).Create(context.TODO(), role, v1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("Error creating fake Role %s: %v", name, err)
+		}
+	}
+
+	serviceAccounts := map[string]map[string]string{
+		"existing-sa": nil,
+		"platform-sa": {"team": "platform"},
+		"marked-sa":   {"kor/used": "false"},
+		"owned-sa":    nil,
+	}
+	for name, labels := range serviceAccounts {
+		serviceAccount := CreateTestServiceAccount(testNamespace, name, labels)
+		if name == "owned-sa" {
+			serviceAccount.OwnerReferences = []v1.OwnerReference{{APIVersion: "v1", Kind: "Pod", Name: "owner", UID: "owner-uid"}}
+		}
+		_, err = clientset.CoreV1().ServiceAccounts(testNamespace).Create(context.TODO(), serviceAccount, v1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("Error creating fake ServiceAccount %s: %v", name, err)
+		}
+	}
+
+	roleBindings := []struct {
+		name           string
+		roleRef        *rbacv1.RoleRef
+		serviceAccount string
+	}{
+		{"to-excepted-cluster-role", CreateTestRoleRefForClusterRole("edit"), "existing-sa"},
+		{"to-filtered-role", CreateTestRoleRef("platform-role"), "existing-sa"},
+		{"to-marked-role", CreateTestRoleRef("marked-role"), "existing-sa"},
+		{"to-unlabeled-role", CreateTestRoleRef("existing-role"), "existing-sa"},
+		{"to-owned-role", CreateTestRoleRef("owned-role"), "existing-sa"},
+		{"to-filtered-sa", CreateTestRoleRef("existing-role"), "platform-sa"},
+		{"to-marked-sa", CreateTestRoleRef("existing-role"), "marked-sa"},
+		{"to-owned-sa", CreateTestRoleRef("existing-role"), "owned-sa"},
+		{"to-missing-role", CreateTestRoleRef("missing-role"), "existing-sa"},
+		{"to-missing-sa", CreateTestRoleRef("existing-role"), "missing-sa"},
+	}
+	for _, rb := range roleBindings {
+		roleBinding := CreateTestRoleBinding(testNamespace, rb.name, rb.serviceAccount, rb.roleRef)
+		// Only the RoleBindings carry this label, so --include-labels selects them and none of the objects they reference.
+		roleBinding.Labels = map[string]string{"app": "x"}
+		_, err = clientset.RbacV1().RoleBindings(testNamespace).Create(context.TODO(), roleBinding, v1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("Error creating fake RoleBinding %s: %v", rb.name, err)
+		}
+	}
+
+	expected := map[string]string{
+		"to-missing-role": "RoleBinding references a non-existing Role",
+		"to-missing-sa":   "RoleBinding references a non-existing ServiceAccount",
+	}
+
+	tests := []struct {
+		name       string
+		filterOpts *filters.Options
+	}{
+		{"no filters", &filters.Options{}},
+		{"exclude labels", &filters.Options{ExcludeLabels: []string{"team=platform"}}},
+		{"include labels", &filters.Options{IncludeLabels: "app=x"}},
+		{"ignore owner references", &filters.Options{IgnoreOwnerReferences: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			unusedRoleBindings, err := processNamespaceRoleBindings(clientset, testNamespace, tt.filterOpts, common.Opts{})
+			if err != nil {
+				t.Fatalf("Expected no error, got %v", err)
+			}
+
+			got := make(map[string]string, len(unusedRoleBindings))
+			for _, rb := range unusedRoleBindings {
+				got[rb.Name] = rb.Reason
+			}
+			if !reflect.DeepEqual(got, expected) {
+				t.Errorf("Expected unused role bindings %v, got %v", expected, got)
+			}
+		})
+	}
+}
+
 func init() {
 	scheme.Scheme = runtime.NewScheme()
 	_ = appsv1.AddToScheme(scheme.Scheme)
