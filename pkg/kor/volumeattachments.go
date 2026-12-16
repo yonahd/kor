@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
@@ -15,19 +14,6 @@ import (
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
 )
-
-// isMissing reports whether a lookup error proves the object is gone. Only NotFound does;
-// for any other error (Forbidden, timeouts, ...) it warns and treats the object as present.
-func isMissing(err error, kind, name string) bool {
-	if err == nil {
-		return false
-	}
-	if apierrors.IsNotFound(err) {
-		return true
-	}
-	fmt.Fprintf(os.Stderr, "Warning: failed to get %s %s, assuming it exists: %v\n", kind, name, err)
-	return false
-}
 
 func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
 	vaList, err := clientset.StorageV1().VolumeAttachments().List(context.TODO(), metav1.ListOptions{
