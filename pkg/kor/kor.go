@@ -261,14 +261,7 @@ func GetResourceKinds(clientset kubernetes.Interface) (map[string]ResourceKind, 
 }
 
 // isMissing reports whether a lookup error proves the object is gone. Only NotFound does;
-// for any other error (Forbidden, timeouts, ...) it warns and treats the object as present.
-func isMissing(err error, kind, name string) bool {
-	if err == nil {
-		return false
-	}
-	if apierrors.IsNotFound(err) {
-		return true
-	}
-	fmt.Fprintf(os.Stderr, "Warning: failed to get %s %s, assuming it exists: %v\n", kind, name, err)
-	return false
+// callers treat any other error (Forbidden, timeouts, ...) as the object being present.
+func isMissing(err error) bool {
+	return apierrors.IsNotFound(err)
 }

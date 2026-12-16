@@ -20,9 +20,11 @@ func validateServiceBackend(clientset kubernetes.Interface, namespace string, ba
 	if backend.Service != nil {
 		serviceName := backend.Service.Name
 
-		_, err := clientset.CoreV1().Services(namespace).Get(context.TODO(), serviceName, metav1.GetOptions{})
-		if isMissing(err, "Service", namespace+"/"+serviceName) {
-			return false
+		if _, err := clientset.CoreV1().Services(namespace).Get(context.TODO(), serviceName, metav1.GetOptions{}); err != nil {
+			if isMissing(err) {
+				return false
+			}
+			fmt.Fprintf(os.Stderr, "Warning: failed to get Service %s/%s, assuming it exists: %v\n", namespace, serviceName, err)
 		}
 	}
 	return true
