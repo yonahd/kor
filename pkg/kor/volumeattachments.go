@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
@@ -14,6 +15,19 @@ import (
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
 )
+
+// isMissing reports whether a lookup error proves the object is gone. Only NotFound does;
+// for any other error (Forbidden, timeouts, ...) it warns and treats the object as present.
+func isMissing(err error, kind, name string) bool {
+	if err == nil {
+		return false
+	}
+	if apierrors.IsNotFound(err) {
+		return true
+	}
+	fmt.Fprintf(os.Stderr, "Warning: failed to get %s %s, assuming it exists: %v\n", kind, name, err)
+	return false
+}
 
 func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
 	vaList, err := clientset.StorageV1().VolumeAttachments().List(context.TODO(), metav1.ListOptions{
@@ -47,7 +61,7 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
 			continue
 		}
-		if _, err := clientset.CoreV1().PersistentVolumes().Get(context.TODO(), *pvName, metav1.GetOptions{}); err != nil {
+		if _, err := clientset.CoreV1().PersistentVolumes().Get(context.TODO(), *pvName, metav1.GetOptions{}); isMissing(err, "PersistentVolume", *pvName) {
 			reason := fmt.Sprintf("PersistentVolume %s does not exist", *pvName)
 			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
 			continue
@@ -59,7 +73,7 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
 			continue
 		}
-		if _, err := clientset.CoreV1().Nodes().Get(context.TODO(), nodeName, metav1.GetOptions{}); err != nil {
+		if _, err := clientset.CoreV1().Nodes().Get(context.TODO(), nodeName, metav1.GetOptions{}); isMissing(err, "Node", nodeName) {
 			reason := fmt.Sprintf("Node %s does not exist", nodeName)
 			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
 			continue
@@ -71,7 +85,7 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
 			continue
 		}
-		if _, err := clientset.StorageV1().CSIDrivers().Get(context.TODO(), attacher, metav1.GetOptions{}); err != nil {
+		if _, err := clientset.StorageV1().CSIDrivers().Get(context.TODO(), attacher, metav1.GetOptions{}); isMissing(err, "CSIDriver", attacher) {
 			reason := fmt.Sprintf("CSIDriver %s does not exist", attacher)
 			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
 			continue

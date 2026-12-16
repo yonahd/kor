@@ -8,6 +8,7 @@ import (
 	"os"
 
 	v1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
@@ -21,8 +22,12 @@ func validateServiceBackend(clientset kubernetes.Interface, namespace string, ba
 		serviceName := backend.Service.Name
 
 		_, err := clientset.CoreV1().Services(namespace).Get(context.TODO(), serviceName, metav1.GetOptions{})
-		if err != nil {
+		// Only NotFound proves the service is missing; on other errors keep the Ingress.
+		if apierrors.IsNotFound(err) {
 			return false
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: failed to get Service %s/%s, assuming it exists: %v\n", namespace, serviceName, err)
 		}
 	}
 	return true
