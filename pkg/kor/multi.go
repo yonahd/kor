@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	apiextensionsclientset "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 
@@ -108,7 +109,7 @@ func retrieveNoNamespaceDiff(clientset kubernetes.Interface, apiExtClient apiext
 	return noNamespaceDiff, clearedResourceList
 }
 
-func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, resourceList []string, pvSecrets func() (map[string][]string, error), filterOpts *filters.Options, opts common.Opts) []ResourceDiff {
+func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, resourceList []string, pvSecrets func() (map[string][]string, error), clusterRoleNames func() (sets.Set[string], error), filterOpts *filters.Options, opts common.Opts) []ResourceDiff {
 	return retrieveResourceDiffs(resourceList, func(resource string) ResourceDiff {
 		canonicalType := getCanonicalResourceType(resource)
 		switch canonicalType {
@@ -145,7 +146,7 @@ func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, re
 		case "networkpolicy":
 			return getUnusedNetworkPolicies(clientset, namespace, filterOpts, opts)
 		case "rolebinding":
-			return getUnusedRoleBindings(clientset, namespace, filterOpts, opts)
+			return getUnusedRoleBindings(clientset, namespace, clusterRoleNames, filterOpts, opts)
 		default:
 			fmt.Printf("resource type %q is not supported\n", resource)
 			return ResourceDiff{}
@@ -188,13 +189,14 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 	}
 
 	pvSecrets := persistentVolumeSecretsOnce(clientset)
+	clusterRoleNames := existingClusterRoleNamesOnce(clientset)
 	namespaceJobs := make([]func() namespaceResult, 0, len(namespaces))
 	for _, namespace := range namespaces {
 		ns := namespace
 		namespaceJobs = append(namespaceJobs, func() namespaceResult {
 			return namespaceResult{
 				namespace: ns,
-				diffs:     retrieveNamespaceDiffs(clientset, ns, resourceList, pvSecrets, filterOpts, opts),
+				diffs:     retrieveNamespaceDiffs(clientset, ns, resourceList, pvSecrets, clusterRoleNames, filterOpts, opts),
 			}
 		})
 	}

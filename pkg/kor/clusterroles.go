@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"sync"
 
 	v1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
@@ -110,8 +112,42 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	return usedClusterRoleNames, nil
 }
 
-func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []string, error) {
+// existingClusterRoles returns all ClusterRoles in the cluster. It applies no filters,
+// exceptions or kor/used labels: existingClusterRoleNames uses it to check whether a
+// ClusterRole exists, and retrieveClusterRoleNames filters its result to find the unused ones.
+func existingClusterRoles(clientset kubernetes.Interface) ([]v1.ClusterRole, error) {
 	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(context.TODO(), metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return clusterRoles.Items, nil
+}
+
+// existingClusterRoleNames returns the names of all ClusterRoles in the cluster, see
+// existingClusterRoles.
+func existingClusterRoleNames(clientset kubernetes.Interface) (sets.Set[string], error) {
+	clusterRoles, err := existingClusterRoles(clientset)
+	if err != nil {
+		return nil, err
+	}
+
+	names := sets.New[string]()
+	for _, clusterRole := range clusterRoles {
+		names.Insert(clusterRole.Name)
+	}
+	return names, nil
+}
+
+// existingClusterRoleNamesOnce lists the ClusterRoles on the first call of the returned
+// function only, so that the RoleBinding checks of all namespaces share one List.
+func existingClusterRoleNamesOnce(clientset kubernetes.Interface) func() (sets.Set[string], error) {
+	return sync.OnceValues(func() (sets.Set[string], error) {
+		return existingClusterRoleNames(clientset)
+	})
+}
+
+func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []string, error) {
+	clusterRoles, err := existingClusterRoles(clientset)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -122,9 +158,9 @@ func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filter
 	}
 
 	var unusedClusterRoles []string
-	names := make([]string, 0, len(clusterRoles.Items))
+	names := make([]string, 0, len(clusterRoles))
 
-	for _, clusterRole := range clusterRoles.Items {
+	for _, clusterRole := range clusterRoles {
 		if filterOpts.IgnoreOwnerReferences && len(clusterRole.OwnerReferences) > 0 {
 			continue
 		}

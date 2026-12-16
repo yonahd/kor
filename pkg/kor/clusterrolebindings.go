@@ -9,7 +9,9 @@ import (
 	"os"
 
 	v1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
@@ -31,12 +33,17 @@ func isUsingValidServiceAccountClusterScoped(subjects []v1.Subject, clientset ku
 		if err == nil {
 			return true // At least one ServiceAccount exists
 		}
+		// Only NotFound proves the service account is missing, so do not report the ClusterRoleBinding on other errors.
+		if !apierrors.IsNotFound(err) {
+			fmt.Fprintf(os.Stderr, "Warning: failed to get ServiceAccount %s/%s, assuming it exists: %v\n", subject.Namespace, subject.Name, err)
+			return true
+		}
 	}
 	return false // No ServiceAccounts exist
 }
 
-func validateClusterRoleReference(crb v1.ClusterRoleBinding, clusterRoleNames map[string]bool) *ResourceInfo {
-	if crb.RoleRef.Kind == "ClusterRole" && !clusterRoleNames[crb.RoleRef.Name] {
+func validateClusterRoleReference(crb v1.ClusterRoleBinding, clusterRoleNames sets.Set[string]) *ResourceInfo {
+	if crb.RoleRef.Kind == "ClusterRole" && !clusterRoleNames.Has(crb.RoleRef.Name) {
 		return &ResourceInfo{Name: crb.Name, Reason: "ClusterRoleBinding references a non-existing ClusterRole"}
 	}
 
@@ -49,7 +56,7 @@ func processClusterRoleBindings(clientset kubernetes.Interface, filterOpts *filt
 		return nil, err
 	}
 
-	clusterRoleNames, err := convertNamesToPresenseMap(retrieveClusterRoleNames(clientset, filterOpts))
+	clusterRoleNames, err := existingClusterRoleNames(clientset)
 	if err != nil {
 		return nil, err
 	}
@@ -86,6 +93,11 @@ func processClusterRoleBindings(clientset kubernetes.Interface, filterOpts *filt
 		clusterRoleReferenceIssue := validateClusterRoleReference(crb, clusterRoleNames)
 		if clusterRoleReferenceIssue != nil {
 			unusedClusterRoleBindingNames = append(unusedClusterRoleBindingNames, *clusterRoleReferenceIssue)
+			continue
+		}
+
+		if len(crb.Subjects) == 0 {
+			unusedClusterRoleBindingNames = append(unusedClusterRoleBindingNames, ResourceInfo{Name: crb.Name, Reason: "ClusterRoleBinding has no subjects"})
 			continue
 		}
 
