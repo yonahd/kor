@@ -228,20 +228,6 @@ func resourceInfoContains(slice []ResourceInfo, item string) bool {
 	return false
 }
 
-// Convert a slice of names into a map for fast lookup
-func convertNamesToPresenseMap(names []string, _ []ResourceInfo, err error) (map[string]bool, error) {
-	if err != nil {
-		return nil, err
-	}
-
-	namesMap := make(map[string]bool)
-	for _, n := range names {
-		namesMap[n] = true
-	}
-
-	return namesMap, nil
-}
-
 func GetResourceKinds(clientset kubernetes.Interface) (map[string]ResourceKind, error) {
 	resourceTypes, err := clientset.Discovery().ServerPreferredResources()
 	if err != nil {

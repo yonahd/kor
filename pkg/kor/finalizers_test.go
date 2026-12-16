@@ -192,7 +192,9 @@ func TestProcessReportsResourcesPendingDeletion(t *testing.T) {
 		{"PVC", CreateTestPvc(testNamespace, "test-pvc", AppLabels, "test-sc"), namespaced(processNamespacePvcs)},
 		{"ReplicaSet", CreateTestReplicaSet(testNamespace, "test-replicaset", ptrToInt32(1), &appsv1.ReplicaSetStatus{Replicas: 1}), namespaced(processNamespaceReplicaSets)},
 		{"Role", CreateTestRole(testNamespace, "test-role", AppLabels), namespaced(processNamespaceRoles)},
-		{"RoleBinding", CreateTestRoleBinding(testNamespace, "test-rb", "test-sa", CreateTestRoleRef("test-role")), namespaced(processNamespaceRoleBindings)},
+		{"RoleBinding", CreateTestRoleBinding(testNamespace, "test-rb", "test-sa", CreateTestRoleRef("test-role")), func(obj runtime.Object) ([]ResourceInfo, error) {
+			return processNamespaceRoleBindings(fake.NewClientset(obj), testNamespace, nil, &filters.Options{}, common.Opts{})
+		}},
 		{"Secret", CreateTestSecret(testNamespace, "test-secret", AppLabels), func(obj runtime.Object) ([]ResourceInfo, error) {
 			return processNamespaceSecret(fake.NewClientset(obj), testNamespace, nil, &filters.Options{}, common.Opts{})
 		}},

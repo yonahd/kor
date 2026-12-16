@@ -9,6 +9,7 @@ import (
 	"os"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
@@ -37,6 +38,22 @@ func retrieveUsedRoles(clientset kubernetes.Interface, namespace string) ([]stri
 	}
 
 	return usedRoleNames, nil
+}
+
+// existingRoleNames returns the names of all Roles in the namespace. It applies no filters,
+// exceptions or kor/used labels: use it to check whether a Role exists, and
+// retrieveRoleNames to find the unused ones.
+func existingRoleNames(clientset kubernetes.Interface, namespace string) (sets.Set[string], error) {
+	roles, err := clientset.RbacV1().Roles(namespace).List(context.TODO(), metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+
+	names := sets.New[string]()
+	for _, role := range roles.Items {
+		names.Insert(role.Name)
+	}
+	return names, nil
 }
 
 func retrieveRoleNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
