@@ -115,7 +115,7 @@ rbac:
   # -- Verbs default to [get, list, watch] if not specified
   rules:
     - apiGroups: [""]
-      resources: ["pods", "configmaps", "secrets", "services", "serviceaccounts", "persistentvolumeclaims", "endpoints", "namespaces", "persistentvolumes"]
+      resources: ["pods", "configmaps", "secrets", "services", "serviceaccounts", "persistentvolumeclaims", "endpoints", "namespaces", "persistentvolumes", "nodes"]
 
     - apiGroups: ["apps"]
       resources: ["deployments", "statefulsets", "replicasets", "daemonsets"]
@@ -139,7 +139,7 @@ rbac:
       resources: ["endpointslices"]
 
     - apiGroups: ["storage.k8s.io"]
-      resources: ["storageclasses", "volumeattachments"]
+      resources: ["storageclasses", "volumeattachments", "csidrivers"]
 
     - apiGroups: ["scheduling.k8s.io"]
       resources: ["priorityclasses"]
