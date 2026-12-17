@@ -87,9 +87,9 @@ jobs:
         env:
           CHART_DIR: "${{ inputs.chart_dir }}"
         run: |
-          HELM_DOCS_VERSION=$(curl -sSL -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/norwoodj/helm-docs/releases/latest" \
-            | jq -r '.tag_name | ltrimstr("v")')
+          HELM_DOCS_VERSION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+            "https://github.com/norwoodj/helm-docs/releases/latest" \
+            | sed 's|.*/v||')
           echo "Installing helm-docs v${HELM_DOCS_VERSION}"
  
           curl -sSL "https://github.com/norwoodj/helm-docs/releases/download/v${HELM_DOCS_VERSION}/helm-docs_${HELM_DOCS_VERSION}_Linux_x86_64.tar.gz" \
