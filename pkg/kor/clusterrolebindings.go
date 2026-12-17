@@ -9,7 +9,6 @@ import (
 	"os"
 
 	v1 "k8s.io/api/rbac/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
@@ -34,7 +33,7 @@ func isUsingValidServiceAccountClusterScoped(subjects []v1.Subject, clientset ku
 			return true // At least one ServiceAccount exists
 		}
 		// Only NotFound proves the service account is missing, so do not report the ClusterRoleBinding on other errors.
-		if !apierrors.IsNotFound(err) {
+		if !isMissing(err) {
 			fmt.Fprintf(os.Stderr, "Warning: failed to get ServiceAccount %s/%s, assuming it exists: %v\n", subject.Namespace, subject.Name, err)
 			return true
 		}
