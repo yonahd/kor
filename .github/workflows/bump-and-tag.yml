@@ -1,0 +1,108 @@
+name: Bump Chart & Docs (PR)
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: "New appVersion (e.g., 0.5.0 - leave empty to keep current)"
+        required: false
+        type: string
+      chart_bump:
+        description: "Chart version bump type (ignored if explicit_chart_version is set)"
+        required: true
+        type: choice
+        default: "patch"
+        options:
+          - patch
+          - minor
+          - major
+      explicit_chart_version:
+        description: "Explicit chart version (e.g., 0.5.0 - overrides chart_bump)"
+        required: false
+        type: string
+      chart_dir:
+        description: "Path to the Helm chart directory"
+        required: true
+        type: string
+        default: "charts/kor"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump-and-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.RELEASE_GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: Install yq
+        uses: mikefarah/yq@v4
+
+      - name: Bump Chart.yaml versions
+        id: bump
+        env:
+          CHART_FILE: "${{ inputs.chart_dir }}/Chart.yaml"
+          INPUT_APP_VER: "${{ inputs.app_version }}"
+          INPUT_CHART_VER: "${{ inputs.explicit_chart_version }}"
+          BUMP_TYPE: "${{ inputs.chart_bump }}"
+        run: |
+          if [ ! -f "$CHART_FILE" ]; then
+            echo "::error::Chart.yaml not found at $CHART_FILE"
+            exit 1
+          fi
+
+          CURRENT_CHART_VER=$(yq '.version' "$CHART_FILE")
+          CURRENT_APP_VER=$(yq '.appVersion' "$CHART_FILE")
+
+          if [ -n "$INPUT_CHART_VER" ]; then
+            NEW_CHART_VER="${INPUT_CHART_VER#v}"
+          else
+            IFS='.' read -r major minor patch <<< "${CURRENT_CHART_VER#v}"
+            case "$BUMP_TYPE" in
+              major) major=$((major + 1)); minor=0; patch=0 ;;
+              minor) minor=$((minor + 1)); patch=0 ;;
+              patch) patch=$((patch + 1)) ;;
+            esac
+            NEW_CHART_VER="${major}.${minor}.${patch}"
+          fi
+
+          if [ -n "$INPUT_APP_VER" ]; then
+            NEW_APP_VER="${INPUT_APP_VER#v}"
+          else
+            NEW_APP_VER="$CURRENT_APP_VER"
+          fi
+
+          NEW_VER="$NEW_CHART_VER" yq -i '.version = strenv(NEW_VER)' "$CHART_FILE"
+          NEW_APP="$NEW_APP_VER" yq -i '.appVersion = strenv(NEW_APP)' "$CHART_FILE"
+
+          echo "chart_version=$NEW_CHART_VER" >> "$GITHUB_OUTPUT"
+          echo "app_version=$NEW_APP_VER" >> "$GITHUB_OUTPUT"
+
+      - name: Run helm-docs
+        uses: jnorwood/helm-docs-github-action@v1
+        with:
+          chart-search-root: ${{ inputs.chart_dir }}
+
+      - name: Create Release Pull Request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.RELEASE_GITHUB_TOKEN }}
+          branch: "chore/release-${{ steps.bump.outputs.app_version }}"
+          commit-message: "chore(release): bump chart to ${{ steps.bump.outputs.chart_version }} (appVersion ${{ steps.bump.outputs.app_version }})"
+          title: "chore(release): v${{ steps.bump.outputs.app_version }} (chart ${{ steps.bump.outputs.chart_version }})"
+          body: |
+            Automated version bump and Helm docs regeneration.
+            - **appVersion:** `${{ steps.bump.outputs.app_version }}`
+            - **Chart version:** `${{ steps.bump.outputs.chart_version }}`
+
+            Merging this PR will automatically:
+            1. Trigger **Release Charts** (`charts/**` updated on `main`)
+            2. Create and push tag `v${{ steps.bump.outputs.app_version }}` to trigger **Release**
+          labels: |
+            release
+          delete-branch: true
