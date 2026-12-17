@@ -2,6 +2,8 @@ package kor
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -16,6 +18,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	storagev1 "k8s.io/api/storage/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -97,6 +100,106 @@ func DeleteResourceCmd() map[string]func(clientset kubernetes.Interface, namespa
 	}
 
 	return deleteResourceApiMap
+}
+
+// patchResourceCmd maps each resource type that can be deleted to a typed merge
+// patch call. Every entry uses the same API group and version as the collector
+// that lists the type.
+func patchResourceCmd() map[string]func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+	return map[string]func(clientset kubernetes.Interface, namespace, name string, patch []byte) error{
+		"ConfigMap": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.CoreV1().ConfigMaps(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"Secret": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.CoreV1().Secrets(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"Service": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.CoreV1().Services(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"Deployment": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.AppsV1().Deployments(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"HPA": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.AutoscalingV2().HorizontalPodAutoscalers(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"Ingress": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.NetworkingV1().Ingresses(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"PDB": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.PolicyV1().PodDisruptionBudgets(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"Role": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.RbacV1().Roles(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"ClusterRole": func(clientset kubernetes.Interface, _, name string, patch []byte) error {
+			_, err := clientset.RbacV1().ClusterRoles().Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"ClusterRoleBinding": func(clientset kubernetes.Interface, _, name string, patch []byte) error {
+			_, err := clientset.RbacV1().ClusterRoleBindings().Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"PVC": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.CoreV1().PersistentVolumeClaims(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"StatefulSet": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.AppsV1().StatefulSets(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"ServiceAccount": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.CoreV1().ServiceAccounts(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"PV": func(clientset kubernetes.Interface, _, name string, patch []byte) error {
+			_, err := clientset.CoreV1().PersistentVolumes().Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"Pod": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.CoreV1().Pods(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"Job": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.BatchV1().Jobs(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"ReplicaSet": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.AppsV1().ReplicaSets(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"DaemonSet": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.AppsV1().DaemonSets(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"StorageClass": func(clientset kubernetes.Interface, _, name string, patch []byte) error {
+			_, err := clientset.StorageV1().StorageClasses().Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"NetworkPolicy": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.NetworkingV1().NetworkPolicies(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"RoleBinding": func(clientset kubernetes.Interface, namespace, name string, patch []byte) error {
+			_, err := clientset.RbacV1().RoleBindings(namespace).Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"VolumeAttachment": func(clientset kubernetes.Interface, _, name string, patch []byte) error {
+			_, err := clientset.StorageV1().VolumeAttachments().Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+		"PriorityClass": func(clientset kubernetes.Interface, _, name string, patch []byte) error {
+			_, err := clientset.SchedulingV1().PriorityClasses().Patch(context.TODO(), name, types.MergePatchType, patch, metav1.PatchOptions{})
+			return err
+		},
+	}
 }
 
 func FlagDynamicResource(dynamicClient dynamic.Interface, namespace string, gvr schema.GroupVersionResource, resourceName string) error {
@@ -299,6 +402,65 @@ func DeleteResourceWithFinalizer(resources []ResourceInfo, dynamicClient dynamic
 	return remainingResources, nil
 }
 
+var (
+	errNotPendingDeletion = errors.New("is not pending deletion on finalizers")
+	errObjectReplaced     = errors.New("was replaced by another object with the same name")
+)
+
+// getPendingDeletion reads the live object. The boolean reports whether it is
+// still terminating and still has finalizers. A failed read is returned as an
+// error, so callers can tell an object that is not stuck from one that could
+// not be read.
+func getPendingDeletion(clientset kubernetes.Interface, namespace, resourceType, resourceName string) (metav1.Object, bool, error) {
+	resource, err := getResource(clientset, namespace, resourceType, resourceName)
+	if err != nil {
+		return nil, false, err
+	}
+
+	object, ok := resource.(metav1.Object)
+	if !ok {
+		return nil, false, fmt.Errorf("unable to read metadata of resource type: %s", resourceType)
+	}
+	return object, CheckFinalizers(object.GetFinalizers(), object.GetDeletionTimestamp()), nil
+}
+
+// clearFinalizers removes all finalizers from a resource that is stuck in
+// deletion with a metadata-only merge patch. The live object is read right
+// before, and nothing is changed unless it is the object with the given UID and
+// it is still terminating and still has finalizers. The patch carries the
+// resourceVersion that was read, so the API server rejects it with a conflict
+// if the object changed in the meantime.
+func clearFinalizers(clientset kubernetes.Interface, namespace, resourceType, resourceName string, uid types.UID) error {
+	patchFunc, exists := patchResourceCmd()[resourceType]
+	if !exists {
+		return fmt.Errorf("resource type '%s' is not supported", resourceType)
+	}
+
+	object, pending, err := getPendingDeletion(clientset, namespace, resourceType, resourceName)
+	if err != nil {
+		return err
+	}
+	if !pending {
+		return fmt.Errorf("%s %s %w", resourceType, resourceName, errNotPendingDeletion)
+	}
+	if object.GetUID() != uid {
+		return fmt.Errorf("%s %s %w", resourceType, resourceName, errObjectReplaced)
+	}
+	resourceVersion := object.GetResourceVersion()
+	if resourceVersion == "" {
+		return fmt.Errorf("%s %s has no resourceVersion to guard the patch with", resourceType, resourceName)
+	}
+
+	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{
+		"finalizers":      nil,
+		"resourceVersion": resourceVersion,
+	}})
+	if err != nil {
+		return err
+	}
+	return patchFunc(clientset, namespace, resourceName, patch)
+}
+
 func DeleteResource(diff []ResourceInfo, clientset kubernetes.Interface, namespace, resourceType string, noInteractive bool) ([]ResourceInfo, error) {
 	deletedDiff := []ResourceInfo{}
 
@@ -309,8 +471,34 @@ func DeleteResource(diff []ResourceInfo, clientset kubernetes.Interface, namespa
 			continue
 		}
 
+		// Deleting an object that is already terminating does nothing, so objects
+		// stuck on finalizers get their finalizers cleared instead. The reason is
+		// only a hint (a Job condition message can carry the same text), so the
+		// live object decides. Only a successful read that shows the object is not
+		// stuck falls back to the ordinary delete.
+		var stuck metav1.Object
+		if resource.Reason == pendingDeletionReason {
+			object, pending, err := getPendingDeletion(clientset, namespace, resourceType, resource.Name)
+			switch {
+			case apierrors.IsNotFound(err):
+				fmt.Printf("%s %s in namespace %s is already gone\n", resourceType, resource.Name, namespace)
+				continue
+			case err != nil:
+				fmt.Fprintf(os.Stderr, "Failed to read %s %s in namespace %s: %v\n", resourceType, resource.Name, namespace, err)
+				deletedDiff = append(deletedDiff, resource)
+				continue
+			case pending:
+				stuck = object
+			}
+		}
+		pendingDeletion := stuck != nil
+
 		if !noInteractive {
-			fmt.Printf("Do you want to delete %s %s in namespace %s? (Y/N): ", resourceType, resource.Name, namespace)
+			if pendingDeletion {
+				fmt.Printf("Do you want to remove the finalizers of %s %s in namespace %s so its pending deletion can complete? (Y/N): ", resourceType, resource.Name, namespace)
+			} else {
+				fmt.Printf("Do you want to delete %s %s in namespace %s? (Y/N): ", resourceType, resource.Name, namespace)
+			}
 			var confirmation string
 			_, err := fmt.Scanf("%s\n", &confirmation)
 			if err != nil {
@@ -339,10 +527,22 @@ func DeleteResource(diff []ResourceInfo, clientset kubernetes.Interface, namespa
 			}
 		}
 
-		fmt.Printf("Deleting %s %s in namespace %s\n", resourceType, resource.Name, namespace)
-		if err := deleteFunc(clientset, namespace, resource.Name); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", resourceType, resource.Name, namespace, err)
-			continue
+		if pendingDeletion {
+			fmt.Printf("Removing finalizers of %s %s in namespace %s\n", resourceType, resource.Name, namespace)
+			if err := clearFinalizers(clientset, namespace, resourceType, resource.Name, stuck.GetUID()); err != nil {
+				fmt.Fprintf(os.Stderr, "Failed to remove finalizers of %s %s in namespace %s: %v\n", resourceType, resource.Name, namespace, err)
+				// An object that is gone needs no entry, anything else stays visible as reported.
+				if !apierrors.IsNotFound(err) {
+					deletedDiff = append(deletedDiff, resource)
+				}
+				continue
+			}
+		} else {
+			fmt.Printf("Deleting %s %s in namespace %s\n", resourceType, resource.Name, namespace)
+			if err := deleteFunc(clientset, namespace, resource.Name); err != nil {
+				fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", resourceType, resource.Name, namespace, err)
+				continue
+			}
 		}
 		deletedResource := resource
 		deletedResource.Name += "-DELETED"
