@@ -5,10 +5,14 @@ import (
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
-	autoscalingv1 "k8s.io/api/autoscaling/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
-	policyv1beta1 "k8s.io/api/policy/v1beta1"
+	networkingv1 "k8s.io/api/networking/v1"
+	policyv1 "k8s.io/api/policy/v1"
+	schedulingv1 "k8s.io/api/scheduling/v1"
+	storagev1 "k8s.io/api/storage/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -16,6 +20,9 @@ import (
 	fakedynamic "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/kubernetes"
 	fake "k8s.io/client-go/kubernetes/fake"
+
+	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/filters"
 )
 
 func TestDeleteResource(t *testing.T) {
@@ -260,14 +267,14 @@ func TestDeleteResourceCmd(t *testing.T) {
 		{
 			name: "HPA",
 			create: func(clientset kubernetes.Interface) (string, error) {
-				hpa := &autoscalingv1.HorizontalPodAutoscaler{
+				hpa := &autoscalingv2.HorizontalPodAutoscaler{
 					ObjectMeta: metav1.ObjectMeta{Namespace: testNamespace, Name: "hpa-1"},
 				}
-				_, err := clientset.AutoscalingV1().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpa, metav1.CreateOptions{})
+				_, err := clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpa, metav1.CreateOptions{})
 				return hpa.Name, err
 			},
 			exists: func(clientset kubernetes.Interface, name string) bool {
-				_, err := clientset.AutoscalingV1().HorizontalPodAutoscalers(testNamespace).Get(context.TODO(), name, metav1.GetOptions{})
+				_, err := clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Get(context.TODO(), name, metav1.GetOptions{})
 				return err == nil
 			},
 		},
@@ -286,14 +293,14 @@ func TestDeleteResourceCmd(t *testing.T) {
 		{
 			name: "PDB",
 			create: func(clientset kubernetes.Interface) (string, error) {
-				pdb := &policyv1beta1.PodDisruptionBudget{
+				pdb := &policyv1.PodDisruptionBudget{
 					ObjectMeta: metav1.ObjectMeta{Namespace: testNamespace, Name: "pdb-1"},
 				}
-				_, err := clientset.PolicyV1beta1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb, metav1.CreateOptions{})
+				_, err := clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb, metav1.CreateOptions{})
 				return pdb.Name, err
 			},
 			exists: func(clientset kubernetes.Interface, name string) bool {
-				_, err := clientset.PolicyV1beta1().PodDisruptionBudgets(testNamespace).Get(context.TODO(), name, metav1.GetOptions{})
+				_, err := clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Get(context.TODO(), name, metav1.GetOptions{})
 				return err == nil
 			},
 		},
@@ -604,5 +611,114 @@ func TestUpdateResource(t *testing.T) {
 	_, err = updateResource(clientset, testNamespace, "UnsupportedType", cm)
 	if err == nil {
 		t.Error("Expected error for unsupported resource type")
+	}
+}
+
+func TestDeletableTypesAreSupportedEverywhere(t *testing.T) {
+	// Every type DeleteResource can delete must also be readable by getResource,
+	// which FlagResource uses when the user declines a deletion.
+	clientset := fake.NewClientset()
+	for resourceType := range DeleteResourceCmd() {
+		if _, err := getResource(clientset, testNamespace, resourceType, "missing"); !apierrors.IsNotFound(err) {
+			t.Errorf("Expected a not found error from getResource for %s, got %v", resourceType, err)
+		}
+	}
+}
+
+func TestFlagResourceUsesTheListedAPIVersions(t *testing.T) {
+	// The collectors list HPAs through autoscaling/v2 and PDBs through policy/v1
+	// (policy/v1beta1 is gone on Kubernetes 1.25+), and the cluster-scoped kinds
+	// below were not supported by getResource or updateResource.
+	meta := func(namespace, name string) metav1.ObjectMeta {
+		return metav1.ObjectMeta{Name: name, Namespace: namespace}
+	}
+	tests := []struct {
+		resourceType string
+		namespace    string
+		name         string
+		object       runtime.Object
+		labels       func(clientset kubernetes.Interface, namespace, name string) (map[string]string, error)
+	}{
+		{
+			resourceType: "HPA", namespace: testNamespace, name: "hpa-1",
+			object: &autoscalingv2.HorizontalPodAutoscaler{ObjectMeta: meta(testNamespace, "hpa-1")},
+			labels: func(c kubernetes.Interface, namespace, name string) (map[string]string, error) {
+				obj, err := c.AutoscalingV2().HorizontalPodAutoscalers(namespace).Get(context.TODO(), name, metav1.GetOptions{})
+				if err != nil {
+					return nil, err
+				}
+				return obj.Labels, nil
+			},
+		},
+		{
+			resourceType: "PDB", namespace: testNamespace, name: "pdb-1",
+			object: &policyv1.PodDisruptionBudget{ObjectMeta: meta(testNamespace, "pdb-1")},
+			labels: func(c kubernetes.Interface, namespace, name string) (map[string]string, error) {
+				obj, err := c.PolicyV1().PodDisruptionBudgets(namespace).Get(context.TODO(), name, metav1.GetOptions{})
+				if err != nil {
+					return nil, err
+				}
+				return obj.Labels, nil
+			},
+		},
+		{
+			resourceType: "VolumeAttachment", name: "va-1",
+			object: &storagev1.VolumeAttachment{ObjectMeta: meta("", "va-1")},
+			labels: func(c kubernetes.Interface, _, name string) (map[string]string, error) {
+				obj, err := c.StorageV1().VolumeAttachments().Get(context.TODO(), name, metav1.GetOptions{})
+				if err != nil {
+					return nil, err
+				}
+				return obj.Labels, nil
+			},
+		},
+		{
+			resourceType: "PriorityClass", name: "pc-1",
+			object: &schedulingv1.PriorityClass{ObjectMeta: meta("", "pc-1")},
+			labels: func(c kubernetes.Interface, _, name string) (map[string]string, error) {
+				obj, err := c.SchedulingV1().PriorityClasses().Get(context.TODO(), name, metav1.GetOptions{})
+				if err != nil {
+					return nil, err
+				}
+				return obj.Labels, nil
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.resourceType, func(t *testing.T) {
+			clientset := fake.NewClientset(tc.object)
+			if err := FlagResource(clientset, tc.namespace, tc.resourceType, tc.name); err != nil {
+				t.Fatalf("Expected no error, got %v", err)
+			}
+			labels, err := tc.labels(clientset, tc.namespace, tc.name)
+			if err != nil {
+				t.Fatalf("Error getting resource: %v", err)
+			}
+			if labels["kor/used"] != "true" {
+				t.Errorf("Expected the resource flagged as used, got labels %v", labels)
+			}
+		})
+	}
+}
+
+func TestProcessNetworkPoliciesWithDeleteReturnsDeletedEntries(t *testing.T) {
+	netpol := &networkingv1.NetworkPolicy{ObjectMeta: metav1.ObjectMeta{
+		Name: "unused-netpol", Namespace: testNamespace, Labels: UnusedLabels,
+	}}
+	clientset := fake.NewClientset(netpol)
+	opts := common.Opts{DeleteFlag: true, NoInteractive: true}
+
+	diff, err := processNamespaceNetworkPolicies(clientset, testNamespace, &filters.Options{}, opts)
+	if err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+
+	expected := ResourceInfo{Name: "unused-netpol-DELETED", Reason: unusedLabelReason}
+	if len(diff) != 1 || diff[0] != expected {
+		t.Errorf("Expected [%v], got %v", expected, diff)
+	}
+	if _, err := clientset.NetworkingV1().NetworkPolicies(testNamespace).Get(context.TODO(), "unused-netpol", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+		t.Errorf("Expected the network policy to be deleted, got %v", err)
 	}
 }

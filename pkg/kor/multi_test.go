@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"reflect"
 	"runtime"
+	"sort"
 	"testing"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
@@ -443,5 +447,283 @@ func TestRetrieveResourceDiffsImprovesSpeedWithParallelism(t *testing.T) {
 	t.Logf("multi helper sequential duration=%s parallel duration=%s", sequentialDuration, parallelDuration)
 	if parallelDuration >= sequentialDuration {
 		t.Fatalf("Expected parallel execution to be faster. sequential=%s parallel=%s", sequentialDuration, parallelDuration)
+	}
+}
+
+// mutationNames returns the object names of the delete and update calls the
+// fake clientset recorded for a resource, in call order.
+func mutationNames(clientset *fake.Clientset, resource string) []string {
+	var names []string
+	for _, action := range clientset.Actions() {
+		if action.GetResource().Resource != resource {
+			continue
+		}
+		switch a := action.(type) {
+		case k8stesting.DeleteAction:
+			names = append(names, "delete:"+a.GetName())
+		case k8stesting.UpdateAction:
+			if obj, ok := a.GetObject().(v1.Object); ok {
+				names = append(names, "update:"+obj.GetName())
+			}
+		}
+	}
+	return names
+}
+
+func TestGetUnusedMultiDeletesEachResourceOnce(t *testing.T) {
+	// Kinds collected with opts (ConfigMap, ClusterRoleBinding, Pvc, Pdb, Hpa) used
+	// to be deleted by their collector and again by multi, on the -DELETED names.
+	// Kinds collected without opts (PV) are deleted by multi only. The result type
+	// names ("Pvc", "Pdb", "Hpa", "Pv") must map to the types DeleteResource knows.
+	for _, tc := range []struct {
+		name       string
+		kinds      string
+		resource   string
+		gvr        schema.GroupVersionResource
+		namespace  string
+		object     string
+		setup      func(t *testing.T, clientset *fake.Clientset)
+		wantDelete []string
+	}{
+		{
+			name: "namespaced",
+			gvr:  schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}, namespace: testNamespace, object: "configmap-1",
+			kinds:      "cm",
+			resource:   "configmaps",
+			setup:      func(*testing.T, *fake.Clientset) {}, // createTestMultiResources already has configmap-1
+			wantDelete: []string{"delete:configmap-1"},
+		},
+		{
+			name: "cluster-scoped collected with opts",
+			gvr:  schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "clusterrolebindings"}, namespace: "", object: "test-crb",
+			kinds:    "clusterrolebinding",
+			resource: "clusterrolebindings",
+			setup: func(t *testing.T, clientset *fake.Clientset) {
+				crb := CreateTestClusterRoleBinding(testNamespace, "test-crb", "missing-sa")
+				if _, err := clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), crb, v1.CreateOptions{}); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantDelete: []string{"delete:test-crb"},
+		},
+		{
+			name: "cluster-scoped collected without opts",
+			gvr:  schema.GroupVersionResource{Version: "v1", Resource: "persistentvolumes"}, namespace: "", object: "test-pv",
+			kinds:    "pv",
+			resource: "persistentvolumes",
+			setup: func(t *testing.T, clientset *fake.Clientset) {
+				if _, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{}); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantDelete: []string{"delete:test-pv"},
+		},
+		{
+			name: "pvc",
+			gvr:  schema.GroupVersionResource{Version: "v1", Resource: "persistentvolumeclaims"}, namespace: testNamespace, object: "test-pvc",
+			kinds:    "pvc",
+			resource: "persistentvolumeclaims",
+			setup: func(t *testing.T, clientset *fake.Clientset) {
+				pvc := CreateTestPvc(testNamespace, "test-pvc", UnusedLabels, "test-sc1")
+				if _, err := clientset.CoreV1().PersistentVolumeClaims(testNamespace).Create(context.TODO(), pvc, v1.CreateOptions{}); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantDelete: []string{"delete:test-pvc"},
+		},
+		{
+			name: "pdb",
+			gvr:  schema.GroupVersionResource{Group: "policy", Version: "v1", Resource: "poddisruptionbudgets"}, namespace: testNamespace, object: "test-pdb",
+			kinds:    "pdb",
+			resource: "poddisruptionbudgets",
+			setup: func(t *testing.T, clientset *fake.Clientset) {
+				pdb := CreateTestPdb(testNamespace, "test-pdb", AppLabels, UnusedLabels)
+				if _, err := clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb, v1.CreateOptions{}); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantDelete: []string{"delete:test-pdb"},
+		},
+		{
+			name: "hpa",
+			gvr:  schema.GroupVersionResource{Group: "autoscaling", Version: "v2", Resource: "horizontalpodautoscalers"}, namespace: testNamespace, object: "test-hpa",
+			kinds:    "hpa",
+			resource: "horizontalpodautoscalers",
+			setup: func(t *testing.T, clientset *fake.Clientset) {
+				hpa := CreateTestHpa(testNamespace, "test-hpa", "missing-deployment", 1, 3, UnusedLabels)
+				if _, err := clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpa, v1.CreateOptions{}); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantDelete: []string{"delete:test-hpa"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clientset := createTestMultiResources(t)
+			ResourceKindList["clusterrolebinding"] = ResourceKind{Plural: "clusterrolebindings", ShortNames: []string{"crb"}}
+			ResourceKindList["persistentvolume"] = ResourceKind{Plural: "persistentvolumes", ShortNames: []string{"pv"}}
+			ResourceKindList["persistentvolumeclaim"] = ResourceKind{Plural: "persistentvolumeclaims", ShortNames: []string{"pvc"}}
+			ResourceKindList["horizontalpodautoscaler"] = ResourceKind{Plural: "horizontalpodautoscalers", ShortNames: []string{"hpa"}}
+			tc.setup(t, clientset)
+			clientset.ClearActions()
+
+			opts := common.Opts{DeleteFlag: true, NoInteractive: true, GroupBy: "namespace"}
+			if _, err := GetUnusedMulti(tc.kinds, &filters.Options{}, clientset, nil, nil, "json", opts); err != nil {
+				t.Fatalf("Error calling GetUnusedMulti: %v", err)
+			}
+
+			if got := mutationNames(clientset, tc.resource); !reflect.DeepEqual(got, tc.wantDelete) {
+				t.Errorf("Expected exactly %v, got %v", tc.wantDelete, got)
+			}
+			if _, err := clientset.Tracker().Get(tc.gvr, tc.namespace, tc.object); !apierrors.IsNotFound(err) {
+				t.Errorf("Expected %s %s to be gone, got %v", tc.gvr.Resource, tc.object, err)
+			}
+		})
+	}
+}
+
+func TestGetUnusedMultiNeverMutatesDisplayNames(t *testing.T) {
+	// "foo" is unused and shows up as "foo-DELETED" after its deletion. A separate
+	// unused object really named "foo-DELETED" must be deleted once, under its own
+	// name, and nothing may be requested under the display name of the first.
+	clientset := createTestMultiResources(t)
+	for _, name := range []string{"foo", "foo-DELETED"} {
+		if _, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigmap(testNamespace, name, AppLabels), v1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clientset.ClearActions()
+
+	opts := common.Opts{DeleteFlag: true, NoInteractive: true, GroupBy: "namespace"}
+	if _, err := GetUnusedMulti("cm", &filters.Options{}, clientset, nil, nil, "json", opts); err != nil {
+		t.Fatalf("Error calling GetUnusedMulti: %v", err)
+	}
+
+	got := mutationNames(clientset, "configmaps")
+	sort.Strings(got)
+	want := []string{"delete:configmap-1", "delete:foo", "delete:foo-DELETED"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Expected exactly %v, got %v", want, got)
+	}
+}
+
+func TestDeleteResourceType(t *testing.T) {
+	for result, want := range map[string]string{
+		"Pv": "PV", "Pvc": "PVC", "Pdb": "PDB", "Hpa": "HPA",
+		"ConfigMap": "ConfigMap", "ClusterRoleBinding": "ClusterRoleBinding",
+	} {
+		if got, ok := deleteResourceType(result); !ok || got != want {
+			t.Errorf("deleteResourceType(%q) = %q, %v, want %q, true", result, got, ok, want)
+		}
+	}
+	// no delete flow
+	if got, ok := deleteResourceType("Crd"); ok {
+		t.Errorf("deleteResourceType(\"Crd\") = %q, true, want false", got)
+	}
+}
+
+func TestUniqueResourceKinds(t *testing.T) {
+	createTestMultiResources(t) // sets ResourceKindList
+	got := uniqueResourceKinds([]string{"cm", "deployment", "configmaps", "ConfigMap", "deploy", "unknown", "unknown"})
+	want := []string{"cm", "deployment", "unknown"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Expected %v, got %v", want, got)
+	}
+}
+
+func TestGetUnusedMultiRepeatedKinds(t *testing.T) {
+	// "cm,configmaps" names the same kind twice. It used to schedule two
+	// collectors, so the entries were listed twice with --group-by resource and
+	// were sent to the deletion twice.
+	for _, tc := range []struct {
+		name  string
+		kinds string
+	}{
+		{"short name and plural", "cm,configmaps"},
+		{"same name twice", "cm,cm"},
+	} {
+		t.Run(tc.name+"/delete", func(t *testing.T) {
+			clientset := createTestMultiResources(t)
+			clientset.ClearActions()
+			opts := common.Opts{DeleteFlag: true, NoInteractive: true, GroupBy: "namespace"}
+			if _, err := GetUnusedMulti(tc.kinds, &filters.Options{}, clientset, nil, nil, "json", opts); err != nil {
+				t.Fatalf("Error calling GetUnusedMulti: %v", err)
+			}
+			if got, want := mutationNames(clientset, "configmaps"), []string{"delete:configmap-1"}; !reflect.DeepEqual(got, want) {
+				t.Errorf("Expected exactly %v, got %v", want, got)
+			}
+		})
+
+		t.Run(tc.name+"/group by resource", func(t *testing.T) {
+			clientset := createTestMultiResources(t)
+			opts := common.Opts{GroupBy: "resource"}
+			output, err := GetUnusedMulti(tc.kinds, &filters.Options{}, clientset, nil, nil, "json", opts)
+			if err != nil {
+				t.Fatalf("Error calling GetUnusedMulti: %v", err)
+			}
+			var got map[string]map[string][]string
+			if err := json.Unmarshal([]byte(output), &got); err != nil {
+				t.Fatalf("Error unmarshaling output: %v", err)
+			}
+			want := map[string]map[string][]string{"ConfigMap": {testNamespace: {"configmap-1"}}}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("Expected %v, got %v", want, got)
+			}
+		})
+	}
+
+	t.Run("cluster-scoped delete", func(t *testing.T) {
+		clientset := createTestMultiResources(t)
+		ResourceKindList["persistentvolume"] = ResourceKind{Plural: "persistentvolumes", ShortNames: []string{"pv"}}
+		if _, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		clientset.ClearActions()
+		opts := common.Opts{DeleteFlag: true, NoInteractive: true, GroupBy: "namespace"}
+		if _, err := GetUnusedMulti("pv,persistentvolumes", &filters.Options{}, clientset, nil, nil, "json", opts); err != nil {
+			t.Fatalf("Error calling GetUnusedMulti: %v", err)
+		}
+		if got, want := mutationNames(clientset, "persistentvolumes"), []string{"delete:test-pv"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("Expected exactly %v, got %v", want, got)
+		}
+	})
+}
+
+func TestGetUnusedMultiDeleteLeavesCrdEntriesAsReported(t *testing.T) {
+	// CRDs have no delete flow. DeleteResource used to drop every CRD entry from
+	// the result ("not supported"), so with --delete the report lost them. They
+	// are not sent to the deletion now, and the other kinds are still deleted.
+	clientset := createTestMultiResources(t)
+	ResourceKindList["persistentvolume"] = ResourceKind{Plural: "persistentvolumes", ShortNames: []string{"pv"}}
+	ResourceKindList["customresourcedefinition"] = ResourceKind{Plural: "customresourcedefinitions", ShortNames: []string{"crd"}}
+	if _, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	apiExtClient, dynamicClient := createTestCRDs(t)
+
+	report := func(deleteFlag bool) map[string]map[string][]string {
+		clientset.ClearActions()
+		opts := common.Opts{DeleteFlag: deleteFlag, NoInteractive: true, GroupBy: "namespace"}
+		output, err := GetUnusedMulti("crd,pv", &filters.Options{}, clientset, apiExtClient, dynamicClient, "json", opts)
+		if err != nil {
+			t.Fatalf("Error calling GetUnusedMulti: %v", err)
+		}
+		var got map[string]map[string][]string
+		if err := json.Unmarshal([]byte(output), &got); err != nil {
+			t.Fatalf("Error unmarshaling output: %v", err)
+		}
+		return got
+	}
+
+	withoutDelete := report(false)
+	if len(withoutDelete[""]["Crd"]) == 0 {
+		t.Fatalf("Expected CRD entries in the report, got %v", withoutDelete)
+	}
+	withDelete := report(true)
+	if !reflect.DeepEqual(withDelete[""]["Crd"], withoutDelete[""]["Crd"]) {
+		t.Errorf("Expected the CRD entries to be unchanged, got %v, want %v", withDelete[""]["Crd"], withoutDelete[""]["Crd"])
+	}
+	if got, want := mutationNames(clientset, "persistentvolumes"), []string{"delete:test-pv"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Expected exactly %v, got %v", want, got)
 	}
 }
