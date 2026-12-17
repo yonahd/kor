@@ -177,7 +177,7 @@ func retrieveUsedSecret(clientset kubernetes.Interface, namespace string) ([]str
 	return envSecrets, envSecrets2, volumeSecrets, initContainerEnvSecrets, pullSecrets, tlsSecrets, nil
 }
 
-func retrieveSecretNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []string, error) {
+func retrieveSecretNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
 	secrets, err := clientset.CoreV1().Secrets(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
@@ -188,7 +188,7 @@ func retrieveSecretNames(clientset kubernetes.Interface, namespace string, filte
 		return nil, nil, err
 	}
 
-	var unusedSecretNames []string
+	var unusedSecretNames []ResourceInfo
 	names := make([]string, 0, len(secrets.Items))
 	for _, secret := range secrets.Items {
 		// Skip resources with ownerReferences if the general flag is set
@@ -200,8 +200,13 @@ func retrieveSecretNames(clientset kubernetes.Interface, namespace string, filte
 			continue
 		}
 
+		if CheckFinalizers(secret.Finalizers, secret.DeletionTimestamp) {
+			unusedSecretNames = append(unusedSecretNames, ResourceInfo{Name: secret.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if secret.Labels["kor/used"] == "false" {
-			unusedSecretNames = append(unusedSecretNames, secret.Name)
+			unusedSecretNames = append(unusedSecretNames, ResourceInfo{Name: secret.Name, Reason: "Marked with unused label"})
 			continue
 		}
 
@@ -264,10 +269,7 @@ func processNamespaceSecret(clientset kubernetes.Interface, namespace string, pv
 		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedSecretNames {
-		reason := "Marked with unused label"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
+	diff = append(diff, unusedSecretNames...)
 
 	if opts.DeleteFlag {
 		if diff, err = DeleteResource(diff, clientset, namespace, "Secret", opts.NoInteractive); err != nil {

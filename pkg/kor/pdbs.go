@@ -51,6 +51,11 @@ func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filt
 			continue
 		}
 
+		if CheckFinalizers(pdb.Finalizers, pdb.DeletionTimestamp) {
+			unusedPdbs = append(unusedPdbs, ResourceInfo{Name: pdb.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if pdb.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			unusedPdbs = append(unusedPdbs, ResourceInfo{Name: pdb.Name, Reason: reason})

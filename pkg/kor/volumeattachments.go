@@ -35,6 +35,11 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			continue
 		}
 
+		if CheckFinalizers(va.Finalizers, va.DeletionTimestamp) {
+			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if va.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})

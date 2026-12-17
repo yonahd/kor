@@ -41,6 +41,11 @@ func processNamespaceDeployments(clientset kubernetes.Interface, namespace strin
 			continue
 		}
 
+		if CheckFinalizers(deployment.Finalizers, deployment.DeletionTimestamp) {
+			deploymentsWithoutReplicas = append(deploymentsWithoutReplicas, ResourceInfo{Name: deployment.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if deployment.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			deploymentsWithoutReplicas = append(deploymentsWithoutReplicas, ResourceInfo{Name: deployment.Name, Reason: reason})

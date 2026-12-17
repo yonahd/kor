@@ -38,6 +38,11 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 			continue
 		}
 
+		if CheckFinalizers(job.Finalizers, job.DeletionTimestamp) {
+			unusedJobNames = append(unusedJobNames, ResourceInfo{Name: job.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if job.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			unusedJobNames = append(unusedJobNames, ResourceInfo{Name: job.Name, Reason: reason})

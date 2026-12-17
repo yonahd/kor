@@ -27,6 +27,11 @@ func processNamespaceReplicaSets(clientset kubernetes.Interface, namespace strin
 			continue
 		}
 
+		if CheckFinalizers(replicaSet.Finalizers, replicaSet.DeletionTimestamp) {
+			unusedReplicaSetNames = append(unusedReplicaSetNames, ResourceInfo{Name: replicaSet.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if replicaSet.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			unusedReplicaSetNames = append(unusedReplicaSetNames, ResourceInfo{Name: replicaSet.Name, Reason: reason})

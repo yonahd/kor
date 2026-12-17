@@ -44,6 +44,11 @@ func processCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dy
 			continue
 		}
 
+		if CheckFinalizers(crd.Finalizers, crd.DeletionTimestamp) {
+			unusedCRDs = append(unusedCRDs, ResourceInfo{Name: crd.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if crd.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			unusedCRDs = append(unusedCRDs, ResourceInfo{Name: crd.Name, Reason: reason})
