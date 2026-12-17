@@ -84,9 +84,13 @@ jobs:
           echo "app_version=$NEW_APP_VER" >> "$GITHUB_OUTPUT"
 
       - name: Run helm-docs
-        uses: jnorwood/helm-docs-github-action@v1
-        with:
-          chart-search-root: ${{ inputs.chart_dir }}
+        env:
+          CHART_DIR: "${{ inputs.chart_dir }}"
+        run: |
+          HELM_DOCS_VERSION="1.14.2"
+          curl -sSL "https://github.com/norwoodj/helm-docs/releases/download/v${HELM_DOCS_VERSION}/helm-docs_${HELM_DOCS_VERSION}_Linux_x86_64.tar.gz" \
+            | tar -xz -C /usr/local/bin helm-docs
+          helm-docs --chart-search-root="$CHART_DIR"
 
       - name: Create Release Pull Request
         uses: peter-evans/create-pull-request@v7
