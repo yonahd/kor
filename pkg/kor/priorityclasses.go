@@ -66,6 +66,11 @@ func processPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.
 			continue
 		}
 
+		if CheckFinalizers(pc.Finalizers, pc.DeletionTimestamp) {
+			unusedPriorityClasses = append(unusedPriorityClasses, ResourceInfo{Name: pc.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if pc.Labels["kor/used"] == "false" {
 			unusedPriorityClasses = append(unusedPriorityClasses, ResourceInfo{Name: pc.Name, Reason: "Marked with unused label"})
 			continue

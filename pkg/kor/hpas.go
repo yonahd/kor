@@ -67,6 +67,11 @@ func processNamespaceHpas(clientset kubernetes.Interface, namespace string, filt
 			continue
 		}
 
+		if CheckFinalizers(hpa.Finalizers, hpa.DeletionTimestamp) {
+			unusedHpas = append(unusedHpas, ResourceInfo{Name: hpa.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if hpa.Labels["kor/used"] == "false" {
 			unusedHpas = append(unusedHpas, ResourceInfo{Name: hpa.Name, Reason: "Marked with unused label"})
 			continue

@@ -50,6 +50,11 @@ func processNamespaceDaemonSets(clientset kubernetes.Interface, namespace string
 			continue
 		}
 
+		if CheckFinalizers(daemonSet.Finalizers, daemonSet.DeletionTimestamp) {
+			daemonSetsWithoutReplicas = append(daemonSetsWithoutReplicas, ResourceInfo{Name: daemonSet.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if daemonSet.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			daemonSetsWithoutReplicas = append(daemonSetsWithoutReplicas, ResourceInfo{Name: daemonSet.Name, Reason: reason})

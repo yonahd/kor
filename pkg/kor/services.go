@@ -19,6 +19,13 @@ import (
 var servicesConfig []byte
 
 func processNamespaceServices(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+	// Services stuck on finalizers carry their own finalizers and deletion timestamp, so they
+	// are found by listing Services. EndpointSlices only tell us about the usage of a Service.
+	services, err := clientset.CoreV1().Services(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	if err != nil {
+		return nil, err
+	}
+
 	endpointSlices, err := clientset.DiscoveryV1().EndpointSlices(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
@@ -30,6 +37,23 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 	}
 
 	var endpointsWithoutSubsets []ResourceInfo
+	pendingDeletion := make(map[string]struct{})
+
+	for _, service := range services.Items {
+		// Skip resources with ownerReferences if the general flag is set
+		if filterOpts.IgnoreOwnerReferences && len(service.OwnerReferences) > 0 {
+			continue
+		}
+
+		if pass, _ := filter.SetObject(&service).Run(filterOpts); pass {
+			continue
+		}
+
+		if CheckFinalizers(service.Finalizers, service.DeletionTimestamp) {
+			pendingDeletion[service.Name] = struct{}{}
+			endpointsWithoutSubsets = append(endpointsWithoutSubsets, ResourceInfo{Name: service.Name, Reason: pendingDeletionReason})
+		}
+	}
 
 	for _, endpoints := range endpointSlices.Items {
 		// Skip resources with ownerReferences if the general flag is set
@@ -51,6 +75,11 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 		}
 
 		status := ResourceInfo{Name: endpoints.Labels["kubernetes.io/service-name"]}
+
+		// Already reported as pending deletion, so don't report it a second time for its usage
+		if _, found := pendingDeletion[status.Name]; found {
+			continue
+		}
 
 		if endpoints.Labels["kor/used"] == "false" {
 			status.Reason = "Marked with unused label"

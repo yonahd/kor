@@ -146,7 +146,7 @@ func existingClusterRoleNamesOnce(clientset kubernetes.Interface) func() (sets.S
 	})
 }
 
-func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []string, error) {
+func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
 	clusterRoles, err := existingClusterRoles(clientset)
 	if err != nil {
 		return nil, nil, err
@@ -157,7 +157,7 @@ func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filter
 		return nil, nil, err
 	}
 
-	var unusedClusterRoles []string
+	var unusedClusterRoles []ResourceInfo
 	names := make([]string, 0, len(clusterRoles))
 
 	for _, clusterRole := range clusterRoles {
@@ -168,8 +168,13 @@ func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filter
 			continue
 		}
 
+		if CheckFinalizers(clusterRole.Finalizers, clusterRole.DeletionTimestamp) {
+			unusedClusterRoles = append(unusedClusterRoles, ResourceInfo{Name: clusterRole.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if clusterRole.Labels["kor/used"] == "false" {
-			unusedClusterRoles = append(unusedClusterRoles, clusterRole.Name)
+			unusedClusterRoles = append(unusedClusterRoles, ResourceInfo{Name: clusterRole.Name, Reason: "Marked with unused label"})
 			continue
 		}
 
@@ -207,10 +212,7 @@ func processClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Opt
 		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedClusterRoles {
-		reason := "Marked with unused label"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
+	diff = append(diff, unusedClusterRoles...)
 
 	return diff, nil
 

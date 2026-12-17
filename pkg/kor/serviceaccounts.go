@@ -115,13 +115,13 @@ func existingServiceAccountNames(clientset kubernetes.Interface, namespace strin
 	return names, nil
 }
 
-func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []string, error) {
+func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
 	serviceaccounts, err := clientset.CoreV1().ServiceAccounts(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
 	names := make([]string, 0, len(serviceaccounts.Items))
-	var unusedServiceAccountNames []string
+	var unusedServiceAccountNames []ResourceInfo
 
 	for _, serviceaccount := range serviceaccounts.Items {
 		if pass, _ := filter.SetObject(&serviceaccount).Run(filterOpts); pass {
@@ -133,8 +133,13 @@ func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace strin
 			continue
 		}
 
+		if CheckFinalizers(serviceaccount.Finalizers, serviceaccount.DeletionTimestamp) {
+			unusedServiceAccountNames = append(unusedServiceAccountNames, ResourceInfo{Name: serviceaccount.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if serviceaccount.Labels["kor/used"] == "false" {
-			unusedServiceAccountNames = append(unusedServiceAccountNames, serviceaccount.Name)
+			unusedServiceAccountNames = append(unusedServiceAccountNames, ResourceInfo{Name: serviceaccount.Name, Reason: "Marked with unused label"})
 			continue
 		}
 
@@ -179,10 +184,7 @@ func processNamespaceSA(clientset kubernetes.Interface, namespace string, filter
 		unusedServiceAccounts = append(unusedServiceAccounts, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedServiceAccountNames {
-		reason := "Marked with unused label"
-		unusedServiceAccounts = append(unusedServiceAccounts, ResourceInfo{Name: name, Reason: reason})
-	}
+	unusedServiceAccounts = append(unusedServiceAccounts, unusedServiceAccountNames...)
 	if opts.DeleteFlag {
 		if unusedServiceAccounts, err = DeleteResource(unusedServiceAccounts, clientset, namespace, "ServiceAccount", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete Serviceaccount %s in namespace %s: %v\n", unusedServiceAccounts, namespace, err)
