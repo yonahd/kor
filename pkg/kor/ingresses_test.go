@@ -3,16 +3,19 @@ package kor
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/kubernetes/scheme"
+	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
@@ -134,6 +137,36 @@ func TestProcessNamespaceIngressesWithValidDefaultBackend(t *testing.T) {
 	}
 	if len(unused) != 0 {
 		t.Fatalf("Ingress with an existing default backend was reported unused: %+v", unused)
+	}
+}
+
+func TestProcessNamespaceIngressesServiceLookupError(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantUnused int
+	}{
+		{name: "not found", err: apierrors.NewNotFound(corev1.Resource("services"), "missing-service"), wantUnused: 1},
+		{name: "forbidden", err: apierrors.NewForbidden(corev1.Resource("services"), "missing-service", errors.New("not allowed")), wantUnused: 0},
+		{name: "server error", err: apierrors.NewInternalError(errors.New("etcd timeout")), wantUnused: 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ingress := CreateTestIngress(testNamespace, "test-ingress", "missing-service", "test-secret", AppLabels)
+			clientset := fake.NewClientset(ingress)
+			clientset.PrependReactor("get", "services", func(clienttesting.Action) (bool, runtime.Object, error) {
+				return true, nil, tt.err
+			})
+
+			unused, err := processNamespaceIngresses(clientset, testNamespace, &filters.Options{}, common.Opts{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(unused) != tt.wantUnused {
+				t.Errorf("Expected %d unused Ingresses, got %+v", tt.wantUnused, unused)
+			}
+		})
 	}
 }
 

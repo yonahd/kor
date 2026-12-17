@@ -3,12 +3,18 @@ package kor
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"sort"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
+	storagev1 "k8s.io/api/storage/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
+	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
@@ -98,6 +104,47 @@ func TestGetUnusedVolumeAttachments(t *testing.T) {
 
 	if !reflect.DeepEqual(expectedOutput, actualOutput) {
 		t.Errorf("Expected output %+v, but got %+v", expectedOutput, actualOutput)
+	}
+}
+
+func TestProcessVolumeAttachmentsLookupError(t *testing.T) {
+	forbidden := func(resource string) error {
+		return apierrors.NewForbidden(corev1.Resource(resource), "", errors.New("not allowed"))
+	}
+
+	tests := []struct {
+		name       string
+		resource   string
+		err        error
+		wantUnused []string
+	}{
+		{name: "persistentvolumes forbidden", resource: "persistentvolumes", err: forbidden("persistentvolumes"), wantUnused: []string{"va-3", "va-4"}},
+		{name: "nodes forbidden", resource: "nodes", err: forbidden("nodes"), wantUnused: []string{"va-2", "va-4"}},
+		{name: "csidrivers forbidden", resource: "csidrivers", err: apierrors.NewForbidden(storagev1.Resource("csidrivers"), "", errors.New("not allowed")), wantUnused: []string{"va-2", "va-3"}},
+		{name: "nodes server error", resource: "nodes", err: apierrors.NewInternalError(errors.New("etcd timeout")), wantUnused: []string{"va-2", "va-4"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clientset := createTestVolumeAttachments(t)
+			clientset.PrependReactor("get", tt.resource, func(clienttesting.Action) (bool, runtime.Object, error) {
+				return true, nil, tt.err
+			})
+
+			unused, err := processVolumeAttachments(clientset, &filters.Options{})
+			if err != nil {
+				t.Fatalf("Error retrieving unused VolumeAttachments: %v", err)
+			}
+
+			var names []string
+			for _, va := range unused {
+				names = append(names, va.Name)
+			}
+			sort.Strings(names)
+			if !reflect.DeepEqual(names, tt.wantUnused) {
+				t.Errorf("Expected unused VolumeAttachments %v, got %v", tt.wantUnused, names)
+			}
+		})
 	}
 }
 

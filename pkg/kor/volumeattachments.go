@@ -48,9 +48,12 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			continue
 		}
 		if _, err := clientset.CoreV1().PersistentVolumes().Get(context.TODO(), *pvName, metav1.GetOptions{}); err != nil {
-			reason := fmt.Sprintf("PersistentVolume %s does not exist", *pvName)
-			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
-			continue
+			if isMissing(err) {
+				reason := fmt.Sprintf("PersistentVolume %s does not exist", *pvName)
+				unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
+				continue
+			}
+			fmt.Fprintf(os.Stderr, "Warning: failed to get PersistentVolume %s, assuming it exists: %v\n", *pvName, err)
 		}
 
 		nodeName := va.Spec.NodeName
@@ -60,9 +63,12 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			continue
 		}
 		if _, err := clientset.CoreV1().Nodes().Get(context.TODO(), nodeName, metav1.GetOptions{}); err != nil {
-			reason := fmt.Sprintf("Node %s does not exist", nodeName)
-			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
-			continue
+			if isMissing(err) {
+				reason := fmt.Sprintf("Node %s does not exist", nodeName)
+				unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
+				continue
+			}
+			fmt.Fprintf(os.Stderr, "Warning: failed to get Node %s, assuming it exists: %v\n", nodeName, err)
 		}
 
 		attacher := va.Spec.Attacher
@@ -72,9 +78,12 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			continue
 		}
 		if _, err := clientset.StorageV1().CSIDrivers().Get(context.TODO(), attacher, metav1.GetOptions{}); err != nil {
-			reason := fmt.Sprintf("CSIDriver %s does not exist", attacher)
-			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
-			continue
+			if isMissing(err) {
+				reason := fmt.Sprintf("CSIDriver %s does not exist", attacher)
+				unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
+				continue
+			}
+			fmt.Fprintf(os.Stderr, "Warning: failed to get CSIDriver %s, assuming it exists: %v\n", attacher, err)
 		}
 
 	}

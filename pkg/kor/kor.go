@@ -9,6 +9,7 @@ import (
 	"sort"
 
 	apiextensionsclientset "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -257,4 +258,10 @@ func GetResourceKinds(clientset kubernetes.Interface) (map[string]ResourceKind, 
 	}
 
 	return kinds, nil
+}
+
+// isMissing reports whether a lookup error proves the object is gone. Only NotFound does;
+// callers treat any other error (Forbidden, timeouts, ...) as the object being present.
+func isMissing(err error) bool {
+	return apierrors.IsNotFound(err)
 }
