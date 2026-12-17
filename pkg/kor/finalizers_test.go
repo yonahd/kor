@@ -198,6 +198,7 @@ func TestProcessReportsResourcesPendingDeletion(t *testing.T) {
 		{"Secret", CreateTestSecret(testNamespace, "test-secret", AppLabels), func(obj runtime.Object) ([]ResourceInfo, error) {
 			return processNamespaceSecret(fake.NewClientset(obj), testNamespace, nil, &filters.Options{}, common.Opts{})
 		}},
+		{"Service", CreateTestService(testNamespace, "test-service"), namespaced(processNamespaceServices)},
 		{"ServiceAccount", CreateTestServiceAccount(testNamespace, "test-sa", AppLabels), namespaced(processNamespaceSA)},
 		{"StatefulSet", CreateTestStatefulSet(testNamespace, "test-statefulset", 1, AppLabels), namespaced(processNamespaceStatefulSets)},
 		{"StorageClass", CreateTestStorageClass("test-sc", "test-provisioner"), clusterScoped(processStorageClasses)},
