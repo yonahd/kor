@@ -2,7 +2,6 @@ package kor
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -44,7 +43,7 @@ func retrievePendingDeletionResources(resourceTypes []*metav1.APIResourceList, d
 				resourceList, err := dynamicClient.
 					Resource(gvr).
 					Namespace(metav1.NamespaceAll).
-					List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+					List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 				if err != nil {
 					fmt.Printf("Error listing resources for GVR %s: %v\n", apiResourceList.GroupVersion, err)
 					continue
@@ -97,7 +96,7 @@ func GetUnusedfinalizers(filterOpts *filters.Options, clientset kubernetes.Inter
 		if slices.Contains(namespaces, namespace) || namespace == metav1.NamespaceAll {
 			for gvr, resourceDiff := range resourceType {
 				if opts.DeleteFlag {
-					if resourceDiff, err = DeleteResourceWithFinalizer(resourceDiff, dynamicClient, namespace, gvr, opts.NoInteractive); err != nil {
+					if resourceDiff, err = DeleteResourceWithFinalizer(filterOpts.RequestContext(), resourceDiff, dynamicClient, namespace, gvr, opts.NoInteractive); err != nil {
 						fmt.Fprintf(os.Stderr, "Failed to delete objects waiting for Finalizers %s in namespace %s: %v\n", resourceDiff, namespace, err)
 					}
 				}

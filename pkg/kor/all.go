@@ -332,8 +332,8 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 	resources := make(map[string]map[string][]ResourceInfo)
 	maxWorkers := utils.MaxParallelWorkers()
 	namespaces := filterOpts.Namespaces(clientset)
-	pvSecrets := persistentVolumeSecretsOnce(clientset)
-	clusterRoleNames := existingClusterRoleNamesOnce(clientset)
+	pvSecrets := persistentVolumeSecretsOnce(filterOpts.RequestContext(), clientset)
+	clusterRoleNames := existingClusterRoleNamesOnce(filterOpts.RequestContext(), clientset)
 
 	type namespaceResult struct {
 		namespace string

@@ -358,7 +358,7 @@ func TestIsUsingValidServiceAccountClusterScoped(t *testing.T) {
 		},
 	}
 
-	if !isUsingValidServiceAccountClusterScoped(subjects, clientset) {
+	if !isUsingValidServiceAccountClusterScoped(context.Background(), subjects, clientset) {
 		t.Errorf("Expected to find valid ServiceAccount sa1 in namespace1")
 	}
 
@@ -371,7 +371,7 @@ func TestIsUsingValidServiceAccountClusterScoped(t *testing.T) {
 		},
 	}
 
-	if isUsingValidServiceAccountClusterScoped(subjects, clientset) {
+	if isUsingValidServiceAccountClusterScoped(context.Background(), subjects, clientset) {
 		t.Errorf("Expected NOT to find ServiceAccount non-existing-sa")
 	}
 
@@ -384,7 +384,7 @@ func TestIsUsingValidServiceAccountClusterScoped(t *testing.T) {
 		},
 	}
 
-	if isUsingValidServiceAccountClusterScoped(subjects, clientset) {
+	if isUsingValidServiceAccountClusterScoped(context.Background(), subjects, clientset) {
 		t.Errorf("Expected NOT to find ServiceAccount sa1 in non-existing-namespace")
 	}
 
@@ -402,7 +402,7 @@ func TestIsUsingValidServiceAccountClusterScoped(t *testing.T) {
 		},
 	}
 
-	if !isUsingValidServiceAccountClusterScoped(subjects, clientset) {
+	if !isUsingValidServiceAccountClusterScoped(context.Background(), subjects, clientset) {
 		t.Errorf("Expected to find at least one valid ServiceAccount")
 	}
 
@@ -420,7 +420,7 @@ func TestIsUsingValidServiceAccountClusterScoped(t *testing.T) {
 		},
 	}
 
-	if !isUsingValidServiceAccountClusterScoped(subjects, clientset) {
+	if !isUsingValidServiceAccountClusterScoped(context.Background(), subjects, clientset) {
 		t.Errorf("Expected to find valid ServiceAccount even when Users are present")
 	}
 
@@ -438,7 +438,7 @@ func TestIsUsingValidServiceAccountClusterScoped(t *testing.T) {
 		},
 	}
 
-	if !isUsingValidServiceAccountClusterScoped(subjects, clientset) {
+	if !isUsingValidServiceAccountClusterScoped(context.Background(), subjects, clientset) {
 		t.Errorf("Expected to find valid subjects when only Users are present (we assume they exist)")
 	}
 }

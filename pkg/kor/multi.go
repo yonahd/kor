@@ -169,7 +169,7 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 		for _, diff := range noNamespaceDiff {
 			if len(diff.diff) != 0 {
 				if opts.DeleteFlag {
-					if diff.diff, err = DeleteResource(diff.diff, clientset, "", diff.resourceType, opts.NoInteractive); err != nil {
+					if diff.diff, err = DeleteResource(filterOpts.RequestContext(), diff.diff, clientset, "", diff.resourceType, opts.NoInteractive); err != nil {
 						fmt.Fprintf(os.Stderr, "Failed to delete %s %s: %v\n", diff.resourceType, diff.diff, err)
 					}
 				}
@@ -188,8 +188,8 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 		diffs     []ResourceDiff
 	}
 
-	pvSecrets := persistentVolumeSecretsOnce(clientset)
-	clusterRoleNames := existingClusterRoleNamesOnce(clientset)
+	pvSecrets := persistentVolumeSecretsOnce(filterOpts.RequestContext(), clientset)
+	clusterRoleNames := existingClusterRoleNamesOnce(filterOpts.RequestContext(), clientset)
 	namespaceJobs := make([]func() namespaceResult, 0, len(namespaces))
 	for _, namespace := range namespaces {
 		ns := namespace
@@ -208,7 +208,7 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 
 		for _, diff := range result.diffs {
 			if opts.DeleteFlag {
-				if diff.diff, err = DeleteResource(diff.diff, clientset, result.namespace, diff.resourceType, opts.NoInteractive); err != nil {
+				if diff.diff, err = DeleteResource(filterOpts.RequestContext(), diff.diff, clientset, result.namespace, diff.resourceType, opts.NoInteractive); err != nil {
 					fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", diff.resourceType, diff.diff, result.namespace, err)
 				}
 			}

@@ -16,8 +16,8 @@ import (
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-func getDeploymentNames(clientset kubernetes.Interface, namespace string) ([]string, error) {
-	deployments, err := clientset.AppsV1().Deployments(namespace).List(context.TODO(), metav1.ListOptions{})
+func getDeploymentNames(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
+	deployments, err := clientset.AppsV1().Deployments(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -28,8 +28,8 @@ func getDeploymentNames(clientset kubernetes.Interface, namespace string) ([]str
 	return names, nil
 }
 
-func getStatefulSetNames(clientset kubernetes.Interface, namespace string) ([]string, error) {
-	statefulSets, err := clientset.AppsV1().StatefulSets(namespace).List(context.TODO(), metav1.ListOptions{})
+func getStatefulSetNames(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
+	statefulSets, err := clientset.AppsV1().StatefulSets(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -41,17 +41,17 @@ func getStatefulSetNames(clientset kubernetes.Interface, namespace string) ([]st
 }
 
 func processNamespaceHpas(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	deploymentNames, err := getDeploymentNames(clientset, namespace)
+	deploymentNames, err := getDeploymentNames(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
 
-	statefulsetNames, err := getStatefulSetNames(clientset, namespace)
+	statefulsetNames, err := getStatefulSetNames(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
 
-	hpas, err := clientset.AutoscalingV2().HorizontalPodAutoscalers(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	hpas, err := clientset.AutoscalingV2().HorizontalPodAutoscalers(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func processNamespaceHpas(clientset kubernetes.Interface, namespace string, filt
 		}
 	}
 	if opts.DeleteFlag {
-		if unusedHpas, err = DeleteResource(unusedHpas, clientset, namespace, "HPA", opts.NoInteractive); err != nil {
+		if unusedHpas, err = DeleteResource(filterOpts.RequestContext(), unusedHpas, clientset, namespace, "HPA", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete HPA %s in namespace %s: %v\n", unusedHpas, namespace, err)
 		}
 	}

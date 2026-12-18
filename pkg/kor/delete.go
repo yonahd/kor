@@ -22,87 +22,87 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-func DeleteResourceCmd() map[string]func(clientset kubernetes.Interface, namespace, name string) error {
+func DeleteResourceCmd(ctx context.Context) map[string]func(clientset kubernetes.Interface, namespace, name string) error {
 	var deleteResourceApiMap = map[string]func(clientset kubernetes.Interface, namespace, name string) error{
 		"ConfigMap": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.CoreV1().ConfigMaps(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.CoreV1().ConfigMaps(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"Secret": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.CoreV1().Secrets(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.CoreV1().Secrets(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"Service": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.CoreV1().Services(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.CoreV1().Services(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"Deployment": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.AppsV1().Deployments(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.AppsV1().Deployments(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"HPA": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.AutoscalingV1().HorizontalPodAutoscalers(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.AutoscalingV1().HorizontalPodAutoscalers(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"Ingress": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.NetworkingV1().Ingresses(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.NetworkingV1().Ingresses(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"PDB": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.PolicyV1beta1().PodDisruptionBudgets(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.PolicyV1beta1().PodDisruptionBudgets(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"Role": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.RbacV1().Roles(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.RbacV1().Roles(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"ClusterRole": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.RbacV1().ClusterRoles().Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.RbacV1().ClusterRoles().Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"ClusterRoleBinding": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.RbacV1().ClusterRoleBindings().Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.RbacV1().ClusterRoleBindings().Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"PVC": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.CoreV1().PersistentVolumeClaims(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.CoreV1().PersistentVolumeClaims(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"StatefulSet": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.AppsV1().StatefulSets(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.AppsV1().StatefulSets(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"ServiceAccount": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.CoreV1().ServiceAccounts(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.CoreV1().ServiceAccounts(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"PV": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.CoreV1().PersistentVolumes().Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.CoreV1().PersistentVolumes().Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"Pod": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.CoreV1().Pods(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.CoreV1().Pods(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"Job": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.BatchV1().Jobs(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.BatchV1().Jobs(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"ReplicaSet": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.AppsV1().ReplicaSets(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.AppsV1().ReplicaSets(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"DaemonSet": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.AppsV1().DaemonSets(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.AppsV1().DaemonSets(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"StorageClass": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.StorageV1().StorageClasses().Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.StorageV1().StorageClasses().Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"NetworkPolicy": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.NetworkingV1().NetworkPolicies(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.NetworkingV1().NetworkPolicies(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"RoleBinding": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.RbacV1().RoleBindings(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.RbacV1().RoleBindings(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"VolumeAttachment": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.StorageV1().VolumeAttachments().Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.StorageV1().VolumeAttachments().Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"PriorityClass": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.SchedulingV1().PriorityClasses().Delete(context.TODO(), name, metav1.DeleteOptions{})
+			return clientset.SchedulingV1().PriorityClasses().Delete(ctx, name, metav1.DeleteOptions{})
 		},
 	}
 
 	return deleteResourceApiMap
 }
 
-func FlagDynamicResource(dynamicClient dynamic.Interface, namespace string, gvr schema.GroupVersionResource, resourceName string) error {
+func FlagDynamicResource(ctx context.Context, dynamicClient dynamic.Interface, namespace string, gvr schema.GroupVersionResource, resourceName string) error {
 	resource, err := dynamicClient.
 		Resource(gvr).
 		Namespace(namespace).
-		Get(context.TODO(), resourceName, metav1.GetOptions{})
+		Get(ctx, resourceName, metav1.GetOptions{})
 	if err != nil {
 		return err
 	}
@@ -116,12 +116,12 @@ func FlagDynamicResource(dynamicClient dynamic.Interface, namespace string, gvr 
 	_, err = dynamicClient.
 		Resource(gvr).
 		Namespace(namespace).
-		Update(context.TODO(), resource, metav1.UpdateOptions{})
+		Update(ctx, resource, metav1.UpdateOptions{})
 	return err
 }
 
-func FlagResource(clientset kubernetes.Interface, namespace, resourceType, resourceName string) error {
-	resource, err := getResource(clientset, namespace, resourceType, resourceName)
+func FlagResource(ctx context.Context, clientset kubernetes.Interface, namespace, resourceType, resourceName string) error {
+	resource, err := getResource(ctx, clientset, namespace, resourceType, resourceName)
 	if err != nil {
 		return err
 	}
@@ -138,111 +138,111 @@ func FlagResource(clientset kubernetes.Interface, namespace, resourceType, resou
 		return fmt.Errorf("unable to set labels for resource type: %s", resourceType)
 	}
 
-	_, err = updateResource(clientset, namespace, resourceType, resource)
+	_, err = updateResource(ctx, clientset, namespace, resourceType, resource)
 	return err
 }
 
-func updateResource(clientset kubernetes.Interface, namespace, resourceType string, resource interface{}) (interface{}, error) {
+func updateResource(ctx context.Context, clientset kubernetes.Interface, namespace, resourceType string, resource interface{}) (interface{}, error) {
 	switch resourceType {
 	case "ConfigMap":
-		return clientset.CoreV1().ConfigMaps(namespace).Update(context.TODO(), resource.(*corev1.ConfigMap), metav1.UpdateOptions{})
+		return clientset.CoreV1().ConfigMaps(namespace).Update(ctx, resource.(*corev1.ConfigMap), metav1.UpdateOptions{})
 	case "Secret":
-		return clientset.CoreV1().Secrets(namespace).Update(context.TODO(), resource.(*corev1.Secret), metav1.UpdateOptions{})
+		return clientset.CoreV1().Secrets(namespace).Update(ctx, resource.(*corev1.Secret), metav1.UpdateOptions{})
 	case "Service":
-		return clientset.CoreV1().Services(namespace).Update(context.TODO(), resource.(*corev1.Service), metav1.UpdateOptions{})
+		return clientset.CoreV1().Services(namespace).Update(ctx, resource.(*corev1.Service), metav1.UpdateOptions{})
 	case "Deployment":
-		return clientset.AppsV1().Deployments(namespace).Update(context.TODO(), resource.(*appsv1.Deployment), metav1.UpdateOptions{})
+		return clientset.AppsV1().Deployments(namespace).Update(ctx, resource.(*appsv1.Deployment), metav1.UpdateOptions{})
 	case "HPA":
-		return clientset.AutoscalingV1().HorizontalPodAutoscalers(namespace).Update(context.TODO(), resource.(*autoscalingv1.HorizontalPodAutoscaler), metav1.UpdateOptions{})
+		return clientset.AutoscalingV1().HorizontalPodAutoscalers(namespace).Update(ctx, resource.(*autoscalingv1.HorizontalPodAutoscaler), metav1.UpdateOptions{})
 	case "Ingress":
-		return clientset.NetworkingV1().Ingresses(namespace).Update(context.TODO(), resource.(*networkingv1.Ingress), metav1.UpdateOptions{})
+		return clientset.NetworkingV1().Ingresses(namespace).Update(ctx, resource.(*networkingv1.Ingress), metav1.UpdateOptions{})
 	case "PDB":
-		return clientset.PolicyV1beta1().PodDisruptionBudgets(namespace).Update(context.TODO(), resource.(*policyv1beta1.PodDisruptionBudget), metav1.UpdateOptions{})
+		return clientset.PolicyV1beta1().PodDisruptionBudgets(namespace).Update(ctx, resource.(*policyv1beta1.PodDisruptionBudget), metav1.UpdateOptions{})
 	case "Role":
-		return clientset.RbacV1().Roles(namespace).Update(context.TODO(), resource.(*rbacv1.Role), metav1.UpdateOptions{})
+		return clientset.RbacV1().Roles(namespace).Update(ctx, resource.(*rbacv1.Role), metav1.UpdateOptions{})
 	case "ClusterRole":
-		return clientset.RbacV1().ClusterRoles().Update(context.TODO(), resource.(*rbacv1.ClusterRole), metav1.UpdateOptions{})
+		return clientset.RbacV1().ClusterRoles().Update(ctx, resource.(*rbacv1.ClusterRole), metav1.UpdateOptions{})
 	case "ClusterRoleBinding":
-		return clientset.RbacV1().ClusterRoleBindings().Update(context.TODO(), resource.(*rbacv1.ClusterRoleBinding), metav1.UpdateOptions{})
+		return clientset.RbacV1().ClusterRoleBindings().Update(ctx, resource.(*rbacv1.ClusterRoleBinding), metav1.UpdateOptions{})
 	case "PVC":
-		return clientset.CoreV1().PersistentVolumeClaims(namespace).Update(context.TODO(), resource.(*corev1.PersistentVolumeClaim), metav1.UpdateOptions{})
+		return clientset.CoreV1().PersistentVolumeClaims(namespace).Update(ctx, resource.(*corev1.PersistentVolumeClaim), metav1.UpdateOptions{})
 	case "StatefulSet":
-		return clientset.AppsV1().StatefulSets(namespace).Update(context.TODO(), resource.(*appsv1.StatefulSet), metav1.UpdateOptions{})
+		return clientset.AppsV1().StatefulSets(namespace).Update(ctx, resource.(*appsv1.StatefulSet), metav1.UpdateOptions{})
 	case "ServiceAccount":
-		return clientset.CoreV1().ServiceAccounts(namespace).Update(context.TODO(), resource.(*corev1.ServiceAccount), metav1.UpdateOptions{})
+		return clientset.CoreV1().ServiceAccounts(namespace).Update(ctx, resource.(*corev1.ServiceAccount), metav1.UpdateOptions{})
 	case "PV":
-		return clientset.CoreV1().PersistentVolumes().Update(context.TODO(), resource.(*corev1.PersistentVolume), metav1.UpdateOptions{})
+		return clientset.CoreV1().PersistentVolumes().Update(ctx, resource.(*corev1.PersistentVolume), metav1.UpdateOptions{})
 	case "Pod":
-		return clientset.CoreV1().Pods(namespace).Update(context.TODO(), resource.(*corev1.Pod), metav1.UpdateOptions{})
+		return clientset.CoreV1().Pods(namespace).Update(ctx, resource.(*corev1.Pod), metav1.UpdateOptions{})
 	case "Job":
-		return clientset.BatchV1().Jobs(namespace).Update(context.TODO(), resource.(*batchv1.Job), metav1.UpdateOptions{})
+		return clientset.BatchV1().Jobs(namespace).Update(ctx, resource.(*batchv1.Job), metav1.UpdateOptions{})
 	case "ReplicaSet":
-		return clientset.AppsV1().ReplicaSets(namespace).Update(context.TODO(), resource.(*appsv1.ReplicaSet), metav1.UpdateOptions{})
+		return clientset.AppsV1().ReplicaSets(namespace).Update(ctx, resource.(*appsv1.ReplicaSet), metav1.UpdateOptions{})
 	case "DaemonSet":
-		return clientset.AppsV1().DaemonSets(namespace).Update(context.TODO(), resource.(*appsv1.DaemonSet), metav1.UpdateOptions{})
+		return clientset.AppsV1().DaemonSets(namespace).Update(ctx, resource.(*appsv1.DaemonSet), metav1.UpdateOptions{})
 	case "StorageClass":
-		return clientset.StorageV1().StorageClasses().Update(context.TODO(), resource.(*storagev1.StorageClass), metav1.UpdateOptions{})
+		return clientset.StorageV1().StorageClasses().Update(ctx, resource.(*storagev1.StorageClass), metav1.UpdateOptions{})
 	case "NetworkPolicy":
-		return clientset.NetworkingV1().NetworkPolicies(namespace).Update(context.TODO(), resource.(*networkingv1.NetworkPolicy), metav1.UpdateOptions{})
+		return clientset.NetworkingV1().NetworkPolicies(namespace).Update(ctx, resource.(*networkingv1.NetworkPolicy), metav1.UpdateOptions{})
 	case "RoleBinding":
-		return clientset.RbacV1().RoleBindings(namespace).Update(context.TODO(), resource.(*rbacv1.RoleBinding), metav1.UpdateOptions{})
+		return clientset.RbacV1().RoleBindings(namespace).Update(ctx, resource.(*rbacv1.RoleBinding), metav1.UpdateOptions{})
 	case "VolumeAttachment":
-		return clientset.StorageV1().VolumeAttachments().Update(context.TODO(), resource.(*storagev1.VolumeAttachment), metav1.UpdateOptions{})
+		return clientset.StorageV1().VolumeAttachments().Update(ctx, resource.(*storagev1.VolumeAttachment), metav1.UpdateOptions{})
 	}
 	return nil, fmt.Errorf("resource type '%s' is not supported", resourceType)
 }
 
-func getResource(clientset kubernetes.Interface, namespace, resourceType, resourceName string) (interface{}, error) {
+func getResource(ctx context.Context, clientset kubernetes.Interface, namespace, resourceType, resourceName string) (interface{}, error) {
 	switch resourceType {
 	case "ConfigMap":
-		return clientset.CoreV1().ConfigMaps(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.CoreV1().ConfigMaps(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "Secret":
-		return clientset.CoreV1().Secrets(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.CoreV1().Secrets(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "Service":
-		return clientset.CoreV1().Services(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.CoreV1().Services(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "Deployment":
-		return clientset.AppsV1().Deployments(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.AppsV1().Deployments(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "HPA":
-		return clientset.AutoscalingV1().HorizontalPodAutoscalers(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.AutoscalingV1().HorizontalPodAutoscalers(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "Ingress":
-		return clientset.NetworkingV1().Ingresses(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.NetworkingV1().Ingresses(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "PDB":
-		return clientset.PolicyV1beta1().PodDisruptionBudgets(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.PolicyV1beta1().PodDisruptionBudgets(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "Role":
-		return clientset.RbacV1().Roles(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.RbacV1().Roles(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "ClusterRole":
-		return clientset.RbacV1().ClusterRoles().Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.RbacV1().ClusterRoles().Get(ctx, resourceName, metav1.GetOptions{})
 	case "ClusterRoleBinding":
-		return clientset.RbacV1().ClusterRoleBindings().Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.RbacV1().ClusterRoleBindings().Get(ctx, resourceName, metav1.GetOptions{})
 	case "PVC":
-		return clientset.CoreV1().PersistentVolumeClaims(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.CoreV1().PersistentVolumeClaims(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "StatefulSet":
-		return clientset.AppsV1().StatefulSets(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.AppsV1().StatefulSets(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "ServiceAccount":
-		return clientset.CoreV1().ServiceAccounts(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.CoreV1().ServiceAccounts(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "PV":
-		return clientset.CoreV1().PersistentVolumes().Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.CoreV1().PersistentVolumes().Get(ctx, resourceName, metav1.GetOptions{})
 	case "Pod":
-		return clientset.CoreV1().Pods(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.CoreV1().Pods(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "Job":
-		return clientset.BatchV1().Jobs(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.BatchV1().Jobs(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "ReplicaSet":
-		return clientset.AppsV1().ReplicaSets(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.AppsV1().ReplicaSets(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "DaemonSet":
-		return clientset.AppsV1().DaemonSets(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.AppsV1().DaemonSets(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "StorageClass":
-		return clientset.StorageV1().StorageClasses().Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.StorageV1().StorageClasses().Get(ctx, resourceName, metav1.GetOptions{})
 	case "NetworkPolicy":
-		return clientset.NetworkingV1().NetworkPolicies(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.NetworkingV1().NetworkPolicies(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "RoleBinding":
-		return clientset.RbacV1().RoleBindings(namespace).Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.RbacV1().RoleBindings(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "volumeAttachment":
-		return clientset.StorageV1().VolumeAttachments().Get(context.TODO(), resourceName, metav1.GetOptions{})
+		return clientset.StorageV1().VolumeAttachments().Get(ctx, resourceName, metav1.GetOptions{})
 	}
 	return nil, fmt.Errorf("resource type '%s' is not supported", resourceType)
 }
 
-func DeleteResourceWithFinalizer(resources []ResourceInfo, dynamicClient dynamic.Interface, namespace string, gvr schema.GroupVersionResource, noInteractive bool) ([]ResourceInfo, error) {
+func DeleteResourceWithFinalizer(ctx context.Context, resources []ResourceInfo, dynamicClient dynamic.Interface, namespace string, gvr schema.GroupVersionResource, noInteractive bool) ([]ResourceInfo, error) {
 	var remainingResources []ResourceInfo
 	for _, resource := range resources {
 		if !noInteractive {
@@ -267,7 +267,7 @@ func DeleteResourceWithFinalizer(resources []ResourceInfo, dynamicClient dynamic
 				}
 
 				if strings.ToLower(inUse) == "y" || strings.ToLower(inUse) == "yes" {
-					if err := FlagDynamicResource(dynamicClient, namespace, gvr, resource.Name); err != nil {
+					if err := FlagDynamicResource(ctx, dynamicClient, namespace, gvr, resource.Name); err != nil {
 						fmt.Fprintf(os.Stderr, "Failed to flag resource %s %s in namespace %s as In Use: %v\n", gvr.Resource, resource.Name, namespace, err)
 					} else {
 						resource.Reason = "flagged as in use"
@@ -281,7 +281,7 @@ func DeleteResourceWithFinalizer(resources []ResourceInfo, dynamicClient dynamic
 		if _, err := dynamicClient.
 			Resource(gvr).
 			Namespace(namespace).
-			Patch(context.TODO(), resource.Name, types.MergePatchType,
+			Patch(ctx, resource.Name, types.MergePatchType,
 				[]byte(`{"metadata":{"finalizers":null}}`),
 				metav1.PatchOptions{}); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", gvr.Resource, resource.Name, namespace, err)
@@ -294,11 +294,11 @@ func DeleteResourceWithFinalizer(resources []ResourceInfo, dynamicClient dynamic
 	return remainingResources, nil
 }
 
-func DeleteResource(diff []ResourceInfo, clientset kubernetes.Interface, namespace, resourceType string, noInteractive bool) ([]ResourceInfo, error) {
+func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernetes.Interface, namespace, resourceType string, noInteractive bool) ([]ResourceInfo, error) {
 	deletedDiff := []ResourceInfo{}
 
 	for _, resource := range diff {
-		deleteFunc, exists := DeleteResourceCmd()[resourceType]
+		deleteFunc, exists := DeleteResourceCmd(ctx)[resourceType]
 		if !exists {
 			fmt.Printf("Resource type '%s' is not supported\n", resource.Name)
 			continue
@@ -325,7 +325,7 @@ func DeleteResource(diff []ResourceInfo, clientset kubernetes.Interface, namespa
 				}
 
 				if strings.ToLower(inUse) == "y" || strings.ToLower(inUse) == "yes" {
-					if err := FlagResource(clientset, namespace, resourceType, resource.Name); err != nil {
+					if err := FlagResource(ctx, clientset, namespace, resourceType, resource.Name); err != nil {
 						fmt.Fprintf(os.Stderr, "Failed to flag resource %s %s in namespace %s as In Use: %v\n", resourceType, resource.Name, namespace, err)
 					}
 					continue

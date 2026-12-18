@@ -191,7 +191,7 @@ func TestRetrieveIngressTLS(t *testing.T) {
 		t.Fatalf("Error creating fake %s: %v", "Secret", err)
 	}
 
-	tlsSecrets, err := retrieveIngressTLS(clientset, testNamespace)
+	tlsSecrets, err := retrieveIngressTLS(context.Background(), clientset, testNamespace)
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -209,7 +209,7 @@ func TestRetrieveIngressTLS(t *testing.T) {
 func TestRetrieveUsedSecret(t *testing.T) {
 	clientset := createTestSecrets(t)
 
-	envSecrets, envSecrets2, volumeSecrets, initContainerEnvSecrets, pullSecrets, _, err := retrieveUsedSecret(clientset, testNamespace)
+	envSecrets, envSecrets2, volumeSecrets, initContainerEnvSecrets, pullSecrets, _, err := retrieveUsedSecret(context.Background(), clientset, testNamespace)
 	if err != nil {
 		t.Fatalf("Error retrieving used secrets: %v", err)
 	}
@@ -363,7 +363,7 @@ func TestProcessNamespaceSecretPersistentVolumeCSIRefs(t *testing.T) {
 		}
 	}
 
-	pvSecrets, err := retrievePersistentVolumeSecrets(clientset)
+	pvSecrets, err := retrievePersistentVolumeSecrets(context.Background(), clientset)
 	if err != nil {
 		t.Fatalf("Error retrieving PersistentVolume secrets: %v", err)
 	}
