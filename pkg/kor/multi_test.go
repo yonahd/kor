@@ -450,8 +450,8 @@ func TestRetrieveResourceDiffsImprovesSpeedWithParallelism(t *testing.T) {
 	}
 }
 
-// mutationNames returns the object names of the delete and update calls the
-// fake clientset recorded for a resource, in call order.
+// mutationNames returns the object names of the delete, update and patch calls
+// the fake clientset recorded for a resource, in call order.
 func mutationNames(clientset *fake.Clientset, resource string) []string {
 	var names []string
 	for _, action := range clientset.Actions() {
@@ -461,6 +461,8 @@ func mutationNames(clientset *fake.Clientset, resource string) []string {
 		switch a := action.(type) {
 		case k8stesting.DeleteAction:
 			names = append(names, "delete:"+a.GetName())
+		case k8stesting.PatchAction:
+			names = append(names, "patch:"+a.GetName())
 		case k8stesting.UpdateAction:
 			if obj, ok := a.GetObject().(v1.Object); ok {
 				names = append(names, "update:"+obj.GetName())
@@ -724,6 +726,33 @@ func TestGetUnusedMultiDeleteLeavesCrdEntriesAsReported(t *testing.T) {
 		t.Errorf("Expected the CRD entries to be unchanged, got %v, want %v", withDelete[""]["Crd"], withoutDelete[""]["Crd"])
 	}
 	if got, want := mutationNames(clientset, "persistentvolumes"), []string{"delete:test-pv"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Expected exactly %v, got %v", want, got)
+	}
+}
+
+func TestGetUnusedMultiClearsFinalizersOnceUnderItsOwnName(t *testing.T) {
+	// "foo" is unused and shows up as "foo-DELETED" after its deletion. A separate,
+	// terminating object really named "foo-DELETED" is stuck on a finalizer: its
+	// finalizers are cleared once, under its own name.
+	clientset := createTestMultiResources(t)
+	stuck := &corev1.ConfigMap{ObjectMeta: stuckMeta(testNamespace, "foo-DELETED")}
+	if _, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), stuck, v1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigmap(testNamespace, "foo", AppLabels), v1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	clientset.ClearActions()
+
+	opts := common.Opts{DeleteFlag: true, NoInteractive: true, GroupBy: "namespace"}
+	if _, err := GetUnusedMulti("cm", &filters.Options{}, clientset, nil, nil, "json", opts); err != nil {
+		t.Fatalf("Error calling GetUnusedMulti: %v", err)
+	}
+
+	got := mutationNames(clientset, "configmaps")
+	sort.Strings(got)
+	want := []string{"delete:configmap-1", "delete:foo", "patch:foo-DELETED"}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Expected exactly %v, got %v", want, got)
 	}
 }

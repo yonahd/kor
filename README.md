@@ -233,6 +233,20 @@ To delete with no prompt (⚠️ use with caution):
 kor configmap --include-namespaces my-namespace --delete --no-interactive
 ```
 
+Resources that are stuck in deletion on finalizers (reported with the reason `Pending deletion waiting for finalizers`) are already being deleted, so deleting them again does nothing. For these, `--delete` removes their finalizers instead, so the deletion can complete. This applies wherever `--delete` deletes resources: the per-resource commands, multi-resource queries (`kor <resource>,<resource> --delete`) and `kor all`. You are prompted with:
+
+```sh
+Do you want to remove the finalizers of ConfigMap test-configmap in namespace my-namespace so its pending deletion can complete? (Y/N):
+```
+
+Notes on stuck resources:
+
+- With `--no-interactive`, their finalizers are removed without a prompt.
+- Removing finalizers skips the cleanup the owning controller was waiting to do, so check why a resource is stuck before you confirm. Finalizers are only removed from a resource that is still being deleted. Anything else is deleted as usual.
+- Removing finalizers needs the `get` and `patch` permissions on the resource kind. Deleting an ordinary resource needs `delete`.
+- CustomResourceDefinitions have no delete flow, so `--delete` does not remove their finalizers either.
+- Use `kor finalizer --delete` for stuck resources of types that kor does not otherwise cover, such as custom resources.
+
 ### Ignore Resources
 
 The resources labeled with:
