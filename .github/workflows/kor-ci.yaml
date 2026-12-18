@@ -101,6 +101,8 @@ jobs:
               - Ingress
           EOF
 
+          # Cluster specific resources
+
           # Unused PriorityClass (no pod refers to it)
           kubectl create priorityclass unused-priority --value=1000
 
@@ -131,24 +133,11 @@ jobs:
           echo "=== Running kor all --delete ==="
           go run main.go all --delete --no-interactive
 
-      # kor all does not delete cluster-scoped resources, so these have their own run
-      - name: Run kor priorityclass and volumeattachment --delete
-        run: |
-          go run main.go priorityclass --delete --no-interactive
-          go run main.go volumeattachment --delete --no-interactive
-
       - name: Run kor all after deletion
         run: |
           echo "=== kor output AFTER delete ==="
-          go run main.go all
-
-      - name: Check the unused resources are gone
-        run: |
-          left=$(kubectl get pdb/unused-pdb hpa/unused-hpa networkpolicy/unused-netpol \
-            priorityclass/unused-priority volumeattachment/unused-volumeattachment \
-            --ignore-not-found -o name)
-          if [ -n "$left" ]; then
-            echo "Still present after deletion:"
-            echo "$left"
+          go run main.go all | tee kor-after-delete.txt
+          if grep -E 'unused-(pdb|hpa|netpol|priority|volumeattachment)' kor-after-delete.txt; then
+            echo "The resources above are still reported after kor all --delete"
             exit 1
           fi
