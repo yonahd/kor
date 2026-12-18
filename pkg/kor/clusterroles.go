@@ -7,13 +7,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strconv"
+	"slices"
+	"sync"
 
 	v1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
-	"k8s.io/utils/strings/slices"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
@@ -89,10 +90,8 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 		for _, clusterRole := range clusterRoles.Items {
 			for label, value := range clusterRole.Labels {
 				if slices.Contains(aggregatedLabels, label+": "+value) {
-					usedClusterRoles[clusterRole.Name], err = strconv.ParseBool(value)
-					if err != nil {
-						return nil, fmt.Errorf("couldn't convert string to bool %v", err)
-					}
+					// Aggregated into a used ClusterRole, so it is itself used.
+					usedClusterRoles[clusterRole.Name] = true
 					if clusterRole.AggregationRule == nil {
 						continue
 					}
@@ -113,8 +112,42 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	return usedClusterRoleNames, nil
 }
 
-func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []string, error) {
+// existingClusterRoles returns all ClusterRoles in the cluster. It applies no filters,
+// exceptions or kor/used labels: existingClusterRoleNames uses it to check whether a
+// ClusterRole exists, and retrieveClusterRoleNames filters its result to find the unused ones.
+func existingClusterRoles(clientset kubernetes.Interface) ([]v1.ClusterRole, error) {
 	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(context.TODO(), metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return clusterRoles.Items, nil
+}
+
+// existingClusterRoleNames returns the names of all ClusterRoles in the cluster, see
+// existingClusterRoles.
+func existingClusterRoleNames(clientset kubernetes.Interface) (sets.Set[string], error) {
+	clusterRoles, err := existingClusterRoles(clientset)
+	if err != nil {
+		return nil, err
+	}
+
+	names := sets.New[string]()
+	for _, clusterRole := range clusterRoles {
+		names.Insert(clusterRole.Name)
+	}
+	return names, nil
+}
+
+// existingClusterRoleNamesOnce lists the ClusterRoles on the first call of the returned
+// function only, so that the RoleBinding checks of all namespaces share one List.
+func existingClusterRoleNamesOnce(clientset kubernetes.Interface) func() (sets.Set[string], error) {
+	return sync.OnceValues(func() (sets.Set[string], error) {
+		return existingClusterRoleNames(clientset)
+	})
+}
+
+func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
+	clusterRoles, err := existingClusterRoles(clientset)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -124,16 +157,24 @@ func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filter
 		return nil, nil, err
 	}
 
-	var unusedClusterRoles []string
-	names := make([]string, 0, len(clusterRoles.Items))
+	var unusedClusterRoles []ResourceInfo
+	names := make([]string, 0, len(clusterRoles))
 
-	for _, clusterRole := range clusterRoles.Items {
+	for _, clusterRole := range clusterRoles {
+		if filterOpts.IgnoreOwnerReferences && len(clusterRole.OwnerReferences) > 0 {
+			continue
+		}
 		if pass, _ := filter.SetObject(&clusterRole).Run(filterOpts); pass {
 			continue
 		}
 
+		if CheckFinalizers(clusterRole.Finalizers, clusterRole.DeletionTimestamp) {
+			unusedClusterRoles = append(unusedClusterRoles, ResourceInfo{Name: clusterRole.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if clusterRole.Labels["kor/used"] == "false" {
-			unusedClusterRoles = append(unusedClusterRoles, clusterRole.Name)
+			unusedClusterRoles = append(unusedClusterRoles, ResourceInfo{Name: clusterRole.Name, Reason: "Marked with unused label"})
 			continue
 		}
 
@@ -171,10 +212,7 @@ func processClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Opt
 		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedClusterRoles {
-		reason := "Marked with unused label"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
+	diff = append(diff, unusedClusterRoles...)
 
 	return diff, nil
 

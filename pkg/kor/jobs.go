@@ -38,9 +38,19 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 			continue
 		}
 
+		if CheckFinalizers(job.Finalizers, job.DeletionTimestamp) {
+			unusedJobNames = append(unusedJobNames, ResourceInfo{Name: job.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if job.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			unusedJobNames = append(unusedJobNames, ResourceInfo{Name: job.Name, Reason: reason})
+			continue
+		}
+
+		// Skip resources with ownerReferences if the general flag is set
+		if filterOpts.IgnoreOwnerReferences && len(job.OwnerReferences) > 0 {
 			continue
 		}
 

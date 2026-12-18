@@ -6,17 +6,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
-	"k8s.io/utils/strings/slices"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
 )
+
+const pendingDeletionReason = "Pending deletion waiting for finalizers"
 
 func CheckFinalizers(finalizers []string, deletionTimestamp *metav1.Time) bool {
 	if len(finalizers) > 0 && deletionTimestamp != nil {
@@ -57,7 +59,7 @@ func retrievePendingDeletionResources(resourceTypes []*metav1.APIResourceList, d
 						}
 						finalizerInfo := ResourceInfo{
 							Name:   item.GetName(),
-							Reason: "Pending deletion waiting for finalizers",
+							Reason: pendingDeletionReason,
 						}
 						pendingDeletionResources[item.GetNamespace()][gvr] = append(pendingDeletionResources[item.GetNamespace()][gvr], finalizerInfo)
 					}

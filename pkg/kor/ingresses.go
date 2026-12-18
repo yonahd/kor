@@ -20,9 +20,11 @@ func validateServiceBackend(clientset kubernetes.Interface, namespace string, ba
 	if backend.Service != nil {
 		serviceName := backend.Service.Name
 
-		_, err := clientset.CoreV1().Services(namespace).Get(context.TODO(), serviceName, metav1.GetOptions{})
-		if err != nil {
-			return false
+		if _, err := clientset.CoreV1().Services(namespace).Get(context.TODO(), serviceName, metav1.GetOptions{}); err != nil {
+			if isMissing(err) {
+				return false
+			}
+			fmt.Fprintf(os.Stderr, "Warning: failed to get Service %s/%s, assuming it exists: %v\n", namespace, serviceName, err)
 		}
 	}
 	return true
@@ -41,11 +43,12 @@ func retrieveUsedIngress(clientset kubernetes.Interface, namespace string, filte
 			continue
 		}
 
-		used := true
-
-		if ingress.Spec.DefaultBackend != nil {
-			used = validateServiceBackend(clientset, namespace, ingress.Spec.DefaultBackend)
+		if ingress.Spec.DefaultBackend != nil && validateServiceBackend(clientset, namespace, ingress.Spec.DefaultBackend) {
+			usedIngresses = append(usedIngresses, ingress.Name)
+			continue
 		}
+
+		used := ingress.Spec.DefaultBackend == nil
 		for _, rule := range ingress.Spec.Rules {
 			if rule.HTTP == nil {
 				used = true
@@ -68,13 +71,13 @@ func retrieveUsedIngress(clientset kubernetes.Interface, namespace string, filte
 	return usedIngresses, nil
 }
 
-func retrieveIngressNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []string, error) {
+func retrieveIngressNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
 	ingresses, err := clientset.NetworkingV1().Ingresses(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
 
-	var unusedIngressNames []string
+	var unusedIngressNames []ResourceInfo
 	names := make([]string, 0, len(ingresses.Items))
 
 	for _, ingress := range ingresses.Items {
@@ -82,8 +85,18 @@ func retrieveIngressNames(clientset kubernetes.Interface, namespace string, filt
 			continue
 		}
 
+		// Skip if resource has owner references and ignore flag is set
+		if filterOpts.IgnoreOwnerReferences && len(ingress.OwnerReferences) > 0 {
+			continue
+		}
+
+		if CheckFinalizers(ingress.Finalizers, ingress.DeletionTimestamp) {
+			unusedIngressNames = append(unusedIngressNames, ResourceInfo{Name: ingress.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if ingress.Labels["kor/used"] == "false" {
-			unusedIngressNames = append(unusedIngressNames, ingress.Name)
+			unusedIngressNames = append(unusedIngressNames, ResourceInfo{Name: ingress.Name, Reason: "Marked with unused label"})
 			continue
 		}
 		names = append(names, ingress.Name)
@@ -108,10 +121,7 @@ func processNamespaceIngresses(clientset kubernetes.Interface, namespace string,
 		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedIngressNames {
-		reason := "Marked with unused label"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
+	diff = append(diff, unusedIngressNames...)
 	if opts.DeleteFlag {
 		if diff, err = DeleteResource(diff, clientset, namespace, "Ingress", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete Ingress %s in namespace %s: %v\n", diff, namespace, err)

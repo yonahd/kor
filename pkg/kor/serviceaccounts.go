@@ -9,6 +9,7 @@ import (
 	"os"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
@@ -98,21 +99,47 @@ func retrieveUsedSA(clientset kubernetes.Interface, namespace string) ([]string,
 	return podServiceAccounts, roleServiceAccounts, clusterRoleServiceAccounts, nil
 }
 
-func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []string, error) {
+// existingServiceAccountNames returns the names of all ServiceAccounts in the namespace. It
+// applies no filters or kor/used labels: use it to check whether a ServiceAccount exists, and
+// retrieveServiceAccountNames to find the unused ones.
+func existingServiceAccountNames(clientset kubernetes.Interface, namespace string) (sets.Set[string], error) {
+	serviceAccounts, err := clientset.CoreV1().ServiceAccounts(namespace).List(context.TODO(), metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+
+	names := sets.New[string]()
+	for _, serviceAccount := range serviceAccounts.Items {
+		names.Insert(serviceAccount.Name)
+	}
+	return names, nil
+}
+
+func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
 	serviceaccounts, err := clientset.CoreV1().ServiceAccounts(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
 	names := make([]string, 0, len(serviceaccounts.Items))
-	var unusedServiceAccountNames []string
+	var unusedServiceAccountNames []ResourceInfo
 
 	for _, serviceaccount := range serviceaccounts.Items {
 		if pass, _ := filter.SetObject(&serviceaccount).Run(filterOpts); pass {
 			continue
 		}
 
+		// Skip resources with ownerReferences if the general flag is set
+		if filterOpts.IgnoreOwnerReferences && len(serviceaccount.OwnerReferences) > 0 {
+			continue
+		}
+
+		if CheckFinalizers(serviceaccount.Finalizers, serviceaccount.DeletionTimestamp) {
+			unusedServiceAccountNames = append(unusedServiceAccountNames, ResourceInfo{Name: serviceaccount.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if serviceaccount.Labels["kor/used"] == "false" {
-			unusedServiceAccountNames = append(unusedServiceAccountNames, serviceaccount.Name)
+			unusedServiceAccountNames = append(unusedServiceAccountNames, ResourceInfo{Name: serviceaccount.Name, Reason: "Marked with unused label"})
 			continue
 		}
 
@@ -157,10 +184,7 @@ func processNamespaceSA(clientset kubernetes.Interface, namespace string, filter
 		unusedServiceAccounts = append(unusedServiceAccounts, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedServiceAccountNames {
-		reason := "Marked with unused label"
-		unusedServiceAccounts = append(unusedServiceAccounts, ResourceInfo{Name: name, Reason: reason})
-	}
+	unusedServiceAccounts = append(unusedServiceAccounts, unusedServiceAccountNames...)
 	if opts.DeleteFlag {
 		if unusedServiceAccounts, err = DeleteResource(unusedServiceAccounts, clientset, namespace, "ServiceAccount", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete Serviceaccount %s in namespace %s: %v\n", unusedServiceAccounts, namespace, err)

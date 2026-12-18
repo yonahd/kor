@@ -9,12 +9,15 @@ import (
 	"sort"
 
 	apiextensionsclientset "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/util/homedir"
 )
+
+var ResourceKindList map[string]ResourceKind
 
 type ExceptionResource struct {
 	Namespace    string
@@ -25,20 +28,26 @@ type IncludeExcludeLists struct {
 	IncludeListStr string
 	ExcludeListStr string
 }
+type ResourceKind struct {
+	Plural     string
+	ShortNames []string
+}
 
 type Config struct {
-	ExceptionClusterRoles    []ExceptionResource `json:"exceptionClusterRoles"`
-	ExceptionConfigMaps      []ExceptionResource `json:"exceptionConfigMaps"`
-	ExceptionCrds            []ExceptionResource `json:"exceptionCrds"`
-	ExceptionDaemonSets      []ExceptionResource `json:"exceptionDaemonSets"`
-	ExceptionRoles           []ExceptionResource `json:"exceptionRoles"`
-	ExceptionSecrets         []ExceptionResource `json:"exceptionSecrets"`
-	ExceptionServiceAccounts []ExceptionResource `json:"exceptionServiceAccounts"`
-	ExceptionServices        []ExceptionResource `json:"exceptionServices"`
-	ExceptionStorageClasses  []ExceptionResource `json:"exceptionStorageClasses"`
-	ExceptionJobs            []ExceptionResource `json:"exceptionJobs"`
-	ExceptionPdbs            []ExceptionResource `json:"exceptionPdbs"`
-	ExceptionRoleBindings    []ExceptionResource `json:"exceptionRoleBindings"`
+	ExceptionClusterRoles        []ExceptionResource `json:"exceptionClusterRoles"`
+	ExceptionClusterRoleBindings []ExceptionResource `json:"exceptionClusterRoleBindings"`
+	ExceptionConfigMaps          []ExceptionResource `json:"exceptionConfigMaps"`
+	ExceptionCrds                []ExceptionResource `json:"exceptionCrds"`
+	ExceptionDaemonSets          []ExceptionResource `json:"exceptionDaemonSets"`
+	ExceptionRoles               []ExceptionResource `json:"exceptionRoles"`
+	ExceptionSecrets             []ExceptionResource `json:"exceptionSecrets"`
+	ExceptionServiceAccounts     []ExceptionResource `json:"exceptionServiceAccounts"`
+	ExceptionServices            []ExceptionResource `json:"exceptionServices"`
+	ExceptionStorageClasses      []ExceptionResource `json:"exceptionStorageClasses"`
+	ExceptionJobs                []ExceptionResource `json:"exceptionJobs"`
+	ExceptionPdbs                []ExceptionResource `json:"exceptionPdbs"`
+	ExceptionRoleBindings        []ExceptionResource `json:"exceptionRoleBindings"`
+	ExceptionPriorityClasses     []ExceptionResource `json:"exceptionPriorityClasses"`
 	// Add other configurations if needed
 }
 
@@ -60,20 +69,48 @@ func GetKubeConfigPath() string {
 	return filepath.Join(home, ".kube", "config")
 }
 
-func GetConfig(kubeconfig string) (*rest.Config, error) {
-	if _, err := os.Stat("/var/run/secrets/kubernetes.io/serviceaccount/token"); err == nil {
-		return rest.InClusterConfig()
+func isRunningInCluster() bool {
+	_, err := os.Stat("/var/run/secrets/kubernetes.io/serviceaccount/token")
+	return err == nil
+}
+
+func GetClusterName(kubeconfig string) string {
+	if isRunningInCluster() {
+		return ""
 	}
 
-	if kubeconfig == "" {
-		if configEnv := os.Getenv("KUBECONFIG"); configEnv != "" {
-			kubeconfig = configEnv
-		} else {
-			kubeconfig = GetKubeConfigPath()
+	loader := clientcmd.NewDefaultClientConfigLoadingRules()
+	loader.ExplicitPath = kubeconfig
+	overrides := &clientcmd.ConfigOverrides{}
+	config := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loader, overrides)
+	rawConfig, err := config.RawConfig()
+	if err != nil {
+		return ""
+	}
+
+	contexts, ok := rawConfig.Contexts[rawConfig.CurrentContext]
+	if !ok || contexts.Cluster == "" {
+		return ""
+	}
+
+	return contexts.Cluster
+}
+
+func GetConfig(kubeconfig string) (*rest.Config, error) {
+	loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
+
+	if kubeconfig != "" {
+		loadingRules.ExplicitPath = kubeconfig
+	} else {
+		if isRunningInCluster() {
+			return rest.InClusterConfig()
 		}
 	}
 
-	return clientcmd.BuildConfigFromFlags("", kubeconfig)
+	configOverrides := &clientcmd.ConfigOverrides{}
+	kubeConfig := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, configOverrides)
+
+	return kubeConfig.ClientConfig()
 }
 
 func GetKubeClient(kubeconfig string) *kubernetes.Clientset {
@@ -192,16 +229,39 @@ func resourceInfoContains(slice []ResourceInfo, item string) bool {
 	return false
 }
 
-// Convert a slice of names into a map for fast lookup
-func convertNamesToPresenseMap(names []string, _ []string, err error) (map[string]bool, error) {
+func GetResourceKinds(clientset kubernetes.Interface) (map[string]ResourceKind, error) {
+	resourceTypes, err := clientset.Discovery().ServerPreferredResources()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("error fetching server resources: %v", err)
 	}
 
-	namesMap := make(map[string]bool)
-	for _, n := range names {
-		namesMap[n] = true
+	kinds := make(map[string]ResourceKind)
+
+	for _, list := range resourceTypes {
+		if list == nil {
+			continue // Skip nil lists (can happen if some APIs are unavailable)
+		}
+
+		for _, resource := range list.APIResources {
+			singularName := resource.SingularName
+			if singularName == "" {
+				singularName = resource.Name
+			}
+
+			resourceKind := ResourceKind{
+				Plural:     resource.Name,
+				ShortNames: resource.ShortNames,
+			}
+
+			kinds[singularName] = resourceKind
+		}
 	}
 
-	return namesMap, nil
+	return kinds, nil
+}
+
+// isMissing reports whether a lookup error proves the object is gone. Only NotFound does;
+// callers treat any other error (Forbidden, timeouts, ...) as the object being present.
+func isMissing(err error) bool {
+	return apierrors.IsNotFound(err)
 }

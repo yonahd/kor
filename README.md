@@ -1,9 +1,12 @@
 ![GitHub go.mod Go version (subdirectory of monorepo)](https://img.shields.io/github/go-mod/go-version/yonahd/kor)
 ![GitHub Release](https://img.shields.io/github/v/release/yonahd/kor?filter=v*&color=green&link=https://github.com/yonahd/kor/releases)
 ![GitHub Release](https://img.shields.io/github/v/release/yonahd/kor?filter=kor-*&logo=Helm&color=green&link=https://github.com/yonahd/kor/releases)
-![Docker Pulls](https://img.shields.io/docker/pulls/yonahdissen/kor)
+![Docker Pulls](https://shields.io/docker/pulls/yonahdissen/kor)
 [![codecov](https://codecov.io/gh/yonahd/kor/branch/main/graph/badge.svg?token=tNKcOjlxLo)](https://codecov.io/gh/yonahd/kor)
 [![Discord](https://discord.com/api/guilds/1159544275722321990/embed.png)](https://discord.gg/ajptYPwcJY)
+[![KorPro Available](https://img.shields.io/badge/KorPro-Available-blue)](https://korpro.io)
+
+<a href="https://trendshift.io/repositories/3513" target="_blank"><img src="https://trendshift.io/api/badge/repositories/3513" alt="yonahd%2Fkor | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
 
 # Kor - Kubernetes Orphaned Resources Finder
 
@@ -19,6 +22,7 @@ Kor is a tool to discover unused Kubernetes resources. Currently, Kor can identi
 - StatefulSets
 - Roles
 - ClusterRoles
+- ClusterRoleBindings
 - HPAs
 - PVCs
 - Ingresses
@@ -33,6 +37,9 @@ Kor is a tool to discover unused Kubernetes resources. Currently, Kor can identi
 - NetworkPolicies
 - RoleBindings
 - VolumeAttachments
+- PriorityClasses
+
+> **Looking for cost analysis and multi-cluster management?** Check out [KorPro](#korpro), our cloud-based platform built on top of Kor.
 
 ![Kor Screenshot](/images/show_reason_screenshot.png)
 
@@ -120,6 +127,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
 - `statefulset` - Gets unused StatefulSets for the specified namespace or all namespaces.
 - `role` - Gets unused Roles for the specified namespace or all namespaces.
 - `clusterrole` - Gets unused ClusterRoles for the specified namespace or all namespaces (namespace refers to RoleBinding).
+- `clusterrolebinding` - Gets unused ClusterRoleBindings in the cluster (non namespaced resource).
 - `rolebinding` - Gets unused RoleBindings for the specified namespace or all namespaces.
 - `hpa` - Gets unused HPAs for the specified namespace or all namespaces.
 - `pod` - Gets unused Pods for the specified namespace or all namespaces.
@@ -133,6 +141,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
 - `replicaset` - Gets unused replicaSets for the specified namespace or all namespaces.
 - `daemonset`- Gets unused DaemonSets for the specified namespace or all namespaces.
 - `volumeattachment` - Gets unused VolumeAttachments in the cluster (non-namespaced resource).
+- `priorityclass` - Gets unused PriorityClasses in the cluster (non-namespaced resource).
 - `finalizer` - Gets unused pending deletion resources for the specified namespace or all namespaces.
 - `networkpolicy` - Gets unused NetworkPolicies for the specified namespace or all namespaces.
 - `exporter` - Export Prometheus metrics.
@@ -154,6 +163,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
       --older-than string            The minimum age of the resources to be considered unused. This flag cannot be used together with newer-than flag. Example: --older-than=1h2m
   -o, --output string                Output format (table, json or yaml) (default "table")
       --show-reason                  Print reason resource is considered unused
+      --ignore-owner-references      Skip resources that have ownerReferences set (for all resource types)
       --slack-auth-token string      Slack auth token to send notifications to, requires --slack-channel to be set
       --slack-channel string         Slack channel to send notifications to, requires --slack-auth-token to be set
       --slack-webhook-url string     Slack webhook URL to send notifications to
@@ -175,28 +185,33 @@ kor [subcommand] --help
 ### Supported resources and limitations
 
 | Resource        | What it looks for                                                                                                                                                                                                                 | Known False Positives ⚠️                                                                                                                                              |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| --------------- |-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ConfigMaps      | ConfigMaps not used in the following places:<br/>- Pods<br/>- Containers<br/>- ConfigMaps used through Volumes<br/>- ConfigMaps used through environment variables                                                                | ConfigMaps used by resources which don't explicitly state them in the config.<br/> e.g Grafana dashboards loaded dynamically OPA policies fluentd configs CRD configs |
-| Secrets         | Secrets not used in the following places:<br/>- Pods<br/>- Containers<br/>- Secrets used through volumes<br/>- Secrets used through environment variables<br/>- Secrets used by Ingress TLS<br/>- Secrets used by ServiceAccounts | Secrets used by resources which don't explicitly state them in the config e.g. secrets used by CRDs                                                                   |
-| Services        | Services with no endpoints                                                                                                                                                                                                        |                                                                                                                                                                       |
-| Deployments     | Deployments with no replicas                                                                                                                                                                                                      |                                                                                                                                                                       |
-| ServiceAccounts | ServiceAccounts unused by Pods<br/>ServiceAccounts unused by RoleBinding or ClusterRoleBinding                                                                                                                                    |                                                                                                                                                                       |
-| StatefulSets    | StatefulSets with no replicas                                                                                                                                                                                                     |                                                                                                                                                                       |
-| Roles           | Roles not used in RoleBinding                                                                                                                                                                                                     |                                                                                                                                                                       |
-| ClusterRoles    | ClusterRoles not used in RoleBinding or ClusterRoleBinding<br/>ClusterRoles not used in ClusterRole aggregation                                                                                                                   |                                                                                                                                                                       |
-| RoleBindings    | RoleBindings referencing invalid Role, ClusterRole, or ServiceAccounts                                                                                                                                                            |                                                                                                                                                                       |
-| PVCs            | PVCs not used in Pods                                                                                                                                                                                                             |                                                                                                                                                                       |
-| Ingresses       | Ingresses not pointing at any Service                                                                                                                                                                                             |                                                                                                                                                                       |
-| HPAs            | HPAs not used in Deployments<br/> HPAs not used in StatefulSets                                                                                                                                                                   |                                                                                                                                                                       |
 | CRDs            | CRDs not used the cluster                                                                                                                                                                                                         |                                                                                                                                                                       |
-| PVs             | PVs not bound to a PVC                                                                                                                                                                                                            |                                                                                                                                                                       |
-| PDBs            | PDBs not used in Deployments / StatefulSets (templates) or in arbitrary Pods<br/>PDBs with empty selectors (match every pod) but no running pods in namespace                                                                     |                                                                                                                                                                       |
+| ClusterRoleBindings | ClusterRoleBindings referencing invalid ClusterRole or ServiceAccounts                                                                                                                                                            |                                                                                                                                                                       |
+| ClusterRoles    | ClusterRoles not used in RoleBinding or ClusterRoleBinding<br/>ClusterRoles not used in ClusterRole aggregation                                                                                                                   |                                                                                                                                                                       |
+| DaemonSets      | DaemonSets not scheduled on any nodes                                                                                                                                                                                             |                                                                                                                                                                       |
+| Deployments     | Deployments with no replicas                                                                                                                                                                                                      |                                                                                                                                                                       |
+| HPAs            | HPAs not used in Deployments<br/> HPAs not used in StatefulSets                                                                                                                                                                   |                                                                                                                                                                       |
+| Ingresses       | Ingresses not pointing at any Service                                                                                                                                                                                             |                                                                                                                                                                       |
 | Jobs            | Jobs status is completed<br/> Jobs status is suspended<br/> Jobs failed with backoff limit exceeded (including indexed jobs) <br/> Jobs failed with dedaline exceeded                                                             |                                                                                                                                                                       |
-| ReplicaSets     | ReplicaSets that specify replicas to 0 and has already completed it's work                                                                                                                                                        |
-| DaemonSets      | DaemonSets not scheduled on any nodes                                                                                                                                                                                             |
-| StorageClasses  | StorageClasses not used by any PVs / PVCs                                                                                                                                                                                         |
 | NetworkPolicies | NetworkPolicies with no Pods selected by podSelector or Ingress / Egress rules                                                                                                                                                    |
-| VolumeAttachments | VolumeAttachments referencing a non-existent Node, PV, or CSIDriver |
+| PDBs            | PDBs not used in Deployments / StatefulSets (templates) or in arbitrary Pods<br/>PDBs with empty selectors (match every pod) but no running pods in namespace                                                                     |                                                                                                                                                                       |
+| Pods            | Pods in `Failed` phase with reason `Evicted` (i.e., evicted pods)<br/> Pods in Crashloopbackoff                                                                                                                                   |                                                                                                   |
+| PVs             | PVs not bound to a PVC                                                                                                                                                                                                            |                                                                                                                                                                       |
+| PVCs            | PVCs not used in Pods                                                                                                                                                                                                             |                                                                                                                                                                       |
+| PriorityClasses | PriorityClasses not used by any Pods                                                                                                                                                                                              |                                                                                                                                                                       |
+| ReplicaSets     | ReplicaSets that specify replicas to 0 and has already completed it's work                                                                                                                                                        |                                                                                                                                                                       |
+| RoleBindings    | RoleBindings referencing invalid Role, ClusterRole, or ServiceAccounts                                                                                                                                                            |                                                                                                                                                                       |
+| Roles           | Roles not used in RoleBinding                                                                                                                                                                                                     |                                                                                                                                                                       |
+| Secrets         | Secrets not used in the following places:<br/>- Pods<br/>- Containers<br/>- Secrets used through volumes<br/>- Secrets used through environment variables<br/>- Secrets used by Ingress TLS<br/>- Secrets used by ServiceAccounts<br/>- Secrets referenced by CSI PersistentVolumes | Secrets referenced by custom resources or controller-specific Ingress annotations such as `nginx.ingress.kubernetes.io/auth-secret`. |
+| ServiceAccounts | ServiceAccounts unused by Pods<br/>ServiceAccounts unused by RoleBinding or ClusterRoleBinding                                                                                                                                    |                                                                                                                                                                       |
+| Services        | Services with no endpoints                                                                                                                                                                                                        |                                                                                                                                                                       |
+| StatefulSets    | StatefulSets with no replicas                                                                                                                                                                                                     |                                                                                                                                                                       |
+| StorageClasses  | StorageClasses not used by any PVs / PVCs                                                                                                                                                                                         |                                                                                                                                                                       |
+| VolumeAttachments | VolumeAttachments referencing a non-existent Node, PV, or CSIDriver                                                                                                                                                               |
+
+Resources of these types that are stuck in deletion on finalizers are also reported, with the reason `Pending deletion waiting for finalizers`. This includes `kor all`, which does not run the generic `kor finalizer` scan, so a stuck resource is only listed once. To list stuck resources of any other type, such as custom resources, use `kor finalizer`.
 
 ### Deleting Unused resources
 
@@ -363,6 +378,12 @@ helm upgrade -i kor \
 
 Dashboard can be found [here](https://grafana.com/grafana/dashboards/19863-kor-dashboard/).
 ![Grafana Dashboard](/grafana/dashboard-screenshot-1.png)
+
+## KorPro
+
+![KorPro Logo](/images/korpro-logo-transparent.png)
+
+Kor is available as an open-source CLI tool. For organizations requiring multi-cloud management, cost analysis, and advanced analytics, [KorPro](https://korpro.io) offers a cloud-based platform built on top of Kor.
 
 ## Contributing
 

@@ -2,25 +2,28 @@ name: Release
 on:
   push:
     tags:
-      - "*"
+      - "v*"
 jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: "go.mod"
 
       - name: Run goreleaser
-        uses: goreleaser/goreleaser-action@v5
+        uses: goreleaser/goreleaser-action@v7
         with:
-          version: latest
+          # You can pass flags to goreleaser via GORELEASER_ARGS
+          # --clean will save you deleting the dist dir
           args: release --clean
+          distribution: goreleaser # or 'goreleaser-pro'
+          version: "~> v2" # or 'latest', 'nightly', semver
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN }}
 
@@ -52,5 +55,4 @@ jobs:
           platforms: linux/amd64,linux/arm64
 
       - name: Update new version in krew-index
-        uses: rajatjindal/krew-release-bot@v0.0.46
-
+        uses: rajatjindal/krew-release-bot@v0.0.51

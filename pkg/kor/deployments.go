@@ -3,6 +3,7 @@ package kor
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -14,8 +15,16 @@ import (
 	"github.com/yonahd/kor/pkg/filters"
 )
 
+//go:embed exceptions/deployments/deployments.json
+var deploymentsConfig []byte
+
 func processNamespaceDeployments(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 	deploymentsList, err := clientset.AppsV1().Deployments(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	if err != nil {
+		return nil, err
+	}
+
+	config, err := unmarshalConfig(deploymentsConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -23,13 +32,32 @@ func processNamespaceDeployments(clientset kubernetes.Interface, namespace strin
 	var deploymentsWithoutReplicas []ResourceInfo
 
 	for _, deployment := range deploymentsList.Items {
+		// Skip resources with ownerReferences if the general flag is set
+		if filterOpts.IgnoreOwnerReferences && len(deployment.OwnerReferences) > 0 {
+			continue
+		}
+
 		if pass, _ := filter.SetObject(&deployment).Run(filterOpts); pass {
+			continue
+		}
+
+		if CheckFinalizers(deployment.Finalizers, deployment.DeletionTimestamp) {
+			deploymentsWithoutReplicas = append(deploymentsWithoutReplicas, ResourceInfo{Name: deployment.Name, Reason: pendingDeletionReason})
 			continue
 		}
 
 		if deployment.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			deploymentsWithoutReplicas = append(deploymentsWithoutReplicas, ResourceInfo{Name: deployment.Name, Reason: reason})
+			continue
+		}
+
+		exceptionFound, err := isResourceException(deployment.Name, namespace, config.ExceptionConfigMaps)
+		if err != nil {
+			return nil, err
+		}
+
+		if exceptionFound {
 			continue
 		}
 

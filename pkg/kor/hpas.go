@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
-	"k8s.io/utils/strings/slices"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
@@ -59,6 +59,16 @@ func processNamespaceHpas(clientset kubernetes.Interface, namespace string, filt
 	var unusedHpas []ResourceInfo
 	for _, hpa := range hpas.Items {
 		if pass, _ := filter.SetObject(&hpa).Run(filterOpts); pass {
+			continue
+		}
+
+		// Skip if resource has owner references and ignore flag is set
+		if filterOpts.IgnoreOwnerReferences && len(hpa.OwnerReferences) > 0 {
+			continue
+		}
+
+		if CheckFinalizers(hpa.Finalizers, hpa.DeletionTimestamp) {
+			unusedHpas = append(unusedHpas, ResourceInfo{Name: hpa.Name, Reason: pendingDeletionReason})
 			continue
 		}
 
