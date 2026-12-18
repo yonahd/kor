@@ -69,8 +69,57 @@ jobs:
           kubectl create job unused-job --image=busybox -- echo "hello"
           kubectl wait --for=condition=complete --timeout=60s job/unused-job
 
+          # Unused PodDisruptionBudget (selector matches no pods)
+          kubectl create poddisruptionbudget unused-pdb --selector=app=nonexistent-app --min-available=1
+
+          # Unused HorizontalPodAutoscaler (target does not exist)
+          cat <<EOF | kubectl apply -f -
+          apiVersion: autoscaling/v2
+          kind: HorizontalPodAutoscaler
+          metadata:
+            name: unused-hpa
+          spec:
+            scaleTargetRef:
+              apiVersion: apps/v1
+              kind: Deployment
+              name: nonexistent-deployment
+            minReplicas: 1
+            maxReplicas: 2
+          EOF
+
+          # Unused NetworkPolicy (selector matches no pods)
+          cat <<EOF | kubectl apply -f -
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata:
+            name: unused-netpol
+          spec:
+            podSelector:
+              matchLabels:
+                app: nonexistent-app
+            policyTypes:
+              - Ingress
+          EOF
+
+          # Unused PriorityClass (no pod refers to it)
+          kubectl create priorityclass unused-priority --value=1000
+
+          # Unused VolumeAttachment (node and volume do not exist)
+          cat <<EOF | kubectl apply -f -
+          apiVersion: storage.k8s.io/v1
+          kind: VolumeAttachment
+          metadata:
+            name: unused-volumeattachment
+          spec:
+            attacher: nonexistent.csi.example.com
+            nodeName: nonexistent-node
+            source:
+              persistentVolumeName: nonexistent-pv
+          EOF
+
           echo "=== Resources created ==="
-          kubectl get all,configmap,secret,sa,pvc,ingress
+          kubectl get all,configmap,secret,sa,pvc,ingress,pdb,hpa,networkpolicy
+          kubectl get priorityclass,volumeattachment
 
       - name: Run kor all before deletion
         run: |
@@ -86,3 +135,14 @@ jobs:
         run: |
           echo "=== kor output AFTER delete ==="
           go run main.go all
+
+      - name: Check the unused resources are gone
+        run: |
+          left=$(kubectl get pdb/unused-pdb hpa/unused-hpa networkpolicy/unused-netpol \
+            priorityclass/unused-priority volumeattachment/unused-volumeattachment \
+            --ignore-not-found -o name)
+          if [ -n "$left" ]; then
+            echo "Still present after kor all --delete:"
+            echo "$left"
+            exit 1
+          fi
