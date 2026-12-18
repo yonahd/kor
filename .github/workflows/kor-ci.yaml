@@ -10,22 +10,67 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Set up Go
-        uses: actions/setup-go@v4
+        uses: actions/setup-go@v5
         with:
           go-version: '1.23.2'
 
       - name: Set up Kind cluster
-        uses: helm/kind-action@v1.8.0
+        uses: helm/kind-action@v1.10.0
 
       - name: Deploy test resources via kubectl commands
         run: |
+          # Unused Deployment (0 replicas) & Service
           kubectl create deployment nginx --image=nginx --replicas=0
           kubectl expose deployment nginx --port=80 --target-port=80
+
+          # Standalone Unused Service (no matching pods)
+          cat <<EOF | kubectl apply -f -
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: unused-service
+          spec:
+            selector:
+              app: nonexistent-app
+            ports:
+              - protocol: TCP
+                port: 80
+                targetPort: 8080
+          EOF
+
+          # Unused ConfigMap & Secret
+          kubectl create configmap unused-config --from-literal=key=value
+          kubectl create secret generic unused-secret --from-literal=password=secret
+
+          # Unused ServiceAccount
+          kubectl create serviceaccount unused-sa
+
+          # Unused PersistentVolumeClaim
+          cat <<EOF | kubectl apply -f -
+          apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata:
+            name: unused-pvc
+          spec:
+            accessModes:
+              - ReadWriteOnce
+            resources:
+              requests:
+                storage: 1Gi
+          EOF
+
+          # Unused Ingress
+          kubectl create ingress unused-ingress --rule="example.com/=nginx:80"
+
+          # Completed Job
+          kubectl create job unused-job --image=busybox -- echo "hello"
+          kubectl wait --for=condition=complete --timeout=60s job/unused-job
+
           echo "=== Resources created ==="
-          kubectl get all
+          kubectl get all,configmap,secret,sa,pvc,ingress
 
       - name: Run kor all before deletion
         run: |
