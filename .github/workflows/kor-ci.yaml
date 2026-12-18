@@ -131,6 +131,12 @@ jobs:
           echo "=== Running kor all --delete ==="
           go run main.go all --delete --no-interactive
 
+      # kor all does not delete cluster-scoped resources, so these have their own run
+      - name: Run kor priorityclass and volumeattachment --delete
+        run: |
+          go run main.go priorityclass --delete --no-interactive
+          go run main.go volumeattachment --delete --no-interactive
+
       - name: Run kor all after deletion
         run: |
           echo "=== kor output AFTER delete ==="
@@ -142,7 +148,7 @@ jobs:
             priorityclass/unused-priority volumeattachment/unused-volumeattachment \
             --ignore-not-found -o name)
           if [ -n "$left" ]; then
-            echo "Still present after kor all --delete:"
+            echo "Still present after deletion:"
             echo "$left"
             exit 1
           fi
