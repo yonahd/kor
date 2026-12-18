@@ -2,7 +2,6 @@ package kor
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,7 +15,7 @@ import (
 )
 
 func processNamespacePods(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	podsList, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	podsList, err := clientset.CoreV1().Pods(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +55,7 @@ func processNamespacePods(clientset kubernetes.Interface, namespace string, filt
 
 	}
 	if opts.DeleteFlag {
-		if evictedPods, err = DeleteResource(evictedPods, clientset, namespace, "Pod", opts.NoInteractive); err != nil {
+		if evictedPods, err = DeleteResource(filterOpts.RequestContext(), evictedPods, clientset, namespace, "Pod", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete Pod %s in namespace %s: %v\n", evictedPods, namespace, err)
 		}
 	}

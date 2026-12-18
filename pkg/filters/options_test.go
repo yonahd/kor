@@ -2,13 +2,18 @@ package filters
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"sort"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/rest"
 )
 
 func TestNewFilterOptions(t *testing.T) {
@@ -171,6 +176,7 @@ func TestOptionsNamespaces(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to create namespace %s: %v", name, err)
 		}
+
 	}
 
 	tests := []struct {
@@ -223,5 +229,49 @@ func TestOptionsNamespaces(t *testing.T) {
 				t.Errorf("Namespaces() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestNamespacesPropagatesCancellation(t *testing.T) {
+	requestStarted := make(chan struct{})
+	requestCanceled := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(requestStarted)
+		<-r.Context().Done()
+		close(requestCanceled)
+	}))
+	defer server.Close()
+
+	clientset, err := kubernetes.NewForConfig(&rest.Config{Host: server.URL})
+	if err != nil {
+		t.Fatalf("failed to create clientset: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	opts := &Options{Context: ctx}
+	done := make(chan struct{})
+	go func() {
+		opts.Namespaces(clientset)
+		close(done)
+	}()
+
+	select {
+	case <-requestStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("namespace list request did not start")
+	}
+	cancel()
+
+	select {
+	case <-requestCanceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("namespace list request did not receive cancellation")
+	}
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("namespace listing did not return after cancellation")
 	}
 }

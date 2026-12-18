@@ -19,14 +19,14 @@ import (
 //go:embed exceptions/storageclasses/storageclasses.json
 var storageClassesConfig []byte
 
-func retrieveUsedStorageClasses(clientset kubernetes.Interface) ([]string, error) {
-	pvs, err := clientset.CoreV1().PersistentVolumes().List(context.TODO(), metav1.ListOptions{})
+func retrieveUsedStorageClasses(ctx context.Context, clientset kubernetes.Interface) ([]string, error) {
+	pvs, err := clientset.CoreV1().PersistentVolumes().List(ctx, metav1.ListOptions{})
 	if err != nil {
 		fmt.Printf("Failed to list PVs: %v\n", err)
 		os.Exit(1)
 	}
 
-	pvcs, err := clientset.CoreV1().PersistentVolumeClaims("").List(context.TODO(), metav1.ListOptions{})
+	pvcs, err := clientset.CoreV1().PersistentVolumeClaims("").List(ctx, metav1.ListOptions{})
 	if err != nil {
 		fmt.Printf("Failed to list PVCs: %v\n", err)
 		os.Exit(1)
@@ -52,7 +52,7 @@ func retrieveUsedStorageClasses(clientset kubernetes.Interface) ([]string, error
 }
 
 func processStorageClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
-	scs, err := clientset.StorageV1().StorageClasses().List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	scs, err := clientset.StorageV1().StorageClasses().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +97,7 @@ func processStorageClasses(clientset kubernetes.Interface, filterOpts *filters.O
 		storageClassNames = append(storageClassNames, sc.Name)
 	}
 
-	usedStorageClasses, err := retrieveUsedStorageClasses(clientset)
+	usedStorageClasses, err := retrieveUsedStorageClasses(filterOpts.RequestContext(), clientset)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func GetUnusedStorageClasses(filterOpts *filters.Options, clientset kubernetes.I
 		fmt.Fprintf(os.Stderr, "Failed to process storageClasses: %v\n", err)
 	}
 	if opts.DeleteFlag {
-		if diff, err = DeleteResource(diff, clientset, "", "StorageClass", opts.NoInteractive); err != nil {
+		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, "", "StorageClass", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete StorageClass %s: %v\n", diff, err)
 		}
 	}

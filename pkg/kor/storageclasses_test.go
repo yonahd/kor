@@ -27,7 +27,7 @@ func createTestStorageClass(t *testing.T) *fake.Clientset {
 
 func TestRetrieveUsedStorageClassesFromPVCs(t *testing.T) {
 	clientset := createTestPvcs(t)
-	usedStorageClasses, err := retrieveUsedStorageClasses(clientset)
+	usedStorageClasses, err := retrieveUsedStorageClasses(context.Background(), clientset)
 
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
@@ -40,7 +40,7 @@ func TestRetrieveUsedStorageClassesFromPVCs(t *testing.T) {
 
 func TestRetrieveUsedStorageClassesFromPVs(t *testing.T) {
 	clientset := createTestPvs(t)
-	usedStorageClasses, err := retrieveUsedStorageClasses(clientset)
+	usedStorageClasses, err := retrieveUsedStorageClasses(context.Background(), clientset)
 
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)

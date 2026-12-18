@@ -21,14 +21,14 @@ import (
 var clusterRoleBindingsConfig []byte
 
 // Check if any valid service accounts exist in the ClusterRoleBinding by querying directly
-func isUsingValidServiceAccountClusterScoped(subjects []v1.Subject, clientset kubernetes.Interface) bool {
+func isUsingValidServiceAccountClusterScoped(ctx context.Context, subjects []v1.Subject, clientset kubernetes.Interface) bool {
 	for _, subject := range subjects {
 		// If we encounter non-ServiceAccount subjects (Users/Groups), assume they exist
 		if subject.Kind != "ServiceAccount" {
 			return true
 		}
 		// Query directly for the service account in its namespace
-		_, err := clientset.CoreV1().ServiceAccounts(subject.Namespace).Get(context.TODO(), subject.Name, metav1.GetOptions{})
+		_, err := clientset.CoreV1().ServiceAccounts(subject.Namespace).Get(ctx, subject.Name, metav1.GetOptions{})
 		if err == nil {
 			return true // At least one ServiceAccount exists
 		}
@@ -50,12 +50,12 @@ func validateClusterRoleReference(crb v1.ClusterRoleBinding, clusterRoleNames se
 }
 
 func processClusterRoleBindings(clientset kubernetes.Interface, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	clusterRoleBindingsList, err := clientset.RbacV1().ClusterRoleBindings().List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	clusterRoleBindingsList, err := clientset.RbacV1().ClusterRoleBindings().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	clusterRoleNames, err := existingClusterRoleNames(clientset)
+	clusterRoleNames, err := existingClusterRoleNames(filterOpts.RequestContext(), clientset)
 	if err != nil {
 		return nil, err
 	}
@@ -106,12 +106,12 @@ func processClusterRoleBindings(clientset kubernetes.Interface, filterOpts *filt
 		}
 
 		// Check if ClusterRoleBinding uses valid subjects (ServiceAccounts and/or Users/Groups)
-		if !isUsingValidServiceAccountClusterScoped(crb.Subjects, clientset) {
+		if !isUsingValidServiceAccountClusterScoped(filterOpts.RequestContext(), crb.Subjects, clientset) {
 			unusedClusterRoleBindingNames = append(unusedClusterRoleBindingNames, ResourceInfo{Name: crb.Name, Reason: "ClusterRoleBinding references a non-existing ServiceAccount"})
 		}
 	}
 	if opts.DeleteFlag {
-		if unusedClusterRoleBindingNames, err = DeleteResource(unusedClusterRoleBindingNames, clientset, "", "ClusterRoleBinding", opts.NoInteractive); err != nil {
+		if unusedClusterRoleBindingNames, err = DeleteResource(filterOpts.RequestContext(), unusedClusterRoleBindingNames, clientset, "", "ClusterRoleBinding", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete ClusterRoleBinding %s: %v\n", unusedClusterRoleBindingNames, err)
 		}
 	}

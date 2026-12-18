@@ -41,7 +41,7 @@ func TestRetrieveUsedPriorityClasses(t *testing.T) {
 		t.Fatalf("Error creating fake Pod: %v", err)
 	}
 
-	usedPriorityClasses, err := retrieveUsedPriorityClasses(clientset)
+	usedPriorityClasses, err := retrieveUsedPriorityClasses(context.Background(), clientset)
 
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)

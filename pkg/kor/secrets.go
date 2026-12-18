@@ -30,9 +30,9 @@ var exceptionSecretTypes = []string{
 //go:embed exceptions/secrets/secrets.json
 var secretsConfig []byte
 
-func retrieveIngressTLS(clientset kubernetes.Interface, namespace string) ([]string, error) {
+func retrieveIngressTLS(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
 	secretNames := make([]string, 0)
-	ingressList, err := clientset.NetworkingV1().Ingresses(namespace).List(context.TODO(), metav1.ListOptions{})
+	ingressList, err := clientset.NetworkingV1().Ingresses(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve Ingress resources: %v", err)
 	}
@@ -53,8 +53,8 @@ func retrieveIngressTLS(clientset kubernetes.Interface, namespace string) ([]str
 // as statically provisioned SMB, NFS or Azure Files volumes do. PersistentVolumes
 // are cluster scoped, so they are listed once for all namespaces. Without access
 // to PersistentVolumes no reference is returned.
-func retrievePersistentVolumeSecrets(clientset kubernetes.Interface) (map[string][]string, error) {
-	pvs, err := clientset.CoreV1().PersistentVolumes().List(context.TODO(), metav1.ListOptions{})
+func retrievePersistentVolumeSecrets(ctx context.Context, clientset kubernetes.Interface) (map[string][]string, error) {
+	pvs, err := clientset.CoreV1().PersistentVolumes().List(ctx, metav1.ListOptions{})
 	if err != nil {
 		if apierrors.IsForbidden(err) {
 			return nil, nil
@@ -86,13 +86,13 @@ func retrievePersistentVolumeSecrets(clientset kubernetes.Interface) (map[string
 // persistentVolumeSecretsOnce lists the PersistentVolume Secret references the
 // first time it is called and returns the same result afterwards, so commands
 // that go through several namespaces list PersistentVolumes only once.
-func persistentVolumeSecretsOnce(clientset kubernetes.Interface) func() (map[string][]string, error) {
+func persistentVolumeSecretsOnce(ctx context.Context, clientset kubernetes.Interface) func() (map[string][]string, error) {
 	return sync.OnceValues(func() (map[string][]string, error) {
-		return retrievePersistentVolumeSecrets(clientset)
+		return retrievePersistentVolumeSecrets(ctx, clientset)
 	})
 }
 
-func retrieveUsedSecret(clientset kubernetes.Interface, namespace string) ([]string, []string, []string, []string, []string, []string, error) {
+func retrieveUsedSecret(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, []string, []string, []string, []string, []string, error) {
 	var envSecrets []string
 	var envSecrets2 []string
 	var volumeSecrets []string
@@ -100,7 +100,7 @@ func retrieveUsedSecret(clientset kubernetes.Interface, namespace string) ([]str
 	var initContainerEnvSecrets []string
 
 	// Retrieve pods in the specified namespace
-	pods, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{})
+	pods, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, nil, nil, nil, nil, nil, err
 	}
@@ -169,7 +169,7 @@ func retrieveUsedSecret(clientset kubernetes.Interface, namespace string) ([]str
 		}
 	}
 
-	tlsSecrets, err := retrieveIngressTLS(clientset, namespace)
+	tlsSecrets, err := retrieveIngressTLS(ctx, clientset, namespace)
 	if err != nil {
 		return nil, nil, nil, nil, nil, nil, err
 	}
@@ -178,7 +178,7 @@ func retrieveUsedSecret(clientset kubernetes.Interface, namespace string) ([]str
 }
 
 func retrieveSecretNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
-	secrets, err := clientset.CoreV1().Secrets(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	secrets, err := clientset.CoreV1().Secrets(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -230,7 +230,7 @@ func retrieveSecretNames(clientset kubernetes.Interface, namespace string, filte
 // the Secrets of namespace referenced by PersistentVolumes, see
 // retrievePersistentVolumeSecrets.
 func processNamespaceSecret(clientset kubernetes.Interface, namespace string, pvSecrets []string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	envSecrets, envSecrets2, volumeSecrets, initContainerEnvSecrets, pullSecrets, tlsSecrets, err := retrieveUsedSecret(clientset, namespace)
+	envSecrets, envSecrets2, volumeSecrets, initContainerEnvSecrets, pullSecrets, tlsSecrets, err := retrieveUsedSecret(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +272,7 @@ func processNamespaceSecret(clientset kubernetes.Interface, namespace string, pv
 	diff = append(diff, unusedSecretNames...)
 
 	if opts.DeleteFlag {
-		if diff, err = DeleteResource(diff, clientset, namespace, "Secret", opts.NoInteractive); err != nil {
+		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, namespace, "Secret", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete Secret %s in namespace %s: %v\n", diff, namespace, err)
 		}
 	}
@@ -282,7 +282,7 @@ func processNamespaceSecret(clientset kubernetes.Interface, namespace string, pv
 
 func GetUnusedSecrets(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
 	resources := make(map[string]map[string][]ResourceInfo)
-	pvSecrets, err := retrievePersistentVolumeSecrets(clientset)
+	pvSecrets, err := retrievePersistentVolumeSecrets(filterOpts.RequestContext(), clientset)
 	if err != nil {
 		return "", err
 	}

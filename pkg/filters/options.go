@@ -25,6 +25,8 @@ import (
 //   - It does not have any labels that match the ExcludeLabels flag. The ExcludeLabels flag supports '=', '==', and '!=' operators,
 //     and multiple label pairs can be separated by commas. For example, -l key1=value1,key2!=value2.
 type Options struct {
+	// Context is propagated to Kubernetes API requests.
+	Context context.Context
 	// OlderThan is the minimum age of the resources to be considered unused
 	OlderThan string
 	// NewerThan is the maximum age of the resources to be considered unused
@@ -47,6 +49,13 @@ type Options struct {
 
 	namespace []string
 	once      sync.Once
+}
+
+func (o *Options) RequestContext() context.Context {
+	if o.Context != nil {
+		return o.Context
+	}
+	return context.Background()
 }
 
 // NewFilterOptions returns a new FilterOptions instance with default values
@@ -136,7 +145,7 @@ func (o *Options) Namespaces(clientset kubernetes.Interface) []string {
 				}
 			} else {
 				for _, ns := range includeNamespaces {
-					_, err := clientset.CoreV1().Namespaces().Get(context.TODO(), ns, metav1.GetOptions{})
+					_, err := clientset.CoreV1().Namespaces().Get(o.RequestContext(), ns, metav1.GetOptions{})
 					if err == nil {
 						namespacesMap[ns] = true
 					} else {
@@ -148,7 +157,7 @@ func (o *Options) Namespaces(clientset kubernetes.Interface) []string {
 			fmt.Fprintf(os.Stderr, "--skip-namespace-validation requires --include-namespaces to be set\n")
 			return
 		} else {
-			namespaceList, err := clientset.CoreV1().Namespaces().List(context.TODO(), metav1.ListOptions{})
+			namespaceList, err := clientset.CoreV1().Namespaces().List(o.RequestContext(), metav1.ListOptions{})
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Failed to retrieve namespaces: %v\n", err)
 				return

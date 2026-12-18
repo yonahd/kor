@@ -2,7 +2,6 @@ package kor
 
 import (
 	"bytes"
-	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -19,7 +18,7 @@ import (
 var statefulsetConfig []byte
 
 func processNamespaceStatefulSets(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	statefulSetsList, err := clientset.AppsV1().StatefulSets(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	statefulSetsList, err := clientset.AppsV1().StatefulSets(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +68,7 @@ func processNamespaceStatefulSets(clientset kubernetes.Interface, namespace stri
 		}
 	}
 	if opts.DeleteFlag {
-		if statefulSetsWithoutReplicas, err = DeleteResource(statefulSetsWithoutReplicas, clientset, namespace, "StatefulSet", opts.NoInteractive); err != nil {
+		if statefulSetsWithoutReplicas, err = DeleteResource(filterOpts.RequestContext(), statefulSetsWithoutReplicas, clientset, namespace, "StatefulSet", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete Statefulset %s in namespace %s: %v\n", statefulSetsWithoutReplicas, namespace, err)
 		}
 	}

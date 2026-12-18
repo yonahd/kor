@@ -2,7 +2,6 @@ package kor
 
 import (
 	"bytes"
-	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -21,7 +20,7 @@ import (
 var jobsConfig []byte
 
 func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	jobsList, err := clientset.BatchV1().Jobs(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	jobsList, err := clientset.BatchV1().Jobs(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +85,7 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 	}
 
 	if opts.DeleteFlag {
-		if unusedJobNames, err = DeleteResource(unusedJobNames, clientset, namespace, "Job", opts.NoInteractive); err != nil {
+		if unusedJobNames, err = DeleteResource(filterOpts.RequestContext(), unusedJobNames, clientset, namespace, "Job", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete Job %s in namespace %s: %v\n", unusedJobNames, namespace, err)
 		}
 	}

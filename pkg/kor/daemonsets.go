@@ -2,7 +2,6 @@ package kor
 
 import (
 	"bytes"
-	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -19,7 +18,7 @@ import (
 var daemonsetsConfig []byte
 
 func processNamespaceDaemonSets(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	daemonSetsList, err := clientset.AppsV1().DaemonSets(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	daemonSetsList, err := clientset.AppsV1().DaemonSets(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +66,7 @@ func processNamespaceDaemonSets(clientset kubernetes.Interface, namespace string
 		}
 	}
 	if opts.DeleteFlag {
-		if daemonSetsWithoutReplicas, err = DeleteResource(daemonSetsWithoutReplicas, clientset, namespace, "DaemonSet", opts.NoInteractive); err != nil {
+		if daemonSetsWithoutReplicas, err = DeleteResource(filterOpts.RequestContext(), daemonSetsWithoutReplicas, clientset, namespace, "DaemonSet", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete DaemonSet %s in namespace %s: %v\n", daemonSetsWithoutReplicas, namespace, err)
 		}
 	}
