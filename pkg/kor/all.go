@@ -405,15 +405,37 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 
 func GetUnusedAllNonNamespaced(filterOpts *filters.Options, clientset kubernetes.Interface, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
 	resources := make(map[string]map[string][]ResourceInfo)
+
+	// The results are deleted one kind at a time below, so keep the collectors
+	// from deleting on their own.
+	collectOpts := opts
+	collectOpts.DeleteFlag = false
+
 	resourceDiffs := utils.RunJobs([]func() ResourceDiff{
 		func() ResourceDiff { return getUnusedCrds(apiExtClient, dynamicClient, filterOpts) },
 		func() ResourceDiff { return getUnusedPvs(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedClusterRoles(clientset, filterOpts) },
-		func() ResourceDiff { return getUnusedClusterRoleBindings(clientset, filterOpts, opts) },
+		func() ResourceDiff { return getUnusedClusterRoleBindings(clientset, filterOpts, collectOpts) },
 		func() ResourceDiff { return getUnusedStorageClasses(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedVolumeAttachments(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedPriorityClasses(clientset, filterOpts) },
 	}, utils.MaxParallelWorkers(), resourceDiffJobPanicHandler)
+	if opts.DeleteFlag {
+		for i, diff := range resourceDiffs {
+			if len(diff.diff) == 0 {
+				continue
+			}
+			deleteType, deletable := deleteResourceType(diff.resourceType)
+			if !deletable {
+				fmt.Fprintf(os.Stderr, "Deleting %s is not supported, leaving the entries as reported\n", diff.resourceType)
+				continue
+			}
+			var err error
+			if resourceDiffs[i].diff, err = DeleteResource(diff.diff, clientset, "", deleteType, opts.NoInteractive); err != nil {
+				fmt.Fprintf(os.Stderr, "Failed to delete %s %s: %v\n", diff.resourceType, resourceDiffs[i].diff, err)
+			}
+		}
+	}
 	switch opts.GroupBy {
 	case "namespace":
 		resources[""] = make(map[string][]ResourceInfo)
