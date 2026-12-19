@@ -67,7 +67,7 @@ func TestRetrieveNamespaceDiff(t *testing.T) {
 	resourceList := []string{"cm", "pdb", "deployment"}
 	filterOpts := &filters.Options{}
 
-	namespaceDiff := retrieveNamespaceDiffs(clientset, testNamespace, resourceList, persistentVolumeSecretsOnce(clientset), existingClusterRoleNamesOnce(clientset), filterOpts, common.Opts{})
+	namespaceDiff := retrieveNamespaceDiffs(clientset, testNamespace, resourceList, persistentVolumeSecretsOnce(context.Background(), clientset), existingClusterRoleNamesOnce(context.Background(), clientset), filterOpts, common.Opts{})
 
 	if len(namespaceDiff) != 3 {
 		t.Fatalf("Expected 3 diffs, got %d", len(namespaceDiff))
@@ -614,12 +614,12 @@ func TestDeleteResourceType(t *testing.T) {
 		"Pv": "PV", "Pvc": "PVC", "Pdb": "PDB", "Hpa": "HPA",
 		"ConfigMap": "ConfigMap", "ClusterRoleBinding": "ClusterRoleBinding",
 	} {
-		if got, ok := deleteResourceType(result); !ok || got != want {
+		if got, ok := deleteResourceType(context.Background(), result); !ok || got != want {
 			t.Errorf("deleteResourceType(%q) = %q, %v, want %q, true", result, got, ok, want)
 		}
 	}
 	// no delete flow
-	if got, ok := deleteResourceType("Crd"); ok {
+	if got, ok := deleteResourceType(context.Background(), "Crd"); ok {
 		t.Errorf("deleteResourceType(\"Crd\") = %q, true, want false", got)
 	}
 }

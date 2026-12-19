@@ -22,7 +22,7 @@ var pdbsConfig []byte
 
 func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 	var unusedPdbs []ResourceInfo
-	pdbs, err := clientset.PolicyV1().PodDisruptionBudgets(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	pdbs, err := clientset.PolicyV1().PodDisruptionBudgets(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filt
 
 		// Validate empty selector
 		if selector == nil || len(selector.MatchLabels) == 0 {
-			hasRunningPods, err := validateRunningPods(clientset, namespace)
+			hasRunningPods, err := validateRunningPods(filterOpts.RequestContext(), clientset, namespace)
 			if err != nil {
 				return nil, err
 			}
@@ -79,12 +79,12 @@ func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filt
 
 			continue
 		} else {
-			hasMatchingTemplates, err = validateMatchingTemplates(clientset, namespace, selector)
+			hasMatchingTemplates, err = validateMatchingTemplates(filterOpts.RequestContext(), clientset, namespace, selector)
 			if err != nil {
 				return nil, err
 			}
 
-			hasMatchingWorkloads, err = validateMatchingWorkloads(clientset, namespace, selector)
+			hasMatchingWorkloads, err = validateMatchingWorkloads(filterOpts.RequestContext(), clientset, namespace, selector)
 			if err != nil {
 				return nil, err
 			}
@@ -96,7 +96,7 @@ func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filt
 		}
 	}
 	if opts.DeleteFlag {
-		if unusedPdbs, err = DeleteResource(unusedPdbs, clientset, namespace, "PDB", opts.NoInteractive); err != nil {
+		if unusedPdbs, err = DeleteResource(filterOpts.RequestContext(), unusedPdbs, clientset, namespace, "PDB", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete PDB %s in namespace %s: %v\n", unusedPdbs, namespace, err)
 		}
 	}
@@ -104,8 +104,8 @@ func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filt
 	return unusedPdbs, nil
 }
 
-func validateRunningPods(clientset kubernetes.Interface, namespace string) (bool, error) {
-	pods, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{
+func validateRunningPods(ctx context.Context, clientset kubernetes.Interface, namespace string) (bool, error) {
+	pods, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
 		FieldSelector: "status.phase=Running",
 	})
 	if err != nil {
@@ -123,13 +123,13 @@ func validateRunningPods(clientset kubernetes.Interface, namespace string) (bool
 	return false, nil
 }
 
-func validateMatchingTemplates(clientset kubernetes.Interface, namespace string, selector *metav1.LabelSelector) (bool, error) {
+func validateMatchingTemplates(ctx context.Context, clientset kubernetes.Interface, namespace string, selector *metav1.LabelSelector) (bool, error) {
 	labelSelector, err := metav1.LabelSelectorAsSelector(selector)
 	if err != nil {
 		return false, err
 	}
 
-	deployments, err := clientset.AppsV1().Deployments(namespace).List(context.TODO(), metav1.ListOptions{})
+	deployments, err := clientset.AppsV1().Deployments(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return false, err
 	}
@@ -141,7 +141,7 @@ func validateMatchingTemplates(clientset kubernetes.Interface, namespace string,
 		}
 	}
 
-	statefulSets, err := clientset.AppsV1().StatefulSets(namespace).List(context.TODO(), metav1.ListOptions{})
+	statefulSets, err := clientset.AppsV1().StatefulSets(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return false, err
 	}
@@ -156,8 +156,8 @@ func validateMatchingTemplates(clientset kubernetes.Interface, namespace string,
 	return false, nil
 }
 
-func validateMatchingWorkloads(clientset kubernetes.Interface, namespace string, selector *metav1.LabelSelector) (bool, error) {
-	pods, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{
+func validateMatchingWorkloads(ctx context.Context, clientset kubernetes.Interface, namespace string, selector *metav1.LabelSelector) (bool, error) {
+	pods, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
 		LabelSelector: metav1.FormatLabelSelector(selector),
 	})
 	if err != nil {

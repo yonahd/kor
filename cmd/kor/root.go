@@ -1,10 +1,12 @@
 package kor
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -31,6 +33,7 @@ var rootCmd = &cobra.Command{
 	kor can currently discover unused configmaps and secrets`,
 	Args: cobra.MinimumNArgs(1),
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		filterOptions.Context = cmd.Context()
 		if shouldSkipKubeInitialization(cmd) {
 			return nil
 		}
@@ -119,13 +122,22 @@ func initViper() {
 }
 
 func Execute() {
+	ExecuteContext(context.Background())
+}
+
+func ExecuteContext(parent context.Context) {
+	if parent == nil {
+		parent = context.Background()
+	}
 	_ = rootCmd.ParseFlags(os.Args)
 	if err := filterOptions.Validate(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error while validating filter options '%s'", err)
 		os.Exit(1)
 	}
 	filterOptions.Modify()
-	if err := rootCmd.Execute(); err != nil {
+	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
+	defer cancel()
+	if err := rootCmd.ExecuteContext(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "Error while executing your CLI '%s'", err)
 		os.Exit(1)
 	}

@@ -2,6 +2,7 @@ package kor
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -157,8 +158,8 @@ func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, re
 // deleteResourceType maps the type name used in the results (for example "Pvc")
 // to the key DeleteResource knows (for example "PVC"). It reports false for
 // types that cannot be deleted, such as "Crd".
-func deleteResourceType(resourceType string) (string, bool) {
-	for deletable := range DeleteResourceCmd() {
+func deleteResourceType(ctx context.Context, resourceType string) (string, bool) {
+	for deletable := range DeleteResourceCmd(ctx) {
 		if strings.EqualFold(deletable, resourceType) {
 			return deletable, true
 		}
@@ -203,8 +204,8 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 	if len(noNamespaceDiff) != 0 {
 		for _, diff := range noNamespaceDiff {
 			if len(diff.diff) != 0 {
-				if deleteType, deletable := deleteResourceType(diff.resourceType); opts.DeleteFlag && deletable {
-					if diff.diff, err = DeleteResource(diff.diff, clientset, "", deleteType, opts.NoInteractive); err != nil {
+				if deleteType, deletable := deleteResourceType(filterOpts.RequestContext(), diff.resourceType); opts.DeleteFlag && deletable {
+					if diff.diff, err = DeleteResource(filterOpts.RequestContext(), diff.diff, clientset, "", deleteType, opts.NoInteractive); err != nil {
 						fmt.Fprintf(os.Stderr, "Failed to delete %s %s: %v\n", diff.resourceType, diff.diff, err)
 					}
 				} else if opts.DeleteFlag {
@@ -225,8 +226,8 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 		diffs     []ResourceDiff
 	}
 
-	pvSecrets := persistentVolumeSecretsOnce(clientset)
-	clusterRoleNames := existingClusterRoleNamesOnce(clientset)
+	pvSecrets := persistentVolumeSecretsOnce(filterOpts.RequestContext(), clientset)
+	clusterRoleNames := existingClusterRoleNamesOnce(filterOpts.RequestContext(), clientset)
 	namespaceJobs := make([]func() namespaceResult, 0, len(namespaces))
 	for _, namespace := range namespaces {
 		ns := namespace
@@ -244,8 +245,8 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 		}
 
 		for _, diff := range result.diffs {
-			if deleteType, deletable := deleteResourceType(diff.resourceType); opts.DeleteFlag && deletable {
-				if diff.diff, err = DeleteResource(diff.diff, clientset, result.namespace, deleteType, opts.NoInteractive); err != nil {
+			if deleteType, deletable := deleteResourceType(filterOpts.RequestContext(), diff.resourceType); opts.DeleteFlag && deletable {
+				if diff.diff, err = DeleteResource(filterOpts.RequestContext(), diff.diff, clientset, result.namespace, deleteType, opts.NoInteractive); err != nil {
 					fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", diff.resourceType, diff.diff, result.namespace, err)
 				}
 			}

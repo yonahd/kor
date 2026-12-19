@@ -23,12 +23,12 @@ const (
 	noPodAppliedByRulesReason = "NetworkPolicy Ingress and Egress rules apply to 0 pods"
 )
 
-func retrievePodsForSelector(clientset kubernetes.Interface, namespace string, selector *metav1.LabelSelector) ([]v1.Pod, error) {
+func retrievePodsForSelector(ctx context.Context, clientset kubernetes.Interface, namespace string, selector *metav1.LabelSelector) ([]v1.Pod, error) {
 	labelSelector, err := metav1.LabelSelectorAsSelector(selector)
 	if err != nil {
 		return nil, err
 	}
-	podList, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{
+	podList, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
 		LabelSelector: labelSelector.String(),
 	})
 	if err != nil {
@@ -38,7 +38,7 @@ func retrievePodsForSelector(clientset kubernetes.Interface, namespace string, s
 	return podList.Items, nil
 }
 
-func isAnyPodMatchedInSources(clientset kubernetes.Interface, sources []networkingv1.NetworkPolicyPeer) (bool, error) {
+func isAnyPodMatchedInSources(ctx context.Context, clientset kubernetes.Interface, sources []networkingv1.NetworkPolicyPeer) (bool, error) {
 	// If this field is empty or missing, this rule matches all pods
 	if len(sources) == 0 {
 		return true, nil
@@ -55,7 +55,7 @@ func isAnyPodMatchedInSources(clientset kubernetes.Interface, sources []networki
 			return false, err
 		}
 
-		nsList, err := clientset.CoreV1().Namespaces().List(context.TODO(), metav1.ListOptions{
+		nsList, err := clientset.CoreV1().Namespaces().List(ctx, metav1.ListOptions{
 			LabelSelector: labelSelector.String(),
 		})
 		if err != nil {
@@ -63,7 +63,7 @@ func isAnyPodMatchedInSources(clientset kubernetes.Interface, sources []networki
 		}
 
 		for _, ns := range nsList.Items {
-			podList, err := retrievePodsForSelector(clientset, ns.Name, netpolPeer.PodSelector)
+			podList, err := retrievePodsForSelector(ctx, clientset, ns.Name, netpolPeer.PodSelector)
 			if err != nil {
 				return false, err
 			}
@@ -77,13 +77,13 @@ func isAnyPodMatchedInSources(clientset kubernetes.Interface, sources []networki
 	return false, nil
 }
 
-func isAnyIngressRuleUsed(clientset kubernetes.Interface, netpol networkingv1.NetworkPolicy) (bool, error) {
+func isAnyIngressRuleUsed(ctx context.Context, clientset kubernetes.Interface, netpol networkingv1.NetworkPolicy) (bool, error) {
 	// Deny all ingress traffic
 	if len(netpol.Spec.Ingress) == 0 && slices.Contains(netpol.Spec.PolicyTypes, networkingv1.PolicyTypeIngress) {
 		return true, nil
 	}
 	for _, ingressRule := range netpol.Spec.Ingress {
-		podsMatched, err := isAnyPodMatchedInSources(clientset, ingressRule.From)
+		podsMatched, err := isAnyPodMatchedInSources(ctx, clientset, ingressRule.From)
 		if err != nil {
 			return false, err
 		}
@@ -96,14 +96,14 @@ func isAnyIngressRuleUsed(clientset kubernetes.Interface, netpol networkingv1.Ne
 	return false, nil
 }
 
-func isAnyEgressRuleUsed(clientset kubernetes.Interface, netpol networkingv1.NetworkPolicy) (bool, error) {
+func isAnyEgressRuleUsed(ctx context.Context, clientset kubernetes.Interface, netpol networkingv1.NetworkPolicy) (bool, error) {
 	// Deny all egress traffic
 	if len(netpol.Spec.Egress) == 0 && slices.Contains(netpol.Spec.PolicyTypes, networkingv1.PolicyTypeEgress) {
 		return true, nil
 	}
 
 	for _, egressRule := range netpol.Spec.Egress {
-		podsMatched, err := isAnyPodMatchedInSources(clientset, egressRule.To)
+		podsMatched, err := isAnyPodMatchedInSources(ctx, clientset, egressRule.To)
 		if err != nil {
 			return false, err
 		}
@@ -117,7 +117,7 @@ func isAnyEgressRuleUsed(clientset kubernetes.Interface, netpol networkingv1.Net
 }
 
 func processNamespaceNetworkPolicies(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	netpolList, err := clientset.NetworkingV1().NetworkPolicies(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	netpolList, err := clientset.NetworkingV1().NetworkPolicies(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func processNamespaceNetworkPolicies(clientset kubernetes.Interface, namespace s
 			continue
 		}
 
-		pods, err := retrievePodsForSelector(clientset, namespace, &netpol.Spec.PodSelector)
+		pods, err := retrievePodsForSelector(filterOpts.RequestContext(), clientset, namespace, &netpol.Spec.PodSelector)
 		if err != nil {
 			return nil, err
 		}
@@ -154,13 +154,13 @@ func processNamespaceNetworkPolicies(clientset kubernetes.Interface, namespace s
 			continue
 		}
 
-		if used, err := isAnyIngressRuleUsed(clientset, netpol); err != nil {
+		if used, err := isAnyIngressRuleUsed(filterOpts.RequestContext(), clientset, netpol); err != nil {
 			return nil, err
 		} else if used {
 			continue
 		}
 
-		if used, err := isAnyEgressRuleUsed(clientset, netpol); err != nil {
+		if used, err := isAnyEgressRuleUsed(filterOpts.RequestContext(), clientset, netpol); err != nil {
 			return nil, err
 		} else if used {
 			continue
@@ -169,7 +169,7 @@ func processNamespaceNetworkPolicies(clientset kubernetes.Interface, namespace s
 		unusedNetpols = append(unusedNetpols, ResourceInfo{Name: netpol.Name, Reason: noPodAppliedByRulesReason})
 	}
 	if opts.DeleteFlag {
-		if unusedNetpols, err = DeleteResource(unusedNetpols, clientset, namespace, "NetworkPolicy", opts.NoInteractive); err != nil {
+		if unusedNetpols, err = DeleteResource(filterOpts.RequestContext(), unusedNetpols, clientset, namespace, "NetworkPolicy", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete NetworkPolicy %s in namespace %s: %v\n", unusedNetpols, namespace, err)
 		}
 	}

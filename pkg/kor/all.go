@@ -332,8 +332,8 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 	resources := make(map[string]map[string][]ResourceInfo)
 	maxWorkers := utils.MaxParallelWorkers()
 	namespaces := filterOpts.Namespaces(clientset)
-	pvSecrets := persistentVolumeSecretsOnce(clientset)
-	clusterRoleNames := existingClusterRoleNamesOnce(clientset)
+	pvSecrets := persistentVolumeSecretsOnce(filterOpts.RequestContext(), clientset)
+	clusterRoleNames := existingClusterRoleNamesOnce(filterOpts.RequestContext(), clientset)
 
 	type namespaceResult struct {
 		namespace string
@@ -425,13 +425,13 @@ func GetUnusedAllNonNamespaced(filterOpts *filters.Options, clientset kubernetes
 			if len(diff.diff) == 0 {
 				continue
 			}
-			deleteType, deletable := deleteResourceType(diff.resourceType)
+			deleteType, deletable := deleteResourceType(filterOpts.RequestContext(), diff.resourceType)
 			if !deletable {
 				fmt.Fprintf(os.Stderr, "Deleting %s is not supported, leaving the entries as reported\n", diff.resourceType)
 				continue
 			}
 			var err error
-			if resourceDiffs[i].diff, err = DeleteResource(diff.diff, clientset, "", deleteType, opts.NoInteractive); err != nil {
+			if resourceDiffs[i].diff, err = DeleteResource(filterOpts.RequestContext(), diff.diff, clientset, "", deleteType, opts.NoInteractive); err != nil {
 				fmt.Fprintf(os.Stderr, "Failed to delete %s %s: %v\n", diff.resourceType, resourceDiffs[i].diff, err)
 			}
 		}

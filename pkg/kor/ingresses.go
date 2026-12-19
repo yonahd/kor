@@ -16,11 +16,11 @@ import (
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-func validateServiceBackend(clientset kubernetes.Interface, namespace string, backend *v1.IngressBackend) bool {
+func validateServiceBackend(ctx context.Context, clientset kubernetes.Interface, namespace string, backend *v1.IngressBackend) bool {
 	if backend.Service != nil {
 		serviceName := backend.Service.Name
 
-		if _, err := clientset.CoreV1().Services(namespace).Get(context.TODO(), serviceName, metav1.GetOptions{}); err != nil {
+		if _, err := clientset.CoreV1().Services(namespace).Get(ctx, serviceName, metav1.GetOptions{}); err != nil {
 			if isMissing(err) {
 				return false
 			}
@@ -31,7 +31,7 @@ func validateServiceBackend(clientset kubernetes.Interface, namespace string, ba
 }
 
 func retrieveUsedIngress(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, error) {
-	ingresses, err := clientset.NetworkingV1().Ingresses(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	ingresses, err := clientset.NetworkingV1().Ingresses(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +43,7 @@ func retrieveUsedIngress(clientset kubernetes.Interface, namespace string, filte
 			continue
 		}
 
-		if ingress.Spec.DefaultBackend != nil && validateServiceBackend(clientset, namespace, ingress.Spec.DefaultBackend) {
+		if ingress.Spec.DefaultBackend != nil && validateServiceBackend(filterOpts.RequestContext(), clientset, namespace, ingress.Spec.DefaultBackend) {
 			usedIngresses = append(usedIngresses, ingress.Name)
 			continue
 		}
@@ -55,7 +55,7 @@ func retrieveUsedIngress(clientset kubernetes.Interface, namespace string, filte
 				break
 			}
 			for _, path := range rule.HTTP.Paths {
-				used = validateServiceBackend(clientset, namespace, &path.Backend)
+				used = validateServiceBackend(filterOpts.RequestContext(), clientset, namespace, &path.Backend)
 				if used {
 					break
 				}
@@ -72,7 +72,7 @@ func retrieveUsedIngress(clientset kubernetes.Interface, namespace string, filte
 }
 
 func retrieveIngressNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
-	ingresses, err := clientset.NetworkingV1().Ingresses(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	ingresses, err := clientset.NetworkingV1().Ingresses(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -123,7 +123,7 @@ func processNamespaceIngresses(clientset kubernetes.Interface, namespace string,
 
 	diff = append(diff, unusedIngressNames...)
 	if opts.DeleteFlag {
-		if diff, err = DeleteResource(diff, clientset, namespace, "Ingress", opts.NoInteractive); err != nil {
+		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, namespace, "Ingress", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete Ingress %s in namespace %s: %v\n", diff, namespace, err)
 		}
 	}
