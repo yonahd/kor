@@ -8,12 +8,13 @@ import (
 	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
-	autoscalingv1 "k8s.io/api/autoscaling/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
-	policyv1beta1 "k8s.io/api/policy/v1beta1"
+	policyv1 "k8s.io/api/policy/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	schedulingv1 "k8s.io/api/scheduling/v1"
 	storagev1 "k8s.io/api/storage/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -37,13 +38,13 @@ func DeleteResourceCmd(ctx context.Context) map[string]func(clientset kubernetes
 			return clientset.AppsV1().Deployments(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"HPA": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.AutoscalingV1().HorizontalPodAutoscalers(namespace).Delete(ctx, name, metav1.DeleteOptions{})
+			return clientset.AutoscalingV2().HorizontalPodAutoscalers(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"Ingress": func(clientset kubernetes.Interface, namespace, name string) error {
 			return clientset.NetworkingV1().Ingresses(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"PDB": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.PolicyV1beta1().PodDisruptionBudgets(namespace).Delete(ctx, name, metav1.DeleteOptions{})
+			return clientset.PolicyV1().PodDisruptionBudgets(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"Role": func(clientset kubernetes.Interface, namespace, name string) error {
 			return clientset.RbacV1().Roles(namespace).Delete(ctx, name, metav1.DeleteOptions{})
@@ -153,11 +154,11 @@ func updateResource(ctx context.Context, clientset kubernetes.Interface, namespa
 	case "Deployment":
 		return clientset.AppsV1().Deployments(namespace).Update(ctx, resource.(*appsv1.Deployment), metav1.UpdateOptions{})
 	case "HPA":
-		return clientset.AutoscalingV1().HorizontalPodAutoscalers(namespace).Update(ctx, resource.(*autoscalingv1.HorizontalPodAutoscaler), metav1.UpdateOptions{})
+		return clientset.AutoscalingV2().HorizontalPodAutoscalers(namespace).Update(ctx, resource.(*autoscalingv2.HorizontalPodAutoscaler), metav1.UpdateOptions{})
 	case "Ingress":
 		return clientset.NetworkingV1().Ingresses(namespace).Update(ctx, resource.(*networkingv1.Ingress), metav1.UpdateOptions{})
 	case "PDB":
-		return clientset.PolicyV1beta1().PodDisruptionBudgets(namespace).Update(ctx, resource.(*policyv1beta1.PodDisruptionBudget), metav1.UpdateOptions{})
+		return clientset.PolicyV1().PodDisruptionBudgets(namespace).Update(ctx, resource.(*policyv1.PodDisruptionBudget), metav1.UpdateOptions{})
 	case "Role":
 		return clientset.RbacV1().Roles(namespace).Update(ctx, resource.(*rbacv1.Role), metav1.UpdateOptions{})
 	case "ClusterRole":
@@ -188,6 +189,8 @@ func updateResource(ctx context.Context, clientset kubernetes.Interface, namespa
 		return clientset.RbacV1().RoleBindings(namespace).Update(ctx, resource.(*rbacv1.RoleBinding), metav1.UpdateOptions{})
 	case "VolumeAttachment":
 		return clientset.StorageV1().VolumeAttachments().Update(ctx, resource.(*storagev1.VolumeAttachment), metav1.UpdateOptions{})
+	case "PriorityClass":
+		return clientset.SchedulingV1().PriorityClasses().Update(ctx, resource.(*schedulingv1.PriorityClass), metav1.UpdateOptions{})
 	}
 	return nil, fmt.Errorf("resource type '%s' is not supported", resourceType)
 }
@@ -203,11 +206,11 @@ func getResource(ctx context.Context, clientset kubernetes.Interface, namespace,
 	case "Deployment":
 		return clientset.AppsV1().Deployments(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "HPA":
-		return clientset.AutoscalingV1().HorizontalPodAutoscalers(namespace).Get(ctx, resourceName, metav1.GetOptions{})
+		return clientset.AutoscalingV2().HorizontalPodAutoscalers(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "Ingress":
 		return clientset.NetworkingV1().Ingresses(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "PDB":
-		return clientset.PolicyV1beta1().PodDisruptionBudgets(namespace).Get(ctx, resourceName, metav1.GetOptions{})
+		return clientset.PolicyV1().PodDisruptionBudgets(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "Role":
 		return clientset.RbacV1().Roles(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "ClusterRole":
@@ -236,8 +239,10 @@ func getResource(ctx context.Context, clientset kubernetes.Interface, namespace,
 		return clientset.NetworkingV1().NetworkPolicies(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case "RoleBinding":
 		return clientset.RbacV1().RoleBindings(namespace).Get(ctx, resourceName, metav1.GetOptions{})
-	case "volumeAttachment":
+	case "VolumeAttachment":
 		return clientset.StorageV1().VolumeAttachments().Get(ctx, resourceName, metav1.GetOptions{})
+	case "PriorityClass":
+		return clientset.SchedulingV1().PriorityClasses().Get(ctx, resourceName, metav1.GetOptions{})
 	}
 	return nil, fmt.Errorf("resource type '%s' is not supported", resourceType)
 }

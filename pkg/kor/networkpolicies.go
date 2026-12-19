@@ -169,7 +169,7 @@ func processNamespaceNetworkPolicies(clientset kubernetes.Interface, namespace s
 		unusedNetpols = append(unusedNetpols, ResourceInfo{Name: netpol.Name, Reason: noPodAppliedByRulesReason})
 	}
 	if opts.DeleteFlag {
-		if unusedNetpols, err := DeleteResource(filterOpts.RequestContext(), unusedNetpols, clientset, namespace, "NetworkPolicy", opts.NoInteractive); err != nil {
+		if unusedNetpols, err = DeleteResource(filterOpts.RequestContext(), unusedNetpols, clientset, namespace, "NetworkPolicy", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete NetworkPolicy %s in namespace %s: %v\n", unusedNetpols, namespace, err)
 		}
 	}
