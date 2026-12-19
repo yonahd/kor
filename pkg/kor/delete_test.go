@@ -63,7 +63,7 @@ func TestDeleteResource(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			deletedDiff, _ := DeleteResource(test.diff, clientset, testNamespace, test.resourceType, true)
+			deletedDiff, _ := DeleteResource(context.Background(), test.diff, clientset, testNamespace, test.resourceType, true)
 			for i, deleted := range deletedDiff {
 				if deleted != test.expectedDiff[i] {
 					t.Errorf("Expected: %s, Got: %s", test.expectedDiff[i], deleted)
@@ -115,7 +115,7 @@ func TestDeleteDeleteResourceWithFinalizer(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			deletedDiff, _ := DeleteResourceWithFinalizer(test.diff, dynamicClient, testNamespace, gvr, true)
+			deletedDiff, _ := DeleteResourceWithFinalizer(context.Background(), test.diff, dynamicClient, testNamespace, gvr, true)
 
 			for i, deleted := range deletedDiff {
 				if deleted.Name != test.expectedDiff[i] {
@@ -182,7 +182,7 @@ func TestFlagDynamicResource(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			err := FlagDynamicResource(dynamicClient, testNamespace, gvr, test.resourceName)
+			err := FlagDynamicResource(context.Background(), dynamicClient, testNamespace, gvr, test.resourceName)
 
 			if (err != nil) != test.expectedError {
 				t.Errorf("Expected error: %v, Got: %v", test.expectedError, err)
@@ -204,7 +204,7 @@ func TestFlagDynamicResource(t *testing.T) {
 }
 
 func TestDeleteResourceCmd(t *testing.T) {
-	deleteMap := DeleteResourceCmd()
+	deleteMap := DeleteResourceCmd(context.Background())
 	if deleteMap == nil {
 		t.Fatal("DeleteResourceCmd returned nil map")
 	}
@@ -525,7 +525,7 @@ func TestDeleteResourceUnsupportedType(t *testing.T) {
 	clientset := fake.NewClientset()
 
 	diff := []ResourceInfo{{Name: "test-resource"}}
-	deletedDiff, err := DeleteResource(diff, clientset, testNamespace, "UnsupportedType", true)
+	deletedDiff, err := DeleteResource(context.Background(), diff, clientset, testNamespace, "UnsupportedType", true)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -541,7 +541,7 @@ func TestGetResource(t *testing.T) {
 		t.Fatalf("Error creating fake configmap: %v", err)
 	}
 
-	resource, err := getResource(clientset, testNamespace, "ConfigMap", "configmap-1")
+	resource, err := getResource(context.Background(), clientset, testNamespace, "ConfigMap", "configmap-1")
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -549,12 +549,12 @@ func TestGetResource(t *testing.T) {
 		t.Errorf("Expected *corev1.ConfigMap, got %T", resource)
 	}
 
-	_, err = getResource(clientset, testNamespace, "UnsupportedType", "configmap-1")
+	_, err = getResource(context.Background(), clientset, testNamespace, "UnsupportedType", "configmap-1")
 	if err == nil {
 		t.Error("Expected error for unsupported resource type")
 	}
 
-	_, err = getResource(clientset, testNamespace, "ConfigMap", "missing")
+	_, err = getResource(context.Background(), clientset, testNamespace, "ConfigMap", "missing")
 	if err == nil {
 		t.Error("Expected error for missing resource")
 	}
@@ -567,7 +567,7 @@ func TestFlagResource(t *testing.T) {
 		t.Fatalf("Error creating fake configmap: %v", err)
 	}
 
-	err = FlagResource(clientset, testNamespace, "ConfigMap", "configmap-1")
+	err = FlagResource(context.Background(), clientset, testNamespace, "ConfigMap", "configmap-1")
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -580,7 +580,7 @@ func TestFlagResource(t *testing.T) {
 		t.Errorf("Expected configmap flagged as used, got labels %v", cm.Labels)
 	}
 
-	err = FlagResource(clientset, testNamespace, "UnsupportedType", "configmap-1")
+	err = FlagResource(context.Background(), clientset, testNamespace, "UnsupportedType", "configmap-1")
 	if err == nil {
 		t.Error("Expected error for unsupported resource type")
 	}
@@ -593,14 +593,14 @@ func TestUpdateResource(t *testing.T) {
 		t.Fatalf("Error creating fake configmap: %v", err)
 	}
 
-	resource, err := getResource(clientset, testNamespace, "ConfigMap", "configmap-1")
+	resource, err := getResource(context.Background(), clientset, testNamespace, "ConfigMap", "configmap-1")
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
 	cm := resource.(*corev1.ConfigMap)
 	cm.Data = map[string]string{"updated": "true"}
 
-	updated, err := updateResource(clientset, testNamespace, "ConfigMap", cm)
+	updated, err := updateResource(context.Background(), clientset, testNamespace, "ConfigMap", cm)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -608,7 +608,7 @@ func TestUpdateResource(t *testing.T) {
 		t.Errorf("Expected updated data, got %v", updatedData)
 	}
 
-	_, err = updateResource(clientset, testNamespace, "UnsupportedType", cm)
+	_, err = updateResource(context.Background(), clientset, testNamespace, "UnsupportedType", cm)
 	if err == nil {
 		t.Error("Expected error for unsupported resource type")
 	}
@@ -618,8 +618,8 @@ func TestDeletableTypesAreSupportedEverywhere(t *testing.T) {
 	// Every type DeleteResource can delete must also be readable by getResource,
 	// which FlagResource uses when the user declines a deletion.
 	clientset := fake.NewClientset()
-	for resourceType := range DeleteResourceCmd() {
-		if _, err := getResource(clientset, testNamespace, resourceType, "missing"); !apierrors.IsNotFound(err) {
+	for resourceType := range DeleteResourceCmd(context.Background()) {
+		if _, err := getResource(context.Background(), clientset, testNamespace, resourceType, "missing"); !apierrors.IsNotFound(err) {
 			t.Errorf("Expected a not found error from getResource for %s, got %v", resourceType, err)
 		}
 	}
@@ -688,7 +688,7 @@ func TestFlagResourceUsesTheListedAPIVersions(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.resourceType, func(t *testing.T) {
 			clientset := fake.NewClientset(tc.object)
-			if err := FlagResource(clientset, tc.namespace, tc.resourceType, tc.name); err != nil {
+			if err := FlagResource(context.Background(), clientset, tc.namespace, tc.resourceType, tc.name); err != nil {
 				t.Fatalf("Expected no error, got %v", err)
 			}
 			labels, err := tc.labels(clientset, tc.namespace, tc.name)

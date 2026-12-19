@@ -19,8 +19,8 @@ import (
 //go:embed exceptions/priorityclasses/priorityclasses.json
 var priorityClassesConfig []byte
 
-func retrieveUsedPriorityClasses(clientset kubernetes.Interface) ([]string, error) {
-	pods, err := clientset.CoreV1().Pods("").List(context.TODO(), metav1.ListOptions{})
+func retrieveUsedPriorityClasses(ctx context.Context, clientset kubernetes.Interface) ([]string, error) {
+	pods, err := clientset.CoreV1().Pods("").List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to list Pods: %v", err)
 	}
@@ -38,7 +38,7 @@ func retrieveUsedPriorityClasses(clientset kubernetes.Interface) ([]string, erro
 }
 
 func processPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
-	pcs, err := clientset.SchedulingV1().PriorityClasses().List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	pcs, err := clientset.SchedulingV1().PriorityClasses().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func processPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.
 		priorityClassNames = append(priorityClassNames, pc.Name)
 	}
 
-	usedPriorityClasses, err := retrieveUsedPriorityClasses(clientset)
+	usedPriorityClasses, err := retrieveUsedPriorityClasses(filterOpts.RequestContext(), clientset)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func GetUnusedPriorityClasses(filterOpts *filters.Options, clientset kubernetes.
 		fmt.Fprintf(os.Stderr, "Failed to process priorityClasses: %v\n", err)
 	}
 	if opts.DeleteFlag {
-		if diff, err = DeleteResource(diff, clientset, "", "PriorityClass", opts.NoInteractive); err != nil {
+		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, "", "PriorityClass", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete PriorityClass %s: %v\n", diff, err)
 		}
 	}

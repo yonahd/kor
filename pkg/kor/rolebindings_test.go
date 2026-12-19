@@ -379,7 +379,7 @@ func TestProcessNamespaceRoleBindingsReferenceExistenceIgnoresFilters(t *testing
 
 func testClusterRoleNames(t *testing.T, clientset *fake.Clientset) sets.Set[string] {
 	t.Helper()
-	names, err := existingClusterRoleNames(clientset)
+	names, err := existingClusterRoleNames(context.Background(), clientset)
 	if err != nil {
 		t.Fatalf("Error listing ClusterRoles: %v", err)
 	}
