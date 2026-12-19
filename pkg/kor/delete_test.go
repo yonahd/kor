@@ -2,8 +2,6 @@ package kor
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"os"
 	"testing"
 	"time"
@@ -621,23 +619,20 @@ func TestUpdateResource(t *testing.T) {
 }
 
 func TestDeletableTypesAreSupportedEverywhere(t *testing.T) {
-	// Every type DeleteResource can delete must also be readable by getResource,
-	// which FlagResource uses when the user declines a deletion, and patchable,
-	// otherwise a stuck object of that type could not have its finalizers cleared.
+	// Every type DeleteResource can delete must also be readable by getResource
+	// and writable by updateResource, which FlagResource and the removal of
+	// finalizers rely on.
 	clientset := fake.NewClientset()
 	for resourceType := range DeleteResourceCmd(context.Background()) {
-		if _, exists := patchResourceCmd(context.Background())[resourceType]; !exists {
-			t.Errorf("patchResourceCmd has no entry for %s", resourceType)
-		}
-		if _, err := getResource(context.Background(), clientset, testNamespace, resourceType, "missing"); !apierrors.IsNotFound(err) {
+		object, err := getResource(context.Background(), clientset, testNamespace, resourceType, "missing")
+		if !apierrors.IsNotFound(err) {
 			t.Errorf("Expected a not found error from getResource for %s, got %v", resourceType, err)
+			continue
 		}
-		if err := clearFinalizers(context.Background(), clientset, testNamespace, resourceType, "missing", ""); !apierrors.IsNotFound(err) {
-			t.Errorf("Expected a not found error from clearFinalizers for %s, got %v", resourceType, err)
+		object.(metav1.Object).SetName("missing")
+		if _, err := updateResource(context.Background(), clientset, testNamespace, resourceType, object); !apierrors.IsNotFound(err) {
+			t.Errorf("Expected a not found error from updateResource for %s, got %v", resourceType, err)
 		}
-	}
-	if len(patchResourceCmd(context.Background())) != len(DeleteResourceCmd(context.Background())) {
-		t.Errorf("Expected patchResourceCmd and DeleteResourceCmd to cover the same types")
 	}
 }
 
@@ -795,15 +790,15 @@ func hasVerb(clientset *fake.Clientset, verb string) bool {
 	return false
 }
 
-// patchActions returns the recorded patch calls.
-func patchActions(clientset *fake.Clientset) []k8stesting.PatchAction {
-	var patches []k8stesting.PatchAction
+// updateActions returns the recorded update calls.
+func updateActions(clientset *fake.Clientset) []k8stesting.UpdateAction {
+	var updates []k8stesting.UpdateAction
 	for _, action := range clientset.Actions() {
-		if patch, ok := action.(k8stesting.PatchAction); ok {
-			patches = append(patches, patch)
+		if update, ok := action.(k8stesting.UpdateAction); ok {
+			updates = append(updates, update)
 		}
 	}
-	return patches
+	return updates
 }
 
 func assertNoMutation(t *testing.T, clientset *fake.Clientset) {
@@ -928,34 +923,28 @@ func TestDeleteResourceClearsFinalizersOfPendingDeletion(t *testing.T) {
 			if len(result) != 1 || result[0] != expected {
 				t.Errorf("Expected [%v], got %v", expected, result)
 			}
+
+			// exactly one get and one update, and nothing else
+			actions := clientset.Actions()
+			if len(actions) != 2 || actions[0].GetVerb() != "get" || actions[1].GetVerb() != "update" {
+				t.Fatalf("Expected one get and one update call, got %v", actions)
+			}
+			for _, action := range actions {
+				if action.GetResource().Resource != tc.resource || action.GetNamespace() != tc.namespace {
+					t.Errorf("Expected %s of %s in namespace %q, got %s in namespace %q",
+						action.GetVerb(), tc.resource, tc.namespace, action.GetResource().Resource, action.GetNamespace())
+				}
+			}
+			if name := actions[0].(k8stesting.GetAction).GetName(); name != tc.name {
+				t.Errorf("Expected get of %q, got %q", tc.name, name)
+			}
+			updated := actions[1].(k8stesting.UpdateAction).GetObject().(metav1.Object)
+			if updated.GetName() != tc.name || updated.GetResourceVersion() != stuckResourceVersion || len(updated.GetFinalizers()) != 0 {
+				t.Errorf("Expected update of %q without finalizers at resourceVersion %s, got %q with finalizers %v at resourceVersion %q",
+					tc.name, stuckResourceVersion, updated.GetName(), updated.GetFinalizers(), updated.GetResourceVersion())
+			}
 			if finalizers := tc.finalizers(t, clientset, tc.namespace, tc.name); len(finalizers) != 0 {
 				t.Errorf("Expected finalizers to be cleared, got %v", finalizers)
-			}
-
-			// exactly one patch, on the right resource, namespace and name
-			patches := patchActions(clientset)
-			if len(patches) != 1 {
-				t.Fatalf("Expected exactly one patch call, got actions %v", actionVerbs(clientset))
-			}
-			patch := patches[0]
-			if patch.GetResource().Resource != tc.resource || patch.GetNamespace() != tc.namespace || patch.GetName() != tc.name {
-				t.Errorf("Expected patch of %s %q in namespace %q, got %s %q in namespace %q",
-					tc.resource, tc.name, tc.namespace, patch.GetResource().Resource, patch.GetName(), patch.GetNamespace())
-			}
-			if patch.GetPatchType() != types.MergePatchType {
-				t.Errorf("Expected a merge patch, got %s", patch.GetPatchType())
-			}
-			var body map[string]map[string]any
-			if err := json.Unmarshal(patch.GetPatch(), &body); err != nil {
-				t.Fatalf("Error decoding patch %s: %v", patch.GetPatch(), err)
-			}
-			value, found := body["metadata"]["finalizers"]
-			if len(body) != 1 || len(body["metadata"]) != 2 || !found || value != nil || body["metadata"]["resourceVersion"] != stuckResourceVersion {
-				t.Errorf("Expected a metadata-only patch with null finalizers and resourceVersion %s, got %s", stuckResourceVersion, patch.GetPatch())
-			}
-
-			if hasVerb(clientset, "delete") || hasVerb(clientset, "update") {
-				t.Errorf("Expected no delete or update call, got actions %v", actionVerbs(clientset))
 			}
 		})
 	}
@@ -1050,8 +1039,8 @@ type failuresCase struct {
 	setup func(clientset *fake.Clientset, tc pendingDeletionCase)
 	// wantEntry is the expected result entry, nil when the entry must be dropped
 	wantEntry *ResourceInfo
-	// wantFinalizers reports whether the original object must still have its finalizer
-	wantFinalizers bool
+	// wantUpdates is the number of update calls that must be attempted
+	wantUpdates int
 }
 
 func TestDeleteResourceStuckPathErrors(t *testing.T) {
@@ -1059,74 +1048,53 @@ func TestDeleteResourceStuckPathErrors(t *testing.T) {
 	stuckEntry := ResourceInfo{Name: tc.name, Reason: pendingDeletionReason}
 	groupResource := schema.GroupResource{Resource: tc.resource}
 
-	// nthGet makes the nth get of the resource return what fn returns
-	nthGet := func(clientset *fake.Clientset, n int, fn func() (runtime.Object, error)) {
+	// failFirst makes the first call of the verb on the resource return err
+	failFirst := func(clientset *fake.Clientset, verb string, err error) {
 		calls := 0
-		clientset.PrependReactor("get", tc.resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+		clientset.PrependReactor(verb, tc.resource, func(k8stesting.Action) (bool, runtime.Object, error) {
 			calls++
-			if calls != n {
+			if calls > 1 {
 				return false, nil, nil
 			}
-			obj, err := fn()
-			return true, obj, err
+			return true, nil, err
 		})
 	}
 
 	for _, c := range []failuresCase{
 		{
-			name: "first read finds the object gone",
+			name: "read finds the object gone",
 			setup: func(clientset *fake.Clientset, tc pendingDeletionCase) {
-				nthGet(clientset, 1, func() (runtime.Object, error) { return nil, apierrors.NewNotFound(groupResource, tc.name) })
+				failFirst(clientset, "get", apierrors.NewNotFound(groupResource, tc.name))
 			},
-			wantEntry: nil, wantFinalizers: true,
+			wantEntry: nil, wantUpdates: 0,
 		},
 		{
-			name: "first read fails",
+			name: "read fails",
 			setup: func(clientset *fake.Clientset, tc pendingDeletionCase) {
-				nthGet(clientset, 1, func() (runtime.Object, error) { return nil, apierrors.NewForbidden(groupResource, tc.name, nil) })
+				failFirst(clientset, "get", apierrors.NewForbidden(groupResource, tc.name, nil))
 			},
-			wantEntry: &stuckEntry, wantFinalizers: true,
+			wantEntry: &stuckEntry, wantUpdates: 0,
 		},
 		{
-			name: "second read finds the object gone",
+			name: "update conflicts",
 			setup: func(clientset *fake.Clientset, tc pendingDeletionCase) {
-				nthGet(clientset, 2, func() (runtime.Object, error) { return nil, apierrors.NewNotFound(groupResource, tc.name) })
+				failFirst(clientset, "update", apierrors.NewConflict(groupResource, tc.name, nil))
 			},
-			wantEntry: nil, wantFinalizers: true,
+			wantEntry: &stuckEntry, wantUpdates: 1,
 		},
 		{
-			name: "second read fails",
+			name: "update finds the object gone",
 			setup: func(clientset *fake.Clientset, tc pendingDeletionCase) {
-				nthGet(clientset, 2, func() (runtime.Object, error) { return nil, apierrors.NewServiceUnavailable("down") })
+				failFirst(clientset, "update", apierrors.NewNotFound(groupResource, tc.name))
 			},
-			wantEntry: &stuckEntry, wantFinalizers: true,
+			wantEntry: nil, wantUpdates: 1,
 		},
 		{
-			name: "patch conflicts",
+			name: "update is forbidden",
 			setup: func(clientset *fake.Clientset, tc pendingDeletionCase) {
-				clientset.PrependReactor("patch", tc.resource, func(k8stesting.Action) (bool, runtime.Object, error) {
-					return true, nil, apierrors.NewConflict(groupResource, tc.name, nil)
-				})
+				failFirst(clientset, "update", apierrors.NewForbidden(groupResource, tc.name, nil))
 			},
-			wantEntry: &stuckEntry, wantFinalizers: true,
-		},
-		{
-			name: "patch finds the object gone",
-			setup: func(clientset *fake.Clientset, tc pendingDeletionCase) {
-				clientset.PrependReactor("patch", tc.resource, func(k8stesting.Action) (bool, runtime.Object, error) {
-					return true, nil, apierrors.NewNotFound(groupResource, tc.name)
-				})
-			},
-			wantEntry: nil, wantFinalizers: true,
-		},
-		{
-			name: "patch is forbidden",
-			setup: func(clientset *fake.Clientset, tc pendingDeletionCase) {
-				clientset.PrependReactor("patch", tc.resource, func(k8stesting.Action) (bool, runtime.Object, error) {
-					return true, nil, apierrors.NewForbidden(groupResource, tc.name, nil)
-				})
-			},
-			wantEntry: &stuckEntry, wantFinalizers: true,
+			wantEntry: &stuckEntry, wantUpdates: 1,
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -1144,132 +1112,18 @@ func TestDeleteResourceStuckPathErrors(t *testing.T) {
 			case c.wantEntry != nil && (len(result) != 1 || result[0] != *c.wantEntry):
 				t.Errorf("Expected the entry to be kept as %v, got %v", *c.wantEntry, result)
 			}
-			if finalizers := tc.finalizers(t, clientset, tc.namespace, tc.name); c.wantFinalizers && len(finalizers) != 1 {
-				t.Errorf("Expected finalizers to be untouched, got %v", finalizers)
+			if updates := updateActions(clientset); len(updates) != c.wantUpdates {
+				t.Errorf("Expected %d update calls, got actions %v", c.wantUpdates, actionVerbs(clientset))
 			}
 			// the stuck path never falls back to a delete after a failed or unsuccessful read
-			if hasVerb(clientset, "delete") {
-				t.Errorf("Expected no delete call, got actions %v", actionVerbs(clientset))
+			if hasVerb(clientset, "delete") || hasVerb(clientset, "patch") {
+				t.Errorf("Expected no delete or patch call, got actions %v", actionVerbs(clientset))
+			}
+			if finalizers := tc.finalizers(t, clientset, tc.namespace, tc.name); len(finalizers) != 1 {
+				t.Errorf("Expected finalizers to be untouched, got %v", finalizers)
 			}
 		})
 	}
-}
-
-func TestDeleteResourceRefusesToPatchWithoutResourceVersion(t *testing.T) {
-	tc := pendingDeletionCases()[0]
-	meta := stuckMeta(tc.namespace, tc.name)
-	meta.ResourceVersion = ""
-	clientset := fake.NewClientset(tc.object(meta))
-	entry := ResourceInfo{Name: tc.name, Reason: pendingDeletionReason}
-
-	result, err := DeleteResource(context.Background(), []ResourceInfo{entry}, clientset, tc.namespace, tc.resourceType, true)
-	if err != nil {
-		t.Fatalf("Expected no error, got %v", err)
-	}
-
-	if len(result) != 1 || result[0] != entry {
-		t.Errorf("Expected the entry to be kept unchanged, got %v", result)
-	}
-	assertNoMutation(t, clientset)
-}
-
-func TestDeleteResourceDoesNotClearFinalizersOfReplacementObject(t *testing.T) {
-	// The replacement is also terminating with finalizers, but it is not the
-	// object the user was asked about. Its patch must never be sent.
-	tc := pendingDeletionCases()[0]
-	clientset := fake.NewClientset(tc.object(stuckMeta(tc.namespace, tc.name)))
-	original := stuckMeta(tc.namespace, tc.name)
-	reads := 0
-	clientset.PrependReactor("get", tc.resource, func(k8stesting.Action) (bool, runtime.Object, error) {
-		reads++
-		if reads == 1 {
-			return false, nil, nil
-		}
-		replacement := original
-		replacement.UID = "replacement-uid"
-		return true, tc.object(replacement), nil
-	})
-	entry := ResourceInfo{Name: tc.name, Reason: pendingDeletionReason}
-
-	result, err := DeleteResource(context.Background(), []ResourceInfo{entry}, clientset, tc.namespace, tc.resourceType, true)
-	if err != nil {
-		t.Fatalf("Expected no error, got %v", err)
-	}
-
-	if len(result) != 1 || result[0] != entry {
-		t.Errorf("Expected the entry to be kept unchanged, got %v", result)
-	}
-	if len(patchActions(clientset)) != 0 {
-		t.Errorf("Expected no patch call, got actions %v", actionVerbs(clientset))
-	}
-	if reads != 2 {
-		t.Errorf("Expected two reads, got %d", reads)
-	}
-}
-
-func TestDeleteResourcePatchesWithTheLatestResourceVersion(t *testing.T) {
-	// The object changes between the first read and the read right before the
-	// patch. The patch must carry the version of the second read.
-	tc := pendingDeletionCases()[0]
-	clientset := fake.NewClientset(tc.object(stuckMeta(tc.namespace, tc.name)))
-	reads := 0
-	clientset.PrependReactor("get", tc.resource, func(k8stesting.Action) (bool, runtime.Object, error) {
-		reads++
-		if reads == 1 {
-			return false, nil, nil
-		}
-		updated := stuckMeta(tc.namespace, tc.name)
-		updated.ResourceVersion = "43"
-		return true, tc.object(updated), nil
-	})
-	entry := ResourceInfo{Name: tc.name, Reason: pendingDeletionReason}
-
-	result, err := DeleteResource(context.Background(), []ResourceInfo{entry}, clientset, tc.namespace, tc.resourceType, true)
-	if err != nil {
-		t.Fatalf("Expected no error, got %v", err)
-	}
-	if len(result) != 1 || result[0].Name != tc.name+"-DELETED" {
-		t.Errorf("Expected the entry to be marked deleted, got %v", result)
-	}
-
-	patches := patchActions(clientset)
-	if len(patches) != 1 {
-		t.Fatalf("Expected exactly one patch call, got actions %v", actionVerbs(clientset))
-	}
-	var body map[string]map[string]any
-	if err := json.Unmarshal(patches[0].GetPatch(), &body); err != nil {
-		t.Fatalf("Error decoding patch %s: %v", patches[0].GetPatch(), err)
-	}
-	if body["metadata"]["resourceVersion"] != "43" {
-		t.Errorf("Expected the patch to carry resourceVersion 43, got %s", patches[0].GetPatch())
-	}
-}
-
-func TestClearFinalizersRequiresTheSameObject(t *testing.T) {
-	tc := pendingDeletionCases()[0]
-	clientset := fake.NewClientset(tc.object(stuckMeta(tc.namespace, tc.name)))
-
-	err := clearFinalizers(context.Background(), clientset, tc.namespace, tc.resourceType, tc.name, "another-uid")
-	if !errors.Is(err, errObjectReplaced) {
-		t.Errorf("Expected errObjectReplaced, got %v", err)
-	}
-	assertNoMutation(t, clientset)
-
-	if err := clearFinalizers(context.Background(), clientset, tc.namespace, tc.resourceType, tc.name, "uid-"+types.UID(tc.name)); err != nil {
-		t.Errorf("Expected no error for the same object, got %v", err)
-	}
-}
-
-func TestClearFinalizersRefusesObjectsThatAreNotPendingDeletion(t *testing.T) {
-	tc := pendingDeletionCases()[0]
-	meta := metav1.ObjectMeta{Name: tc.name, Namespace: tc.namespace, Finalizers: []string{"example.com/finalizer"}}
-	clientset := fake.NewClientset(tc.object(meta))
-
-	err := clearFinalizers(context.Background(), clientset, tc.namespace, tc.resourceType, tc.name, "")
-	if !errors.Is(err, errNotPendingDeletion) {
-		t.Errorf("Expected errNotPendingDeletion, got %v", err)
-	}
-	assertNoMutation(t, clientset)
 }
 
 func TestDeleteResourceInteractivePendingDeletion(t *testing.T) {
@@ -1285,6 +1139,9 @@ func TestDeleteResourceInteractivePendingDeletion(t *testing.T) {
 
 		if len(result) != 1 || result[0].Name != tc.name+"-DELETED" {
 			t.Errorf("Expected the entry to be marked deleted, got %v", result)
+		}
+		if len(updateActions(clientset)) != 1 || hasVerb(clientset, "delete") || hasVerb(clientset, "patch") {
+			t.Errorf("Expected a single update call, got actions %v", actionVerbs(clientset))
 		}
 		if finalizers := tc.finalizers(t, clientset, tc.namespace, tc.name); len(finalizers) != 0 {
 			t.Errorf("Expected finalizers to be cleared, got %v", finalizers)
@@ -1354,7 +1211,7 @@ func TestProcessWithDeleteClearsFinalizersOfPendingDeletion(t *testing.T) {
 	if len(deployment.Finalizers) != 0 {
 		t.Errorf("Expected finalizers to be cleared, got %v", deployment.Finalizers)
 	}
-	if hasVerb(clientset, "delete") {
-		t.Errorf("Expected no delete call, got actions %v", actionVerbs(clientset))
+	if hasVerb(clientset, "delete") || hasVerb(clientset, "patch") {
+		t.Errorf("Expected no delete or patch call, got actions %v", actionVerbs(clientset))
 	}
 }

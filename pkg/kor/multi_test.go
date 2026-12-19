@@ -751,7 +751,7 @@ func TestGetUnusedMultiClearsFinalizersOnceUnderItsOwnName(t *testing.T) {
 
 	got := mutationNames(clientset, "configmaps")
 	sort.Strings(got)
-	want := []string{"delete:configmap-1", "delete:foo", "patch:foo-DELETED"}
+	want := []string{"delete:configmap-1", "delete:foo", "update:foo-DELETED"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Expected exactly %v, got %v", want, got)
 	}

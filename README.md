@@ -239,14 +239,6 @@ Resources that are stuck in deletion on finalizers (reported with the reason `Pe
 Do you want to remove the finalizers of ConfigMap test-configmap in namespace my-namespace so its pending deletion can complete? (Y/N):
 ```
 
-Notes on stuck resources:
-
-- With `--no-interactive`, their finalizers are removed without a prompt.
-- Removing finalizers skips the cleanup the owning controller was waiting to do, so check why a resource is stuck before you confirm. Finalizers are only removed from a resource that is still being deleted. Anything else is deleted as usual.
-- Removing finalizers needs the `get` and `patch` permissions on the resource kind. Deleting an ordinary resource needs `delete`.
-- CustomResourceDefinitions have no delete flow, so `--delete` does not remove their finalizers either.
-- Use `kor finalizer --delete` for stuck resources of types that kor does not otherwise cover, such as custom resources.
-
 ### Ignore Resources
 
 The resources labeled with:
