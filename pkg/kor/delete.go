@@ -16,6 +16,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	storagev1 "k8s.io/api/storage/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -309,8 +310,35 @@ func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernet
 			continue
 		}
 
+		// Deleting an object that is already terminating does nothing, so objects
+		// stuck on finalizers get their finalizers cleared instead. The reason is
+		// only a hint (a Job condition message can carry the same text), so the
+		// live object decides. Only a successful read that shows the object is not
+		// stuck falls back to the ordinary delete.
+		var stuckObj metav1.Object
+		if resource.Reason == pendingDeletionReason {
+			object, err := getResource(ctx, clientset, namespace, resourceType, resource.Name)
+			switch {
+			case apierrors.IsNotFound(err):
+				fmt.Printf("%s %s in namespace %s is already gone\n", resourceType, resource.Name, namespace)
+				continue
+			case err != nil:
+				fmt.Fprintf(os.Stderr, "Failed to read %s %s in namespace %s: %v\n", resourceType, resource.Name, namespace, err)
+				deletedDiff = append(deletedDiff, resource)
+				continue
+			}
+			if obj := object.(metav1.Object); CheckFinalizers(obj.GetFinalizers(), obj.GetDeletionTimestamp()) {
+				stuckObj = obj
+			}
+		}
+		pendingDeletion := stuckObj != nil
+
 		if !noInteractive {
-			fmt.Printf("Do you want to delete %s %s in namespace %s? (Y/N): ", resourceType, resource.Name, namespace)
+			if pendingDeletion {
+				fmt.Printf("Do you want to remove the finalizers of %s %s in namespace %s so its pending deletion can complete? (Y/N): ", resourceType, resource.Name, namespace)
+			} else {
+				fmt.Printf("Do you want to delete %s %s in namespace %s? (Y/N): ", resourceType, resource.Name, namespace)
+			}
 			var confirmation string
 			_, err := fmt.Scanf("%s\n", &confirmation)
 			if err != nil {
@@ -339,10 +367,25 @@ func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernet
 			}
 		}
 
-		fmt.Printf("Deleting %s %s in namespace %s\n", resourceType, resource.Name, namespace)
-		if err := deleteFunc(clientset, namespace, resource.Name); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", resourceType, resource.Name, namespace, err)
-			continue
+		if pendingDeletion {
+			fmt.Printf("Removing finalizers of %s %s in namespace %s\n", resourceType, resource.Name, namespace)
+			// The object still carries the resourceVersion it was read with, so the
+			// API server rejects the update if it changed or was replaced since.
+			stuckObj.SetFinalizers(nil)
+			if _, err := updateResource(ctx, clientset, namespace, resourceType, stuckObj); err != nil {
+				fmt.Fprintf(os.Stderr, "Failed to remove finalizers of %s %s in namespace %s: %v\n", resourceType, resource.Name, namespace, err)
+				// An object that is gone needs no entry, anything else stays visible as reported.
+				if !apierrors.IsNotFound(err) {
+					deletedDiff = append(deletedDiff, resource)
+				}
+				continue
+			}
+		} else {
+			fmt.Printf("Deleting %s %s in namespace %s\n", resourceType, resource.Name, namespace)
+			if err := deleteFunc(clientset, namespace, resource.Name); err != nil {
+				fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", resourceType, resource.Name, namespace, err)
+				continue
+			}
 		}
 		deletedResource := resource
 		deletedResource.Name += "-DELETED"
