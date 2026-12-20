@@ -18,9 +18,6 @@ import (
 	storagev1 "k8s.io/api/storage/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -98,28 +95,6 @@ func DeleteResourceCmd(ctx context.Context) map[string]func(clientset kubernetes
 	}
 
 	return deleteResourceApiMap
-}
-
-func FlagDynamicResource(ctx context.Context, dynamicClient dynamic.Interface, namespace string, gvr schema.GroupVersionResource, resourceName string) error {
-	resource, err := dynamicClient.
-		Resource(gvr).
-		Namespace(namespace).
-		Get(ctx, resourceName, metav1.GetOptions{})
-	if err != nil {
-		return err
-	}
-
-	labels := resource.GetLabels()
-	if labels == nil {
-		labels = make(map[string]string)
-	}
-	labels["kor/used"] = "true"
-	resource.SetLabels(labels)
-	_, err = dynamicClient.
-		Resource(gvr).
-		Namespace(namespace).
-		Update(ctx, resource, metav1.UpdateOptions{})
-	return err
 }
 
 func FlagResource(ctx context.Context, clientset kubernetes.Interface, namespace, resourceType, resourceName string) error {
@@ -246,58 +221,6 @@ func getResource(ctx context.Context, clientset kubernetes.Interface, namespace,
 		return clientset.SchedulingV1().PriorityClasses().Get(ctx, resourceName, metav1.GetOptions{})
 	}
 	return nil, fmt.Errorf("resource type '%s' is not supported", resourceType)
-}
-
-func DeleteResourceWithFinalizer(ctx context.Context, resources []ResourceInfo, dynamicClient dynamic.Interface, namespace string, gvr schema.GroupVersionResource, noInteractive bool) ([]ResourceInfo, error) {
-	var remainingResources []ResourceInfo
-	for _, resource := range resources {
-		if !noInteractive {
-			fmt.Printf("Do you want to delete %s %s in namespace %s? (Y/N): ", gvr.Resource, resource.Name, namespace)
-			var confirmation string
-			_, err := fmt.Scanf("%s", &confirmation)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Failed to read input: %v\n", err)
-				continue
-			}
-
-			if strings.ToLower(confirmation) != "y" && strings.ToLower(confirmation) != "yes" {
-				resource.Reason = "not deleted - user declined"
-				remainingResources = append(remainingResources, resource)
-
-				fmt.Printf("Do you want to flag the resource %s %s in namespace %s as In Use? (Y/N): ", gvr.Resource, resource.Name, namespace)
-				var inUse string
-				_, err = fmt.Scanf("%s", &inUse)
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "Failed to read input: %v\n", err)
-					continue
-				}
-
-				if strings.ToLower(inUse) == "y" || strings.ToLower(inUse) == "yes" {
-					if err := FlagDynamicResource(ctx, dynamicClient, namespace, gvr, resource.Name); err != nil {
-						fmt.Fprintf(os.Stderr, "Failed to flag resource %s %s in namespace %s as In Use: %v\n", gvr.Resource, resource.Name, namespace, err)
-					} else {
-						resource.Reason = "flagged as in use"
-					}
-				}
-				continue
-			}
-		}
-
-		fmt.Printf("Deleting %s %s in namespace %s\n", gvr.Resource, resource.Name, namespace)
-		if _, err := dynamicClient.
-			Resource(gvr).
-			Namespace(namespace).
-			Patch(ctx, resource.Name, types.MergePatchType,
-				[]byte(`{"metadata":{"finalizers":null}}`),
-				metav1.PatchOptions{}); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", gvr.Resource, resource.Name, namespace, err)
-			continue
-		}
-		resource.Name = resource.Name + "-DELETED"
-		remainingResources = append(remainingResources, resource)
-	}
-
-	return remainingResources, nil
 }
 
 func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernetes.Interface, namespace, resourceType string, noInteractive bool) ([]ResourceInfo, error) {

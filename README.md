@@ -142,7 +142,6 @@ Kor provides various subcommands to identify and list unused resources. The avai
 - `daemonset`- Gets unused DaemonSets for the specified namespace or all namespaces.
 - `volumeattachment` - Gets unused VolumeAttachments in the cluster (non-namespaced resource).
 - `priorityclass` - Gets unused PriorityClasses in the cluster (non-namespaced resource).
-- `finalizer` - Gets unused pending deletion resources for the specified namespace or all namespaces.
 - `networkpolicy` - Gets unused NetworkPolicies for the specified namespace or all namespaces.
 - `exporter` - Export Prometheus metrics.
 - `version` - Print kor version information.
@@ -211,7 +210,7 @@ kor [subcommand] --help
 | StorageClasses  | StorageClasses not used by any PVs / PVCs                                                                                                                                                                                         |                                                                                                                                                                       |
 | VolumeAttachments | VolumeAttachments referencing a non-existent Node, PV, or CSIDriver                                                                                                                                                               |
 
-Resources of these types that are stuck in deletion on finalizers are also reported, with the reason `Pending deletion waiting for finalizers`. This includes `kor all`, which does not run the generic `kor finalizer` scan, so a stuck resource is only listed once. To list stuck resources of any other type, such as custom resources, use `kor finalizer`.
+Resources of these types that are stuck in deletion on finalizers are also reported, with the reason `Pending deletion waiting for finalizers`.
 
 ### Deleting Unused resources
 
