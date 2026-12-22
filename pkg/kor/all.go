@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-
-	apiextensionsclientset "k8s.io/apiextensions-api/pkg/client/clientset/clientset"
+	
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	apiextensionsclientset "k8s.io/apiextensions-api/pkg/client/clientset/clientset"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
