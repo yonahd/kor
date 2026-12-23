@@ -80,7 +80,7 @@ Check if Role should be created
 */}}
 {{- define "kor.createRole" -}}
 {{- $create := .Values.rbac.create -}}
-{{- if or (eq (toString $create) "true") (eq $create "role") }}true{{- end }}
+{{- if or (eq (toString $create) "true") (eq (toString $create) "role") }}true{{- end }}
 {{- end }}
 
 {{/*
@@ -88,7 +88,7 @@ Check if ClusterRole should be created
 */}}
 {{- define "kor.createClusterRole" -}}
 {{- $create := .Values.rbac.create -}}
-{{- if or (eq (toString $create) "true") (eq $create "clusterrole") }}true{{- end }}
+{{- if or (eq (toString $create) "true") (eq (toString $create) "clusterrole") }}true{{- end }}
 {{- end }}
 
 {{/*
