@@ -3,6 +3,7 @@ package kor
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -131,6 +132,50 @@ func TestProcessNamespacePdbs(t *testing.T) {
 		if totalUnusedPdbs[i].Name != expected {
 			t.Errorf("Expected '%s' in unused pdbs, got '%s'", expected, totalUnusedPdbs[i].Name)
 		}
+	}
+}
+
+func TestProcessNamespacePdbsMatchExpressions(t *testing.T) {
+	for _, withRunningPod := range []bool{false, true} {
+		t.Run(fmt.Sprintf("running pod %t", withRunningPod), func(t *testing.T) {
+			clientset := fake.NewClientset()
+
+			// Scaled to zero, so only its pod template can match a selector
+			deployment := CreateTestDeployment(testNamespace, "test-deployment", 0, map[string]string{"app": "my-app"})
+			_, err := clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment, v1.CreateOptions{})
+			if err != nil {
+				t.Fatalf("Error creating fake deployment: %v", err)
+			}
+
+			if withRunningPod {
+				pod := CreateTestPod(testNamespace, "test-other-pod", "", nil, map[string]string{"app": "other"})
+				_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod, v1.CreateOptions{})
+				if err != nil {
+					t.Fatalf("Error creating fake pod: %v", err)
+				}
+			}
+
+			for name, app := range map[string]string{"test-pdb-used": "my-app", "test-pdb-unused": "missing-app"} {
+				pdb := CreateTestPdb(testNamespace, name, nil, AppLabels)
+				pdb.Spec.Selector.MatchExpressions = []v1.LabelSelectorRequirement{
+					{Key: "app", Operator: v1.LabelSelectorOpIn, Values: []string{app}},
+				}
+				_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb, v1.CreateOptions{})
+				if err != nil {
+					t.Fatalf("Error creating fake pdb: %v", err)
+				}
+			}
+
+			unusedPdbs, err := processNamespacePdbs(clientset, testNamespace, &filters.Options{}, common.Opts{})
+			if err != nil {
+				t.Fatalf("Expected no error, got %v", err)
+			}
+
+			expected := []ResourceInfo{{Name: "test-pdb-unused", Reason: "Pdb is not referencing any deployments, statefulsets or pods"}}
+			if !reflect.DeepEqual(unusedPdbs, expected) {
+				t.Errorf("Expected %v, got %v", expected, unusedPdbs)
+			}
+		})
 	}
 }
 
