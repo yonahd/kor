@@ -79,16 +79,20 @@ Create the name of the service account to use
 Check if Role should be created
 */}}
 {{- define "kor.createRole" -}}
-{{- $create := .Values.rbac.create -}}
-{{- if or (eq (toString $create) "true") (eq (toString $create) "role") }}true{{- end }}
+{{- $create := toString (dig "rbac" "create" false (merge (dict) .Values)) -}}
+{{- if or (eq $create "true") (eq $create "role") -}}
+true
+{{- end -}}
 {{- end }}
 
 {{/*
 Check if ClusterRole should be created
 */}}
 {{- define "kor.createClusterRole" -}}
-{{- $create := .Values.rbac.create -}}
-{{- if or (eq (toString $create) "true") (eq (toString $create) "clusterrole") }}true{{- end }}
+{{- $create := toString (dig "rbac" "create" false (merge (dict) .Values)) -}}
+{{- if or (eq $create "true") (eq $create "clusterrole") -}}
+true
+{{- end -}}
 {{- end }}
 
 {{/*
