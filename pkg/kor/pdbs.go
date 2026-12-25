@@ -66,7 +66,7 @@ func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filt
 		var hasMatchingTemplates, hasMatchingWorkloads bool
 
 		// Validate empty selector
-		if selector == nil || len(selector.MatchLabels) == 0 {
+		if selector == nil || (len(selector.MatchLabels) == 0 && len(selector.MatchExpressions) == 0) {
 			hasRunningPods, err := validateRunningPods(filterOpts.RequestContext(), clientset, namespace)
 			if err != nil {
 				return nil, err
