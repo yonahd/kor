@@ -12,6 +12,28 @@ entries:
           url: https://grafana.com/grafana/dashboards/19863-kor-dashboard/
     apiVersion: v2
     appVersion: 0.8.0
+    created: "2026-12-25T05:31:29.258996654Z"
+    description: A Kubernetes Helm Chart to discover orphaned resources using kor
+    digest: f80018ac48dfa9e5fd3868721e0345d8c0651432b350e2bbe316b7a017336aaf
+    maintainers:
+    - name: yonahd
+      url: https://github.com/yonahd/kor
+    name: kor
+    type: application
+    urls:
+    - https://github.com/yonahd/kor/releases/download/kor-0.3.1/kor-0.3.1.tgz
+    version: 0.3.1
+  - annotations:
+      artifacthub.io/license: MIT
+      artifacthub.io/links: |
+        - name: Application Source
+          url: https://github.com/yonahd/kor
+        - name: Chart Source
+          url: https://github.com/yonahd/kor/tree/main/charts/kor
+        - name: Grafana Dashboard
+          url: https://grafana.com/grafana/dashboards/19863-kor-dashboard/
+    apiVersion: v2
+    appVersion: 0.8.0
     created: "2026-12-20T06:28:08.681326047Z"
     description: A Kubernetes Helm Chart to discover orphaned resources using kor
     digest: 70d554cb218850d6cba2efabdcd060e7d1cbbd4d24c7f96ad65518c69351a7e0
@@ -617,4 +639,4 @@ entries:
     urls:
     - https://github.com/yonahd/kor/releases/download/kor-0.1.10/kor-0.1.10.tgz
     version: 0.1.10
-generated: "2026-12-20T06:28:08.681449882Z"
+generated: "2026-12-25T05:31:29.259234009Z"
