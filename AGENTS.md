@@ -23,7 +23,7 @@ Go CLI (cobra) that finds unused Kubernetes resources. Module: `github.com/yonah
 
 ## Adding a new resource type
 
-An orphaned-resource addition touches several files; follow `CONTRIBUTING.md` "Repository Structure", which has a list for built-in and one for CRD-backed resources.
+An orphaned-resource addition touches several files; follow `CONTRIBUTING.md` "Repository Structure", which has a list for built-in and one for CRD-backed resources. The full workflow is in `.claude/skills/add-resource/SKILL.md`. It also covers updating existing detectors when the new type references their resources (e.g. a Secret that only a ServiceMonitor uses), which no test or compiler error will point out.
 
 ## Exceptions JSON
 

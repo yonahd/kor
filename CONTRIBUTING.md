@@ -65,6 +65,8 @@ As adding new orphaned resources capabilities requires the addition or modificat
 
 Imports only go one way: `pkg/kor` → `pkg/kor/resources` and `pkg/kor/crds` → `pkg/core`. The `resources` and `crds` packages must not import each other.
 
+A new resource can also be the only user of existing ones, such as a Secret that only the new resource references. Update the detectors of everything it references, or `kor` reports those as unused. [`.claude/skills/add-resource/SKILL.md`](.claude/skills/add-resource/SKILL.md) describes the whole process, and Claude Code uses it automatically.
+
 #### Built-in resources
 
 - `pkg/kor/resources/<resource>s.go` - add a new capability to map and manage unused objects of type \<resource>. Only write what is specific to the resource: listing it and deciding whether it is used. The shared functions in `pkg/core/scan.go` do the rest (filters, exceptions, `kor/used` labels, finalizers, deletion and output), see `pkg/kor/resources/daemonsets.go` for a short example.
