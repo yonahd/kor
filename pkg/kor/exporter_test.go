@@ -2,11 +2,15 @@ package kor
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
+	"k8s.io/apimachinery/pkg/runtime"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
@@ -132,4 +136,48 @@ func TestCollectCycleWithoutTimeout(t *testing.T) {
 	if filterOpts.Context != base {
 		t.Errorf("Expected the base context to be used unchanged when no timeout is set")
 	}
+}
+
+func TestExportCycleKeepsMetricsWhenCycleTimesOut(t *testing.T) {
+	clientset := createTestMultiResources(t)
+	opts := common.Opts{GroupBy: "namespace", Timeout: 50 * time.Millisecond}
+	resources := []string{"configmap"}
+
+	orphanedResourcesGauge.Reset()
+	t.Cleanup(orphanedResourcesGauge.Reset)
+
+	if err := exportCycle(context.Background(), &filters.Options{}, clientset, nil, nil, "json", opts, resources); err != nil {
+		t.Fatalf("first cycle: expected no error, got %v", err)
+	}
+	before := countSeries(orphanedResourcesGauge)
+	if before == 0 {
+		t.Fatal("first cycle: expected exported metrics")
+	}
+
+	// Make the API slower than the cycle timeout, as a slow API server would.
+	clientset.PrependReactor("list", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
+		time.Sleep(4 * opts.Timeout)
+		return false, nil, nil
+	})
+
+	err := exportCycle(context.Background(), &filters.Options{}, clientset, nil, nil, "json", opts, resources)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("timed-out cycle: expected context.DeadlineExceeded, got %v", err)
+	}
+	if after := countSeries(orphanedResourcesGauge); after != before {
+		t.Fatalf("timed-out cycle: expected the previous %d metrics to be kept, got %d", before, after)
+	}
+}
+
+func countSeries(c prometheus.Collector) int {
+	ch := make(chan prometheus.Metric)
+	go func() {
+		c.Collect(ch)
+		close(ch)
+	}()
+	n := 0
+	for range ch {
+		n++
+	}
+	return n
 }
