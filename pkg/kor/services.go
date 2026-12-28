@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 
+	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 
@@ -48,6 +49,15 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 			continue
 		}
 
+		exceptionFound, err := isResourceException(service.Name, service.Namespace, config.ExceptionServices)
+		if err != nil {
+			return nil, err
+		}
+
+		if exceptionFound {
+			continue
+		}
+
 		if CheckFinalizers(service.Finalizers, service.DeletionTimestamp) {
 			pendingDeletion[service.Name] = struct{}{}
 			endpointsWithoutSubsets = append(endpointsWithoutSubsets, ResourceInfo{Name: service.Name, Reason: pendingDeletionReason})
@@ -64,7 +74,12 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 			continue
 		}
 
-		serviceName := endpoints.Labels["kubernetes.io/service-name"]
+		// The label is optional: without it the EndpointSlice says nothing about any Service
+		serviceName := endpoints.Labels[discoveryv1.LabelServiceName]
+		if serviceName == "" {
+			continue
+		}
+
 		exceptionFound, err := isResourceException(serviceName, endpoints.Namespace, config.ExceptionServices)
 		if err != nil {
 			return nil, err

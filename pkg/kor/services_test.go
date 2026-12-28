@@ -440,6 +440,52 @@ func TestServiceExceptionsMatchServiceName(t *testing.T) {
 	}
 }
 
+func TestServiceExceptionsSkipPendingDeletion(t *testing.T) {
+	clientset := fake.NewClientset()
+
+	for _, name := range []string{"vpa-recommender", "stuck-svc"} {
+		service := createTestPendingDeletionService(name, map[string]string{})
+		service.Namespace = "kube-system"
+		if _, err := clientset.CoreV1().Services("kube-system").Create(context.TODO(), service, v1.CreateOptions{}); err != nil {
+			t.Fatalf("Error creating fake service: %v", err)
+		}
+	}
+
+	unused, err := processNamespaceServices(clientset, "kube-system", &filters.Options{}, common.Opts{})
+	if err != nil {
+		t.Fatalf("Error retrieving unused services: %v", err)
+	}
+
+	expected := []ResourceInfo{{Name: "stuck-svc", Reason: pendingDeletionReason}}
+	if !slices.Equal(unused, expected) {
+		t.Errorf("Expected %v, got %v", expected, unused)
+	}
+}
+
+func TestEndpointSlicesWithoutServiceNameAreSkipped(t *testing.T) {
+	clientset := fake.NewClientset()
+
+	for name, labels := range map[string]map[string]string{
+		"orphan-slice":        {},
+		"orphan-slice-unused": {"kor/used": "false"},
+	} {
+		slice := CreateTestEndpoint(testNamespace, name, 0, map[string]string{})
+		slice.Labels = labels
+		if _, err := clientset.DiscoveryV1().EndpointSlices(testNamespace).Create(context.TODO(), slice, v1.CreateOptions{}); err != nil {
+			t.Fatalf("Error creating fake endpoint slice: %v", err)
+		}
+	}
+
+	unused, err := processNamespaceServices(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	if err != nil {
+		t.Fatalf("Error retrieving unused services: %v", err)
+	}
+
+	if len(unused) != 0 {
+		t.Errorf("Expected no unused services, got %v", unused)
+	}
+}
+
 func init() {
 	scheme.Scheme = runtime.NewScheme()
 	_ = appsv1.AddToScheme(scheme.Scheme)
