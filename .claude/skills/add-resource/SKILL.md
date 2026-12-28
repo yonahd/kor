@@ -54,17 +54,18 @@ git grep -il networkpolic     # built-in, namespaced
 git grep -il servicemonitor   # CRD-backed
 ```
 
-Every detector handles these, in the same way as the one you copied:
+Only write what is specific to the type: list the objects (pass `filterOpts.IncludeLabels` to the list call) and decide whether each is used. `pkg/core/scan.go` does the rest:
 
-- `filterOpts`: `IncludeLabels` in the list call, `core.Filter`, and `IgnoreOwnerReferences`
-- pending deletion (`core.CheckFinalizers`) and `kor/used: "false"`
-- exceptions: a field in `Config` in `pkg/core/kor.go`, and a JSON file that may be an empty list
-- `GroupBy` both `namespace` and `resource`
+- `FindUnused` runs the `CommonChecks` (filters, owner references, exceptions, pending deletion, `kor/used` labels) and asks your function about what is left. If usage is found by references to a name, use `SplitCandidates` and `Unreferenced` instead.
+- `DeleteUnused` handles `--delete` for built-in types. Custom resources use `DeleteResource` in `pkg/kor/crds/delete.go`.
+- `GetUnusedNamespaced` and `GetUnusedClusterScoped` iterate, group and format.
+
+Exceptions need a field in `Config` in `pkg/core/kor.go` and a JSON file, which may be an empty list. The command is a `New<Resource>Cmd(cfg)` function in the list in `commands.go`. It reads `cfg` only inside `Run`.
 
 What the file list does not tell you:
 
 - **Names must match.** A collector's `Kind` is the lowercase singular name from API discovery (`horizontalpodautoscaler`, not `hpa`), otherwise `kor <a>,<b>` doesn't find it. Its `ResourceType` must equal the key in `DeleteResourceCmd` (ignoring case) or `customResources`, otherwise it can't be deleted.
-- **Deleting differs by scope.** A namespaced `process...` function deletes when `opts.DeleteFlag` is set. A cluster-scoped one only reports; `GetUnused...` and `GetUnusedAllNonNamespaced` delete.
+- **Deleting differs by scope.** A namespaced `process...` function deletes when `opts.DeleteFlag` is set. A cluster-scoped one only reports; `GetUnusedClusterScoped` and `GetUnusedAllNonNamespaced` delete.
 - **Built-in deletion takes three edits** in `pkg/core/delete.go`: `DeleteResourceCmd`, `getResource` and `updateResource`.
 - **CRD not installed** means no results and no error. Check with `apierrors.IsNotFound`.
 - **Cluster-scoped custom resources have no path yet.** `pkg/kor/crds` only has `NamespacedCollectors`. The first one needs a `ClusterCollectors` there, used by both `GetUnusedAllNonNamespaced` (`all.go`, behind `IncludeCRDs`) and `retrieveNoNamespaceDiff` (`multi.go`, always).
@@ -77,8 +78,7 @@ Do this for every referenced type from step 1. The lookup goes in the detector o
 2. List the users with an empty `metav1.ListOptions{}`, and don't apply `filterOpts` to them. Filters choose what is *reported*. A user hidden by `--exclude-labels` still uses its Secret.
 3. If references can cross namespaces, or the user is cluster-scoped, list once for all namespaces and look results up by namespace. Copy `persistentVolumeSecretsOnce`. Don't limit it to the namespaces being scanned.
 4. Follow every caller. A changed signature affects the single command (`GetUnused...`), `kor all` and `kor a,b` (`collect.go`), and the tests. All three must agree on what is used.
-5. On an error, return it, so that nothing is reported from incomplete data. There are two exceptions: a missing CRD means no references, and `Forbidden` on an optional type should not remove results for people with narrow permissions (`retrievePersistentVolumeSecrets` does this). For the latter, print a warning to stderr, because the results may contain false positives.
-6. Update the reason text (such as "Secret is not used in any pod, container, or ingress") if it lists the users.
+5. On an error, return it, so that nothing is reported from incomplete data. The exceptions are a CRD that is not installed and missing permissions for an optional type. Neither may remove results or stop the run: see `retrievePersistentVolumeSecrets` and "When the user is a custom resource".
 
 ### Pod templates
 
@@ -88,17 +88,24 @@ In that case, its pod template must count in every detector that reads Pods for 
 
 ### When the user is a custom resource
 
-Built-in detectors only receive `kubernetes.Interface`, so pass the dynamic client through: `NamespacedCollectors` in `resources/collect.go`, its caller in `all.go`, `GetUnused...`, and the command in `cmd/kor/resources`. If both packages need the GroupVersionResource, move it to `pkg/core`.
+Use `pkg/kor/resources/servicemonitor_references.go` as the reference. A ServiceMonitor names Secrets and ConfigMaps in `endpoints[]` (`basicAuth`, `tlsConfig`). The Prometheus Operator reads them itself, so no Pod mounts them, and only the ServiceMonitor shows that they are in use.
 
-**Count these references with or without `--include-crds`.** The flag decides which types are reported, not what counts as used. Otherwise plain `kor all --delete` deletes Secrets that a custom resource needs. `TestGetUnusedAllIncludeCRDs` asserts that no custom resource is requested without the flag. When you add the first such lookup, narrow that assertion to "no ServiceMonitors are reported" and explain why in the PR.
+Detectors that don't have the dynamic client yet need it passed through `resources/collect.go`, `GetUnused...` and the command in `cmd/kor/resources`. A GroupVersionResource that both packages need goes in `pkg/core`.
 
-**Watch for silent test failures.** Most `all` and `multi` tests pass a `nil` dynamic client, or a fake one that doesn't know your type. The lookup then panics, `RunJobs` recovers, and that type is just missing from the output, so most tests still pass. Give those tests a fake client that serves the type (like `testutils.CreateTestServiceMonitorClient`), then check that this prints nothing:
+**Count these references with or without `--include-crds`.** The flag decides which types are reported, not what counts as used. Otherwise plain `kor all --delete` deletes Secrets that a custom resource needs.
+
+**Most users don't have the CRD, and nothing may change for them:** same results, no error, no warning. The API server has two answers for a missing CRD:
+
+- `NotFound`: no references. Remember it, so other namespaces don't ask again.
+- `Forbidden`, if permissions for it are missing too, because permissions are checked first. Also no references. Warn on stderr only if `core.ResourceKindList` shows that the type is installed, because only then can the results contain false positives.
+
+Extend `TestResultsWithoutServiceMonitorCRD` for the new type. It compares the results of the single commands, `kor all` and `kor a,b` for both answers.
+
+**Watch for silent test failures.** Many tests use a fake dynamic client that doesn't know your type, and some pass `nil`. The lookup then panics, `RunJobs` recovers, and that type is just missing from the output, so most tests still pass. Give those tests a fake client that serves the type (like `testutils.CreateTestServiceMonitorClient`), then check that this prints nothing:
 
 ```sh
 go test -v ./pkg/kor/... 2>&1 | grep "Failed to process resource diff job"
 ```
-
-Example: a ServiceMonitor can name Secrets and ConfigMaps in `endpoints[]` (`basicAuth`, `authorization.credentials`, `bearerTokenSecret`, `tlsConfig`). The Prometheus Operator reads them itself, so no Pod mounts them, and only the ServiceMonitor shows that they are in use.
 
 ## 5. Test
 
