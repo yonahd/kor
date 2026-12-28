@@ -226,7 +226,7 @@ func getResource(ctx context.Context, clientset kubernetes.Interface, namespace,
 func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernetes.Interface, namespace, resourceType string, noInteractive bool) ([]ResourceInfo, error) {
 	deletedDiff := []ResourceInfo{}
 
-	for _, resource := range diff {
+	for i, resource := range diff {
 		deleteFunc, exists := DeleteResourceCmd(ctx)[resourceType]
 		if !exists {
 			fmt.Printf("Resource type '%s' is not supported\n", resource.Name)
@@ -257,6 +257,10 @@ func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernet
 		pendingDeletion := stuckObj != nil
 
 		if !noInteractive {
+			// Interrupted: ask nothing more, leave the remaining entries as reported.
+			if err := ctx.Err(); err != nil {
+				return append(deletedDiff, diff[i:]...), err
+			}
 			if pendingDeletion {
 				fmt.Printf("Do you want to remove the finalizers of %s %s in namespace %s so its pending deletion can complete? (Y/N): ", resourceType, resource.Name, namespace)
 			} else {
@@ -272,6 +276,9 @@ func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernet
 			if strings.ToLower(confirmation) != "y" && strings.ToLower(confirmation) != "yes" {
 				deletedDiff = append(deletedDiff, resource)
 
+				if err := ctx.Err(); err != nil {
+					return append(deletedDiff, diff[i+1:]...), err
+				}
 				fmt.Printf("Do you want flag the resource %s %s in namespace %s as In Use? (Y/N): ", resourceType, resource.Name, namespace)
 				var inUse string
 				_, err := fmt.Scanf("%s\n", &inUse)
