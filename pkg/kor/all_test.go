@@ -66,7 +66,7 @@ func TestGetUnusedAllNamespacedGroupByNamespace(t *testing.T) {
 	clientset := createTestMultiResources(t)
 
 	opts := common.Opts{GroupBy: "namespace"}
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, nil, "json", opts)
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestGetUnusedAllNamespacedGroupByResource(t *testing.T) {
 	clientset := createTestMultiResources(t)
 
 	opts := common.Opts{GroupBy: "resource"}
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, nil, "json", opts)
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestGetUnusedAllNamespacedTable(t *testing.T) {
 	clientset := createTestMultiResources(t)
 
 	opts := common.Opts{GroupBy: "namespace"}
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, nil, "table", opts)
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "table", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestGetUnusedAllNamespacedTableGroupByResource(t *testing.T) {
 	clientset := createTestMultiResources(t)
 
 	opts := common.Opts{GroupBy: "resource"}
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, nil, "table", opts)
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "table", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestGetUnusedAllNamespacedYAML(t *testing.T) {
 	clientset := createTestMultiResources(t)
 
 	opts := common.Opts{GroupBy: "namespace"}
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, nil, "yaml", opts)
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "yaml", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestGetUnusedAllNamespacedEmptyNamespace(t *testing.T) {
 	clientset := createLonelyTestNamespace(t)
 
 	opts := common.Opts{GroupBy: "namespace", Verbose: true}
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, nil, "table", opts)
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "table", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
@@ -440,7 +440,7 @@ func TestGetUnusedAllNamespacedReportsPendingDeletionOnce(t *testing.T) {
 	}
 	testutils.CreateTestServiceEndpoints(t, clientset, "stuck-service", 0)
 
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, nil, "json", common.Opts{GroupBy: "namespace", ShowReason: true})
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", common.Opts{GroupBy: "namespace", ShowReason: true})
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -476,7 +476,7 @@ func TestGetUnusedAllNamespacedListsPersistentVolumesOnce(t *testing.T) {
 	clientset.ClearActions()
 
 	opts := common.Opts{NoInteractive: true, GroupBy: "namespace"}
-	if _, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, nil, "json", opts); err != nil {
+	if _, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", opts); err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
 	count := 0

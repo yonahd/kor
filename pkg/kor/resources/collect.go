@@ -13,19 +13,20 @@ import (
 
 // NamespacedCollectors returns a collector for every supported built-in
 // namespaced resource. Lookups shared between namespaces are done once per call.
-func NamespacedCollectors(clientset kubernetes.Interface, filterOpts *filters.Options, opts common.Opts) []core.NamespacedCollector {
+func NamespacedCollectors(clientset kubernetes.Interface, dynamicClient dynamic.Interface, filterOpts *filters.Options, opts common.Opts) []core.NamespacedCollector {
 	pvSecrets := persistentVolumeSecretsOnce(filterOpts.RequestContext(), clientset)
+	monitorRefs := newServiceMonitorReferences(filterOpts.RequestContext(), dynamicClient)
 	clusterRoleNames := existingClusterRoleNamesOnce(filterOpts.RequestContext(), clientset)
 
 	return []core.NamespacedCollector{
 		{Kind: "configmap", Collect: func(namespace string) core.ResourceDiff {
-			return getUnusedCMs(clientset, namespace, filterOpts, opts)
+			return getUnusedCMs(clientset, monitorRefs, namespace, filterOpts, opts)
 		}},
 		{Kind: "service", Collect: func(namespace string) core.ResourceDiff {
 			return getUnusedSVCs(clientset, namespace, filterOpts, opts)
 		}},
 		{Kind: "secret", Collect: func(namespace string) core.ResourceDiff {
-			return getUnusedSecrets(clientset, namespace, pvSecrets, filterOpts, opts)
+			return getUnusedSecrets(clientset, monitorRefs, namespace, pvSecrets, filterOpts, opts)
 		}},
 		{Kind: "serviceaccount", Collect: func(namespace string) core.ResourceDiff {
 			return getUnusedServiceAccounts(clientset, namespace, filterOpts, opts)
@@ -103,8 +104,8 @@ func ClusterCollectors(clientset kubernetes.Interface, apiExtClient apiextension
 	}
 }
 
-func getUnusedCMs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) core.ResourceDiff {
-	diff, err := processNamespaceCM(clientset, namespace, filterOpts, opts)
+func getUnusedCMs(clientset kubernetes.Interface, monitorRefs *serviceMonitorReferences, namespace string, filterOpts *filters.Options, opts common.Opts) core.ResourceDiff {
+	diff, err := processNamespaceCM(clientset, monitorRefs, namespace, filterOpts, opts)
 	return core.NewResourceDiff("ConfigMap", "configmaps", namespace, diff, err)
 }
 
@@ -113,11 +114,11 @@ func getUnusedSVCs(clientset kubernetes.Interface, namespace string, filterOpts 
 	return core.NewResourceDiff("Service", "services", namespace, diff, err)
 }
 
-func getUnusedSecrets(clientset kubernetes.Interface, namespace string, pvSecrets func() (map[string][]string, error), filterOpts *filters.Options, opts common.Opts) core.ResourceDiff {
+func getUnusedSecrets(clientset kubernetes.Interface, monitorRefs *serviceMonitorReferences, namespace string, pvSecrets func() (map[string][]string, error), filterOpts *filters.Options, opts common.Opts) core.ResourceDiff {
 	var secretDiff []core.ResourceInfo
 	refs, err := pvSecrets()
 	if err == nil {
-		secretDiff, err = processNamespaceSecret(clientset, namespace, refs[namespace], filterOpts, opts)
+		secretDiff, err = processNamespaceSecret(clientset, monitorRefs, namespace, refs[namespace], filterOpts, opts)
 	}
 	return core.NewResourceDiff("Secret", "secrets", namespace, secretDiff, err)
 }

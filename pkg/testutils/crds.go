@@ -105,9 +105,10 @@ func CreateTestCRDs(t *testing.T) (*apiextensionsfake.Clientset, *dynamicfake.Fa
 	// Create a fake dynamic client with custom list kinds
 	scheme := runtime.NewScheme()
 	gvrToListKind := map[schema.GroupVersionResource]string{
-		{Group: "example.com", Version: "v1", Resource: "testresources"}:       "TestResourceList",
-		{Group: "example.com", Version: "v1beta1", Resource: "multiresources"}: "MultiResourceList",
-		{Group: "example.com", Version: "v1", Resource: "multiresources"}:      "MultiResourceList",
+		{Group: "monitoring.coreos.com", Version: "v1", Resource: "servicemonitors"}: "ServiceMonitorList",
+		{Group: "example.com", Version: "v1", Resource: "testresources"}:             "TestResourceList",
+		{Group: "example.com", Version: "v1beta1", Resource: "multiresources"}:       "MultiResourceList",
+		{Group: "example.com", Version: "v1", Resource: "multiresources"}:            "MultiResourceList",
 	}
 	dynamicClient := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(scheme, gvrToListKind)
 

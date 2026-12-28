@@ -15,7 +15,7 @@ import (
 // customResources maps the type names used in the results to the API resource of
 // the custom resources kor can delete.
 var customResources = map[string]schema.GroupVersionResource{
-	serviceMonitorType: serviceMonitorGVR,
+	serviceMonitorType: core.ServiceMonitorGVR,
 }
 
 // IsDeletable reports whether DeleteResource supports the type.

@@ -14,6 +14,6 @@ func NewConfigMapCmd(cfg *config.Config) *cobra.Command {
 		Aliases: []string{"cm", "configmaps"},
 		Short:   "Gets unused configmaps",
 		Args:    cobra.ExactArgs(0),
-		Run:     config.RunUnused(cfg, resources.GetUnusedConfigmaps),
+		Run:     config.RunUnusedWithDynamicClient(cfg, resources.GetUnusedConfigmaps),
 	}
 }

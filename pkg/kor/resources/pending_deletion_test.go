@@ -43,7 +43,9 @@ func TestProcessReportsResourcesPendingDeletion(t *testing.T) {
 			return processClusterRoleBindings(fake.NewClientset(obj), &filters.Options{}, common.Opts{})
 		}},
 		{"ClusterRole", testutils.CreateTestClusterRole("test-cluster-role", testutils.AppLabels), clusterScoped(processClusterRoles)},
-		{"ConfigMap", testutils.CreateTestConfigmap(testutils.TestNamespace, "test-configmap", testutils.AppLabels), namespaced(processNamespaceCM)},
+		{"ConfigMap", testutils.CreateTestConfigmap(testutils.TestNamespace, "test-configmap", testutils.AppLabels), func(obj runtime.Object) ([]core.ResourceInfo, error) {
+			return processNamespaceCM(fake.NewClientset(obj), noServiceMonitors(), testutils.TestNamespace, &filters.Options{}, common.Opts{})
+		}},
 		{"DaemonSet", testutils.CreateTestDaemonSet(testutils.TestNamespace, "test-daemonset", testutils.AppLabels, &appsv1.DaemonSetStatus{CurrentNumberScheduled: 1}), namespaced(processNamespaceDaemonSets)},
 		{"Deployment", testutils.CreateTestDeployment(testutils.TestNamespace, "test-deployment", 1, testutils.AppLabels), namespaced(processNamespaceDeployments)},
 		{"HPA", testutils.CreateTestHpa(testutils.TestNamespace, "test-hpa", "test-deployment", 1, 1, testutils.AppLabels), namespaced(processNamespaceHpas)},
@@ -61,7 +63,7 @@ func TestProcessReportsResourcesPendingDeletion(t *testing.T) {
 			return processNamespaceRoleBindings(fake.NewClientset(obj), testutils.TestNamespace, nil, &filters.Options{}, common.Opts{})
 		}},
 		{"Secret", testutils.CreateTestSecret(testutils.TestNamespace, "test-secret", testutils.AppLabels), func(obj runtime.Object) ([]core.ResourceInfo, error) {
-			return processNamespaceSecret(fake.NewClientset(obj), testutils.TestNamespace, nil, &filters.Options{}, common.Opts{})
+			return processNamespaceSecret(fake.NewClientset(obj), noServiceMonitors(), testutils.TestNamespace, nil, &filters.Options{}, common.Opts{})
 		}},
 		{"Service", testutils.CreateTestService(testutils.TestNamespace, "test-service"), namespaced(processNamespaceServices)},
 		{"ServiceAccount", testutils.CreateTestServiceAccount(testutils.TestNamespace, "test-sa", testutils.AppLabels), namespaced(processNamespaceSA)},

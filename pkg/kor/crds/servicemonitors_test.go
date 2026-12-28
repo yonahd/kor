@@ -136,7 +136,7 @@ func TestProcessNamespaceServiceMonitors(t *testing.T) {
 func TestProcessNamespaceServiceMonitorsCRDNotInstalled(t *testing.T) {
 	dynamicClient := testutils.CreateTestServiceMonitorClient()
 	dynamicClient.PrependReactor("list", "servicemonitors", func(k8stesting.Action) (bool, runtime.Object, error) {
-		return true, nil, apierrors.NewNotFound(serviceMonitorGVR.GroupResource(), "")
+		return true, nil, apierrors.NewNotFound(core.ServiceMonitorGVR.GroupResource(), "")
 	})
 
 	services := newServiceLister(context.Background(), fake.NewClientset())
@@ -201,7 +201,7 @@ func TestProcessNamespaceServiceMonitorsDelete(t *testing.T) {
 		t.Errorf("Expected %v, got %v", want, got)
 	}
 
-	monitors := dynamicClient.Resource(serviceMonitorGVR).Namespace(testutils.TestNamespace)
+	monitors := dynamicClient.Resource(core.ServiceMonitorGVR).Namespace(testutils.TestNamespace)
 	if _, err := monitors.Get(context.Background(), "orphan", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
 		t.Errorf("Expected orphan to be deleted, got %v", err)
 	}

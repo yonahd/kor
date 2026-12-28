@@ -3,7 +3,16 @@ package core
 import (
 	"fmt"
 	"os"
+
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
+
+// ServiceMonitorGVR is the API resource of Prometheus Operator ServiceMonitors.
+var ServiceMonitorGVR = schema.GroupVersionResource{
+	Group:    "monitoring.coreos.com",
+	Version:  "v1",
+	Resource: "servicemonitors",
+}
 
 // ResourceDiff holds the unused resources found for one resource type.
 type ResourceDiff struct {

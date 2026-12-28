@@ -168,7 +168,7 @@ func TestRetrieveConfigMapNames(t *testing.T) {
 func TestProcessNamespaceCM(t *testing.T) {
 	clientset := createTestConfigmaps(t)
 
-	diff, err := processNamespaceCM(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
+	diff, err := processNamespaceCM(clientset, noServiceMonitors(), testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error processing namespace CM: %v", err)
 	}
@@ -244,7 +244,7 @@ func TestProcessNamespaceCMInitContainerVolumeMountName(t *testing.T) {
 		}
 	}
 
-	unusedConfigmaps, err := processNamespaceCM(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
+	unusedConfigmaps, err := processNamespaceCM(clientset, noServiceMonitors(), testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused ConfigMaps: %v", err)
 	}
@@ -283,7 +283,7 @@ func TestGetUnusedConfigmapsEphemeralContainerEnv(t *testing.T) {
 	}
 	clientset := fake.NewClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: testutils.TestNamespace}}, pod, keyRef, envFrom, orphan)
 
-	output, err := GetUnusedConfigmaps(&filters.Options{}, clientset, "json", common.Opts{GroupBy: "namespace"})
+	output, err := GetUnusedConfigmaps(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", common.Opts{GroupBy: "namespace"})
 	if err != nil {
 		t.Fatalf("Error retrieving unused ConfigMaps: %v", err)
 	}
@@ -308,7 +308,7 @@ func TestGetUnusedConfigmapsStructured(t *testing.T) {
 		GroupBy:       "namespace",
 	}
 
-	output, err := GetUnusedConfigmaps(&filters.Options{}, clientset, "json", opts)
+	output, err := GetUnusedConfigmaps(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedConfigmapsStructured: %v", err)
 	}
@@ -369,7 +369,7 @@ func TestFilterOwnerReferencedConfigMaps(t *testing.T) {
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
-	unusedWithoutFilter, err := processNamespaceCM(clientset, testutils.TestNamespace, filterOptsNoSkip, common.Opts{})
+	unusedWithoutFilter, err := processNamespaceCM(clientset, noServiceMonitors(), testutils.TestNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused configmaps: %v", err)
 	}
@@ -380,7 +380,7 @@ func TestFilterOwnerReferencedConfigMaps(t *testing.T) {
 
 	// Test with filter - should return only standalone
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
-	unusedWithFilter, err := processNamespaceCM(clientset, testutils.TestNamespace, filterOptsWithSkip, common.Opts{})
+	unusedWithFilter, err := processNamespaceCM(clientset, noServiceMonitors(), testutils.TestNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused configmaps: %v", err)
 	}

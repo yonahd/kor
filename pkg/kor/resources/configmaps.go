@@ -5,6 +5,7 @@ import (
 	_ "embed"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
@@ -95,7 +96,7 @@ func retrieveConfigMapNames(clientset kubernetes.Interface, namespace string, fi
 	return core.SplitCandidates(configmaps.Items, core.CommonChecks{FilterOpts: filterOpts, Exceptions: config.ExceptionConfigMaps})
 }
 
-func processNamespaceCM(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
+func processNamespaceCM(clientset kubernetes.Interface, monitorRefs *serviceMonitorReferences, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	volumesCM, envCM, envFromCM, envFromInitContainerCM, err := retrieveUsedCM(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
@@ -105,6 +106,11 @@ func processNamespaceCM(clientset kubernetes.Interface, namespace string, filter
 	envCM = core.RemoveDuplicatesAndSort(envCM)
 	envFromCM = core.RemoveDuplicatesAndSort(envFromCM)
 	envFromInitContainerCM = core.RemoveDuplicatesAndSort(envFromInitContainerCM)
+
+	refs, err := monitorRefs.get(namespace)
+	if err != nil {
+		return nil, err
+	}
 
 	configMapNames, unusedConfigmapNames, err := retrieveConfigMapNames(clientset, namespace, filterOpts)
 	if err != nil {
@@ -117,6 +123,7 @@ func processNamespaceCM(clientset kubernetes.Interface, namespace string, filter
 		envCM,
 		envFromCM,
 		envFromInitContainerCM,
+		refs.configMaps,
 	}
 
 	for _, slice := range slicesToAppend {
@@ -129,6 +136,10 @@ func processNamespaceCM(clientset kubernetes.Interface, namespace string, filter
 	return core.DeleteUnused("ConfigMap", diff, clientset, namespace, filterOpts, opts), nil
 }
 
-func GetUnusedConfigmaps(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return core.GetUnusedNamespaced("ConfigMap", processNamespaceCM, filterOpts, clientset, outputFormat, opts)
+func GetUnusedConfigmaps(filterOpts *filters.Options, clientset kubernetes.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
+	monitorRefs := newServiceMonitorReferences(filterOpts.RequestContext(), dynamicClient)
+	scan := func(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
+		return processNamespaceCM(clientset, monitorRefs, namespace, filterOpts, opts)
+	}
+	return core.GetUnusedNamespaced("ConfigMap", scan, filterOpts, clientset, outputFormat, opts)
 }

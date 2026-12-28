@@ -69,7 +69,7 @@ func TestGetUnusedResourcesAll(t *testing.T) {
 		IncludeNamespaces: []string{testutils.TestNamespace},
 	}
 	opts := common.Opts{GroupBy: "namespace"}
-	output, err := getUnusedResources(filterOpts, clientset, nil, nil, "json", opts, nil)
+	output, err := getUnusedResources(filterOpts, clientset, nil, testutils.CreateTestServiceMonitorClient(), "json", opts, nil)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -85,7 +85,7 @@ func TestGetUnusedResourcesAllExplicit(t *testing.T) {
 		IncludeNamespaces: []string{testutils.TestNamespace},
 	}
 	opts := common.Opts{GroupBy: "namespace"}
-	output, err := getUnusedResources(filterOpts, clientset, nil, nil, "json", opts, []string{"all"})
+	output, err := getUnusedResources(filterOpts, clientset, nil, testutils.CreateTestServiceMonitorClient(), "json", opts, []string{"all"})
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -98,7 +98,7 @@ func TestGetUnusedResourcesSpecific(t *testing.T) {
 	clientset := createTestMultiResources(t)
 
 	opts := common.Opts{GroupBy: "namespace"}
-	output, err := getUnusedResources(&filters.Options{}, clientset, nil, nil, "json", opts, []string{"configmap"})
+	output, err := getUnusedResources(&filters.Options{}, clientset, nil, testutils.CreateTestServiceMonitorClient(), "json", opts, []string{"configmap"})
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -113,7 +113,7 @@ func TestCollectCycleTimeoutIsPerCycle(t *testing.T) {
 	opts := common.Opts{GroupBy: "namespace", Timeout: time.Minute}
 
 	for cycle := 1; cycle <= 2; cycle++ {
-		output, err := collectCycle(context.Background(), filterOpts, clientset, nil, nil, "json", opts, []string{"configmap"})
+		output, err := collectCycle(context.Background(), filterOpts, clientset, nil, testutils.CreateTestServiceMonitorClient(), "json", opts, []string{"configmap"})
 		if err != nil {
 			t.Fatalf("cycle %d: expected no error, got %v", cycle, err)
 		}
@@ -134,7 +134,7 @@ func TestCollectCycleWithoutTimeout(t *testing.T) {
 	filterOpts := &filters.Options{}
 	base := context.Background()
 
-	if _, err := collectCycle(base, filterOpts, clientset, nil, nil, "json", common.Opts{GroupBy: "namespace"}, []string{"configmap"}); err != nil {
+	if _, err := collectCycle(base, filterOpts, clientset, nil, testutils.CreateTestServiceMonitorClient(), "json", common.Opts{GroupBy: "namespace"}, []string{"configmap"}); err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
 	if filterOpts.Context != base {
@@ -150,7 +150,7 @@ func TestExportCycleKeepsMetricsWhenCycleTimesOut(t *testing.T) {
 	orphanedResourcesGauge.Reset()
 	t.Cleanup(orphanedResourcesGauge.Reset)
 
-	if err := exportCycle(context.Background(), &filters.Options{}, clientset, nil, nil, "json", opts, resources); err != nil {
+	if err := exportCycle(context.Background(), &filters.Options{}, clientset, nil, testutils.CreateTestServiceMonitorClient(), "json", opts, resources); err != nil {
 		t.Fatalf("first cycle: expected no error, got %v", err)
 	}
 	before := countSeries(orphanedResourcesGauge)
@@ -164,7 +164,7 @@ func TestExportCycleKeepsMetricsWhenCycleTimesOut(t *testing.T) {
 		return false, nil, nil
 	})
 
-	err := exportCycle(context.Background(), &filters.Options{}, clientset, nil, nil, "json", opts, resources)
+	err := exportCycle(context.Background(), &filters.Options{}, clientset, nil, testutils.CreateTestServiceMonitorClient(), "json", opts, resources)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("timed-out cycle: expected context.DeadlineExceeded, got %v", err)
 	}

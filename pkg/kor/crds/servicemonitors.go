@@ -13,7 +13,6 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 
@@ -26,12 +25,6 @@ import (
 var serviceMonitorsConfig []byte
 
 const serviceMonitorType = "ServiceMonitor"
-
-var serviceMonitorGVR = schema.GroupVersionResource{
-	Group:    "monitoring.coreos.com",
-	Version:  "v1",
-	Resource: "servicemonitors",
-}
 
 // serviceMonitor holds the ServiceMonitor fields needed to find its targets. It
 // avoids a dependency on the Prometheus Operator module.
@@ -144,7 +137,7 @@ func unusedServiceMonitorReason(monitor *serviceMonitor, services *serviceLister
 }
 
 func processNamespaceServiceMonitors(dynamicClient dynamic.Interface, services *serviceLister, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
-	monitors, err := dynamicClient.Resource(serviceMonitorGVR).Namespace(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	monitors, err := dynamicClient.Resource(core.ServiceMonitorGVR).Namespace(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		// The Prometheus Operator CRDs are not installed in this cluster
 		if apierrors.IsNotFound(err) {

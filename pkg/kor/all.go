@@ -28,7 +28,7 @@ type GetUnusedResourceJSONResponse struct {
 // namespacedCollectors returns the collectors of all namespaced resources, with
 // the custom resources only when includeCRDs is set.
 func namespacedCollectors(clientset kubernetes.Interface, dynamicClient dynamic.Interface, filterOpts *filters.Options, opts common.Opts, includeCRDs bool) []core.NamespacedCollector {
-	collectors := resources.NamespacedCollectors(clientset, filterOpts, opts)
+	collectors := resources.NamespacedCollectors(clientset, dynamicClient, filterOpts, opts)
 	if includeCRDs {
 		collectors = append(collectors, crds.NamespacedCollectors(clientset, dynamicClient, filterOpts, opts)...)
 	}

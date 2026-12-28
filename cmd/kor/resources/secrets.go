@@ -14,6 +14,6 @@ func NewSecretCmd(cfg *config.Config) *cobra.Command {
 		Aliases: []string{"secrets"},
 		Short:   "Gets unused secrets",
 		Args:    cobra.NoArgs,
-		Run:     config.RunUnused(cfg, resources.GetUnusedSecrets),
+		Run:     config.RunUnusedWithDynamicClient(cfg, resources.GetUnusedSecrets),
 	}
 }

@@ -284,7 +284,7 @@ func TestRetrieveSecretNames(t *testing.T) {
 func TestProcessNamespaceSecret(t *testing.T) {
 	clientset := createTestSecrets(t)
 
-	unusedSecrets, err := processNamespaceSecret(clientset, testutils.TestNamespace, nil, &filters.Options{}, common.Opts{})
+	unusedSecrets, err := processNamespaceSecret(clientset, noServiceMonitors(), testutils.TestNamespace, nil, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused secrets: %v", err)
 	}
@@ -324,7 +324,7 @@ func TestProcessNamespaceSecretCSINodePublishSecretRef(t *testing.T) {
 		}
 	}
 
-	unusedSecrets, err := processNamespaceSecret(clientset, testutils.TestNamespace, nil, &filters.Options{}, common.Opts{})
+	unusedSecrets, err := processNamespaceSecret(clientset, noServiceMonitors(), testutils.TestNamespace, nil, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused secrets: %v", err)
 	}
@@ -370,7 +370,7 @@ func TestProcessNamespaceSecretPersistentVolumeCSIRefs(t *testing.T) {
 		t.Fatalf("Error retrieving PersistentVolume secrets: %v", err)
 	}
 
-	unusedSecrets, err := processNamespaceSecret(clientset, testutils.TestNamespace, pvSecrets[testutils.TestNamespace], &filters.Options{}, common.Opts{})
+	unusedSecrets, err := processNamespaceSecret(clientset, noServiceMonitors(), testutils.TestNamespace, pvSecrets[testutils.TestNamespace], &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused secrets: %v", err)
 	}
@@ -383,7 +383,7 @@ func TestProcessNamespaceSecretPersistentVolumeCSIRefs(t *testing.T) {
 		t.Errorf("Expected %s to be reported as unused", unusedSecret.Name)
 	}
 
-	otherUnused, err := processNamespaceSecret(clientset, "other-namespace", pvSecrets["other-namespace"], &filters.Options{}, common.Opts{})
+	otherUnused, err := processNamespaceSecret(clientset, noServiceMonitors(), "other-namespace", pvSecrets["other-namespace"], &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused secrets: %v", err)
 	}
@@ -421,7 +421,7 @@ func TestGetUnusedSecretsListsPersistentVolumesOnce(t *testing.T) {
 	createTestNamespacesWithSecrets(t, clientset, "ns-a", "ns-b", "ns-c")
 
 	opts := common.Opts{NoInteractive: true, GroupBy: "namespace"}
-	if _, err := GetUnusedSecrets(&filters.Options{}, clientset, "json", opts); err != nil {
+	if _, err := GetUnusedSecrets(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", opts); err != nil {
 		t.Fatalf("Error calling GetUnusedSecrets: %v", err)
 	}
 	if got := countPersistentVolumeLists(clientset); got != 1 {
@@ -437,7 +437,7 @@ func TestGetUnusedSecretsPersistentVolumesForbidden(t *testing.T) {
 	})
 
 	opts := common.Opts{NoInteractive: true, GroupBy: "namespace"}
-	output, err := GetUnusedSecrets(&filters.Options{}, clientset, "json", opts)
+	output, err := GetUnusedSecrets(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", opts)
 	if err != nil {
 		t.Fatalf("Expected no error when PersistentVolumes cannot be listed, got: %v", err)
 	}
@@ -458,7 +458,7 @@ func TestGetUnusedSecretsPersistentVolumesError(t *testing.T) {
 	})
 
 	opts := common.Opts{NoInteractive: true, GroupBy: "namespace"}
-	if _, err := GetUnusedSecrets(&filters.Options{}, clientset, "json", opts); err == nil {
+	if _, err := GetUnusedSecrets(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", opts); err == nil {
 		t.Fatal("Expected an error when listing PersistentVolumes fails")
 	}
 }
@@ -489,7 +489,7 @@ func TestGetUnusedSecretsEphemeralContainerEnv(t *testing.T) {
 	}
 	clientset := fake.NewClientset(&corev1.Namespace{ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace}}, pod, keyRef, envFrom, orphan)
 
-	output, err := GetUnusedSecrets(&filters.Options{}, clientset, "json", common.Opts{GroupBy: "namespace"})
+	output, err := GetUnusedSecrets(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", common.Opts{GroupBy: "namespace"})
 	if err != nil {
 		t.Fatalf("Error retrieving unused Secrets: %v", err)
 	}
@@ -514,7 +514,7 @@ func TestGetUnusedSecretsStructured(t *testing.T) {
 		GroupBy:       "namespace",
 	}
 
-	output, err := GetUnusedSecrets(&filters.Options{}, clientset, "json", opts)
+	output, err := GetUnusedSecrets(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedSecretsStructured: %v", err)
 	}
@@ -575,7 +575,7 @@ func TestFilterOwnerReferencedSecrets(t *testing.T) {
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
-	unusedWithoutFilter, err := processNamespaceSecret(clientset, testutils.TestNamespace, nil, filterOptsNoSkip, common.Opts{})
+	unusedWithoutFilter, err := processNamespaceSecret(clientset, noServiceMonitors(), testutils.TestNamespace, nil, filterOptsNoSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused secrets: %v", err)
 	}
@@ -586,7 +586,7 @@ func TestFilterOwnerReferencedSecrets(t *testing.T) {
 
 	// Test with filter - should return only standalone
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
-	unusedWithFilter, err := processNamespaceSecret(clientset, testutils.TestNamespace, nil, filterOptsWithSkip, common.Opts{})
+	unusedWithFilter, err := processNamespaceSecret(clientset, noServiceMonitors(), testutils.TestNamespace, nil, filterOptsWithSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused secrets: %v", err)
 	}
