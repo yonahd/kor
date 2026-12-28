@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -35,14 +36,59 @@ func init() {
 	prometheus.MustRegister(orphanedResourcesGauge)
 }
 
+// exporterShutdownTimeout bounds how long the exporter waits for in-flight
+// scrapes to finish once it is told to stop.
+const exporterShutdownTimeout = 5 * time.Second
+
+// Exporter serves Prometheus metrics on :8080 and refreshes them in the
+// background until the command context is cancelled (SIGINT/SIGTERM), then
+// shuts the HTTP server down and returns.
 // TODO: add option to change port / url !?
 func Exporter(filterOptions *filters.Options, clientset kubernetes.Interface, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts, resourceList []string) {
-	http.Handle("/metrics", promhttp.Handler())
+	// Taken before collection starts: each cycle replaces filterOptions.Context
+	// with its own, possibly deadlined, context.
+	ctx := filterOptions.RequestContext()
+
+	ln, err := net.Listen("tcp", ":8080")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
 	fmt.Println("Server listening on :8080")
 	go exportMetrics(filterOptions, clientset, apiExtClient, dynamicClient, outputFormat, opts, resourceList) // Start exporting metrics in the background
-	if err := http.ListenAndServe(":8080", nil); err != nil {
+	if err := serveMetrics(ctx, ln); err != nil {
 		fmt.Println(err)
 	}
+}
+
+// serveMetrics serves /metrics on ln until ctx is done, then shuts the server
+// down gracefully. It returns nil after a shutdown triggered by ctx.
+func serveMetrics(ctx context.Context, ln net.Listener) error {
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", promhttp.Handler())
+	srv := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.Serve(ln) }()
+
+	select {
+	case err := <-serveErr:
+		return err
+	case <-ctx.Done():
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), exporterShutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutting down metrics server: %w", err)
+	}
+	if err := <-serveErr; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
 }
 
 func exportMetrics(filterOptions *filters.Options, clientset kubernetes.Interface, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts, resourceList []string) {

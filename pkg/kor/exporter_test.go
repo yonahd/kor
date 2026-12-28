@@ -3,6 +3,9 @@ package kor
 import (
 	"context"
 	"errors"
+	"io"
+	"net"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -180,4 +183,55 @@ func countSeries(c prometheus.Collector) int {
 		n++
 	}
 	return n
+}
+
+func TestServeMetricsStopsWhenContextCancelled(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- serveMetrics(ctx, ln) }()
+
+	resp, err := http.Get("http://" + ln.Addr().String() + "/metrics")
+	if err != nil {
+		t.Fatalf("GET /metrics: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /metrics: status %d", resp.StatusCode)
+	}
+	if !strings.Contains(string(body), "go_goroutines") {
+		t.Fatalf("GET /metrics: unexpected body %q", body)
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("serveMetrics returned error after cancel: %v", err)
+		}
+	case <-time.After(exporterShutdownTimeout + time.Second):
+		t.Fatal("serveMetrics did not return after its context was cancelled")
+	}
+
+	if _, err := net.DialTimeout("tcp", ln.Addr().String(), time.Second); err == nil {
+		t.Fatal("metrics listener still accepts connections after shutdown")
+	}
+}
+
+func TestServeMetricsReturnsServeError(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	_ = ln.Close()
+
+	if err := serveMetrics(context.Background(), ln); err == nil {
+		t.Fatal("expected an error when serving on a closed listener")
+	}
 }

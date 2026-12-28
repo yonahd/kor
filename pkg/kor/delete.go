@@ -266,9 +266,12 @@ func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernet
 			} else {
 				fmt.Printf("Do you want to delete %s %s in namespace %s? (Y/N): ", resourceType, resource.Name, namespace)
 			}
-			var confirmation string
-			_, err := fmt.Scanf("%s\n", &confirmation)
+			confirmation, err := readAnswer(ctx)
 			if err != nil {
+				if ctx.Err() != nil {
+					// Interrupted: leave this and the remaining entries as reported.
+					return append(deletedDiff, diff[i:]...), ctx.Err()
+				}
 				fmt.Fprintf(os.Stderr, "Failed to read input: %v\n", err)
 				continue
 			}
@@ -280,9 +283,11 @@ func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernet
 					return append(deletedDiff, diff[i+1:]...), err
 				}
 				fmt.Printf("Do you want flag the resource %s %s in namespace %s as In Use? (Y/N): ", resourceType, resource.Name, namespace)
-				var inUse string
-				_, err := fmt.Scanf("%s\n", &inUse)
+				inUse, err := readAnswer(ctx)
 				if err != nil {
+					if ctx.Err() != nil {
+						return append(deletedDiff, diff[i+1:]...), ctx.Err()
+					}
 					fmt.Fprintf(os.Stderr, "Failed to read input: %v\n", err)
 					continue
 				}
@@ -323,4 +328,31 @@ func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernet
 	}
 
 	return deletedDiff, nil
+}
+
+// readAnswer reads one answer to a Y/N prompt from stdin. It stops waiting
+// once ctx is cancelled and returns ctx.Err(), so SIGINT/SIGTERM at the
+// prompt ends the run instead of leaving kor blocked on input.
+func readAnswer(ctx context.Context) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	in := os.Stdin
+	type answer struct {
+		text string
+		err  error
+	}
+	answers := make(chan answer, 1)
+	go func() {
+		var text string
+		_, err := fmt.Fscanf(in, "%s\n", &text)
+		answers <- answer{text, err}
+	}()
+	select {
+	case a := <-answers:
+		return a.text, a.err
+	case <-ctx.Done():
+		fmt.Println() // end the prompt line
+		return "", ctx.Err()
+	}
 }
