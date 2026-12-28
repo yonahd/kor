@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
@@ -111,13 +112,13 @@ func isAnyEgressRuleUsed(ctx context.Context, clientset kubernetes.Interface, ne
 	return false, nil
 }
 
-func processNamespaceNetworkPolicies(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespaceNetworkPolicies(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	netpolList, err := clientset.NetworkingV1().NetworkPolicies(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	unused, err := findUnused(netpolList.Items, commonChecks{filterOpts: filterOpts}, func(netpol *networkingv1.NetworkPolicy) (string, bool, error) {
+	unused, err := core.FindUnused(netpolList.Items, core.CommonChecks{FilterOpts: filterOpts}, func(netpol *networkingv1.NetworkPolicy) (string, bool, error) {
 		pods, err := retrievePodsForSelector(filterOpts.RequestContext(), clientset, namespace, &netpol.Spec.PodSelector)
 		if err != nil {
 			return "", false, err
@@ -141,9 +142,9 @@ func processNamespaceNetworkPolicies(clientset kubernetes.Interface, namespace s
 		return nil, err
 	}
 
-	return deleteUnused("NetworkPolicy", unused, clientset, namespace, filterOpts, opts), nil
+	return core.DeleteUnused("NetworkPolicy", unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedNetworkPolicies(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("NetworkPolicy", processNamespaceNetworkPolicies, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedNamespaced("NetworkPolicy", processNamespaceNetworkPolicies, filterOpts, clientset, outputFormat, opts)
 }

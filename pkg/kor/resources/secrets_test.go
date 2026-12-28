@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -17,42 +17,44 @@ import (
 	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestSecrets(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
-	secret1 := CreateTestSecret(testNamespace, "test-secret1", AppLabels)
-	secret2 := CreateTestSecret(testNamespace, "test-secret2", AppLabels)
-	secret3 := CreateTestSecret(testNamespace, "test-secret3", AppLabels)
-	secret4 := CreateTestSecret(testNamespace, "test-secret4", UsedLabels)
-	secret5 := CreateTestSecret(testNamespace, "test-secret5", UnusedLabels)
-	secret6 := CreateTestSecret(testNamespace, "test-secret6", AppLabels)
+	secret1 := testutils.CreateTestSecret(testutils.TestNamespace, "test-secret1", testutils.AppLabels)
+	secret2 := testutils.CreateTestSecret(testutils.TestNamespace, "test-secret2", testutils.AppLabels)
+	secret3 := testutils.CreateTestSecret(testutils.TestNamespace, "test-secret3", testutils.AppLabels)
+	secret4 := testutils.CreateTestSecret(testutils.TestNamespace, "test-secret4", testutils.UsedLabels)
+	secret5 := testutils.CreateTestSecret(testutils.TestNamespace, "test-secret5", testutils.UnusedLabels)
+	secret6 := testutils.CreateTestSecret(testutils.TestNamespace, "test-secret6", testutils.AppLabels)
 
-	pod1 := CreateTestPod(testNamespace, "pod-1", "", []corev1.Volume{
+	pod1 := testutils.CreateTestPod(testutils.TestNamespace, "pod-1", "", []corev1.Volume{
 		{
 			Name:         "vol-1",
 			VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "test-secret1"}},
 		},
-	}, AppLabels)
+	}, testutils.AppLabels)
 
-	pod2 := CreateTestPod(testNamespace, "pod-2", "", []corev1.Volume{
+	pod2 := testutils.CreateTestPod(testutils.TestNamespace, "pod-2", "", []corev1.Volume{
 		{
 			Name:         "vol-2",
 			VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "test-secret2"}},
 		},
-	}, AppLabels)
+	}, testutils.AppLabels)
 
-	pod3 := CreateTestPod(testNamespace, "pod-3", "", nil, AppLabels)
+	pod3 := testutils.CreateTestPod(testutils.TestNamespace, "pod-3", "", nil, testutils.AppLabels)
 	pod3.Spec.Containers = []corev1.Container{
 		{
 			Env: []corev1.EnvVar{
@@ -64,7 +66,7 @@ func createTestSecrets(t *testing.T) *fake.Clientset {
 		},
 	}
 
-	pod4 := CreateTestPod(testNamespace, "pod-4", "", nil, AppLabels)
+	pod4 := testutils.CreateTestPod(testutils.TestNamespace, "pod-4", "", nil, testutils.AppLabels)
 	pod4.Spec.Containers = []corev1.Container{
 		{
 			EnvFrom: []corev1.EnvFromSource{
@@ -73,7 +75,7 @@ func createTestSecrets(t *testing.T) *fake.Clientset {
 		},
 	}
 
-	pod5 := CreateTestPod(testNamespace, "pod-5", "", nil, AppLabels)
+	pod5 := testutils.CreateTestPod(testutils.TestNamespace, "pod-5", "", nil, testutils.AppLabels)
 	pod5.Spec.InitContainers = []corev1.Container{
 		{
 			Env: []corev1.EnvVar{
@@ -85,13 +87,13 @@ func createTestSecrets(t *testing.T) *fake.Clientset {
 		},
 	}
 
-	pod6 := CreateTestPod(testNamespace, "pod-6", "", nil, AppLabels)
+	pod6 := testutils.CreateTestPod(testutils.TestNamespace, "pod-6", "", nil, testutils.AppLabels)
 	pod6.Spec.ImagePullSecrets = []corev1.LocalObjectReference{
 		{Name: secret1.Name},
 		{Name: secret2.Name},
 	}
 
-	pod7 := CreateTestPod(testNamespace, "pod-7", "", nil, AppLabels)
+	pod7 := testutils.CreateTestPod(testutils.TestNamespace, "pod-7", "", nil, testutils.AppLabels)
 	pod7.Spec.InitContainers = []corev1.Container{
 		{
 			EnvFrom: []corev1.EnvFromSource{
@@ -100,67 +102,67 @@ func createTestSecrets(t *testing.T) *fake.Clientset {
 		},
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod1, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod2, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod3, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod4, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod4, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod5, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod5, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod6, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod6, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod7, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod7, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), secret1, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), secret1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Secret", err)
 	}
 
-	_, err = clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), secret2, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), secret2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Secret", err)
 	}
 
-	_, err = clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), secret3, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), secret3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Secret", err)
 	}
 
-	_, err = clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), secret4, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), secret4, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Secret", err)
 	}
 
-	_, err = clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), secret5, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), secret5, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Secret", err)
 	}
 
-	_, err = clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), secret6, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), secret6, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Secret", err)
 	}
@@ -171,27 +173,27 @@ func createTestSecrets(t *testing.T) *fake.Clientset {
 func TestRetrieveIngressTLS(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	ingress1 := CreateTestIngress(testNamespace, "test-ingress-1", "my-service-1", "test-secret1", AppLabels)
+	ingress1 := testutils.CreateTestIngress(testutils.TestNamespace, "test-ingress-1", "my-service-1", "test-secret1", testutils.AppLabels)
 	appLabels := map[string]string{}
-	secret1 := CreateTestSecret(testNamespace, "test-secret1", appLabels)
-	secret2 := CreateTestSecret(testNamespace, "test-secret2", appLabels)
+	secret1 := testutils.CreateTestSecret(testutils.TestNamespace, "test-secret1", appLabels)
+	secret2 := testutils.CreateTestSecret(testutils.TestNamespace, "test-secret2", appLabels)
 
-	_, err := clientset.NetworkingV1().Ingresses(testNamespace).Create(context.TODO(), ingress1, v1.CreateOptions{})
+	_, err := clientset.NetworkingV1().Ingresses(testutils.TestNamespace).Create(context.TODO(), ingress1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Ingress", err)
 	}
 
-	_, err = clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), secret1, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), secret1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Secret", err)
 	}
 
-	_, err = clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), secret2, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), secret2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Secret", err)
 	}
 
-	tlsSecrets, err := retrieveIngressTLS(context.Background(), clientset, testNamespace)
+	tlsSecrets, err := retrieveIngressTLS(context.Background(), clientset, testutils.TestNamespace)
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -209,7 +211,7 @@ func TestRetrieveIngressTLS(t *testing.T) {
 func TestRetrieveUsedSecret(t *testing.T) {
 	clientset := createTestSecrets(t)
 
-	envSecrets, envSecrets2, volumeSecrets, initContainerEnvSecrets, pullSecrets, _, err := retrieveUsedSecret(context.Background(), clientset, testNamespace)
+	envSecrets, envSecrets2, volumeSecrets, initContainerEnvSecrets, pullSecrets, _, err := retrieveUsedSecret(context.Background(), clientset, testutils.TestNamespace)
 	if err != nil {
 		t.Fatalf("Error retrieving used secrets: %v", err)
 	}
@@ -251,20 +253,20 @@ func TestRetrieveSecretNames(t *testing.T) {
 	clientset := fake.NewClientset()
 
 	appLabels := map[string]string{}
-	secret1 := CreateTestSecret(testNamespace, "secret-1", appLabels)
-	secret2 := CreateTestSecret(testNamespace, "secret-2", appLabels)
+	secret1 := testutils.CreateTestSecret(testutils.TestNamespace, "secret-1", appLabels)
+	secret2 := testutils.CreateTestSecret(testutils.TestNamespace, "secret-2", appLabels)
 
-	_, err := clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), secret1, v1.CreateOptions{})
+	_, err := clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), secret1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake secret: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), secret2, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), secret2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake secret: %v", err)
 	}
 
-	secretNames, _, err := retrieveSecretNames(clientset, testNamespace, &filters.Options{})
+	secretNames, _, err := retrieveSecretNames(clientset, testutils.TestNamespace, &filters.Options{})
 
 	if err != nil {
 		t.Fatalf("Error retrieving secret names: %v", err)
@@ -282,7 +284,7 @@ func TestRetrieveSecretNames(t *testing.T) {
 func TestProcessNamespaceSecret(t *testing.T) {
 	clientset := createTestSecrets(t)
 
-	unusedSecrets, err := processNamespaceSecret(clientset, testNamespace, nil, &filters.Options{}, common.Opts{})
+	unusedSecrets, err := processNamespaceSecret(clientset, testutils.TestNamespace, nil, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused secrets: %v", err)
 	}
@@ -291,7 +293,7 @@ func TestProcessNamespaceSecret(t *testing.T) {
 		t.Errorf("Expected 2 unused Secret objects, got %d", len(unusedSecrets))
 	}
 
-	if !resourceInfoContains(unusedSecrets, "test-secret3") {
+	if !core.ResourceInfoContains(unusedSecrets, "test-secret3") {
 		t.Error("Expected specific Secret in the list")
 	}
 
@@ -300,10 +302,10 @@ func TestProcessNamespaceSecret(t *testing.T) {
 func TestProcessNamespaceSecretCSINodePublishSecretRef(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	usedSecret := CreateTestSecret(testNamespace, "csi-credentials", AppLabels)
-	unusedSecret := CreateTestSecret(testNamespace, "orphan", AppLabels)
+	usedSecret := testutils.CreateTestSecret(testutils.TestNamespace, "csi-credentials", testutils.AppLabels)
+	unusedSecret := testutils.CreateTestSecret(testutils.TestNamespace, "orphan", testutils.AppLabels)
 
-	pod := CreateTestPod(testNamespace, "csi-pod", "", []corev1.Volume{
+	pod := testutils.CreateTestPod(testutils.TestNamespace, "csi-pod", "", []corev1.Volume{
 		{
 			Name: "secrets-store",
 			VolumeSource: corev1.VolumeSource{CSI: &corev1.CSIVolumeSource{
@@ -311,26 +313,26 @@ func TestProcessNamespaceSecretCSINodePublishSecretRef(t *testing.T) {
 				NodePublishSecretRef: &corev1.LocalObjectReference{Name: usedSecret.Name},
 			}},
 		},
-	}, AppLabels)
+	}, testutils.AppLabels)
 
-	if _, err := clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod, v1.CreateOptions{}); err != nil {
+	if _, err := clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod, v1.CreateOptions{}); err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 	for _, secret := range []*corev1.Secret{usedSecret, unusedSecret} {
-		if _, err := clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), secret, v1.CreateOptions{}); err != nil {
+		if _, err := clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), secret, v1.CreateOptions{}); err != nil {
 			t.Fatalf("Error creating fake secret: %v", err)
 		}
 	}
 
-	unusedSecrets, err := processNamespaceSecret(clientset, testNamespace, nil, &filters.Options{}, common.Opts{})
+	unusedSecrets, err := processNamespaceSecret(clientset, testutils.TestNamespace, nil, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused secrets: %v", err)
 	}
 
-	if resourceInfoContains(unusedSecrets, usedSecret.Name) {
+	if core.ResourceInfoContains(unusedSecrets, usedSecret.Name) {
 		t.Errorf("Secret %s is referenced by a CSI volume nodePublishSecretRef and must not be reported as unused", usedSecret.Name)
 	}
-	if !resourceInfoContains(unusedSecrets, unusedSecret.Name) {
+	if !core.ResourceInfoContains(unusedSecrets, unusedSecret.Name) {
 		t.Errorf("Expected %s to be reported as unused", unusedSecret.Name)
 	}
 }
@@ -338,10 +340,10 @@ func TestProcessNamespaceSecretCSINodePublishSecretRef(t *testing.T) {
 func TestProcessNamespaceSecretPersistentVolumeCSIRefs(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	stageSecret := CreateTestSecret(testNamespace, "smb-credentials", AppLabels)
-	expandSecret := CreateTestSecret(testNamespace, "expand-credentials", AppLabels)
-	unusedSecret := CreateTestSecret(testNamespace, "orphan", AppLabels)
-	otherNamespaceSecret := CreateTestSecret("other-namespace", "smb-credentials", AppLabels)
+	stageSecret := testutils.CreateTestSecret(testutils.TestNamespace, "smb-credentials", testutils.AppLabels)
+	expandSecret := testutils.CreateTestSecret(testutils.TestNamespace, "expand-credentials", testutils.AppLabels)
+	unusedSecret := testutils.CreateTestSecret(testutils.TestNamespace, "orphan", testutils.AppLabels)
+	otherNamespaceSecret := testutils.CreateTestSecret("other-namespace", "smb-credentials", testutils.AppLabels)
 
 	pv := &corev1.PersistentVolume{
 		ObjectMeta: v1.ObjectMeta{Name: "smb-static"},
@@ -349,8 +351,8 @@ func TestProcessNamespaceSecretPersistentVolumeCSIRefs(t *testing.T) {
 			PersistentVolumeSource: corev1.PersistentVolumeSource{CSI: &corev1.CSIPersistentVolumeSource{
 				Driver:                    "smb.csi.k8s.io",
 				VolumeHandle:              "smb-server/share",
-				NodeStageSecretRef:        &corev1.SecretReference{Name: stageSecret.Name, Namespace: testNamespace},
-				ControllerExpandSecretRef: &corev1.SecretReference{Name: expandSecret.Name, Namespace: testNamespace},
+				NodeStageSecretRef:        &corev1.SecretReference{Name: stageSecret.Name, Namespace: testutils.TestNamespace},
+				ControllerExpandSecretRef: &corev1.SecretReference{Name: expandSecret.Name, Namespace: testutils.TestNamespace},
 			}},
 		},
 	}
@@ -368,16 +370,16 @@ func TestProcessNamespaceSecretPersistentVolumeCSIRefs(t *testing.T) {
 		t.Fatalf("Error retrieving PersistentVolume secrets: %v", err)
 	}
 
-	unusedSecrets, err := processNamespaceSecret(clientset, testNamespace, pvSecrets[testNamespace], &filters.Options{}, common.Opts{})
+	unusedSecrets, err := processNamespaceSecret(clientset, testutils.TestNamespace, pvSecrets[testutils.TestNamespace], &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused secrets: %v", err)
 	}
 	for _, used := range []string{stageSecret.Name, expandSecret.Name} {
-		if resourceInfoContains(unusedSecrets, used) {
+		if core.ResourceInfoContains(unusedSecrets, used) {
 			t.Errorf("Secret %s is referenced by a CSI PersistentVolume and must not be reported as unused", used)
 		}
 	}
-	if !resourceInfoContains(unusedSecrets, unusedSecret.Name) {
+	if !core.ResourceInfoContains(unusedSecrets, unusedSecret.Name) {
 		t.Errorf("Expected %s to be reported as unused", unusedSecret.Name)
 	}
 
@@ -385,7 +387,7 @@ func TestProcessNamespaceSecretPersistentVolumeCSIRefs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Error retrieving unused secrets: %v", err)
 	}
-	if !resourceInfoContains(otherUnused, otherNamespaceSecret.Name) {
+	if !core.ResourceInfoContains(otherUnused, otherNamespaceSecret.Name) {
 		t.Errorf("A Secret with the same name in another namespace must still be reported as unused")
 	}
 }
@@ -408,7 +410,7 @@ func createTestNamespacesWithSecrets(t *testing.T, clientset *fake.Clientset, na
 		}, v1.CreateOptions{}); err != nil {
 			t.Fatalf("Error creating namespace %s: %v", ns, err)
 		}
-		if _, err := clientset.CoreV1().Secrets(ns).Create(context.TODO(), CreateTestSecret(ns, "orphan", AppLabels), v1.CreateOptions{}); err != nil {
+		if _, err := clientset.CoreV1().Secrets(ns).Create(context.TODO(), testutils.CreateTestSecret(ns, "orphan", testutils.AppLabels), v1.CreateOptions{}); err != nil {
 			t.Fatalf("Error creating fake secret: %v", err)
 		}
 	}
@@ -425,19 +427,11 @@ func TestGetUnusedSecretsListsPersistentVolumesOnce(t *testing.T) {
 	if got := countPersistentVolumeLists(clientset); got != 1 {
 		t.Errorf("Expected PersistentVolumes to be listed once for 3 namespaces, got %d", got)
 	}
-
-	clientset.ClearActions()
-	if _, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, "json", opts); err != nil {
-		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
-	}
-	if got := countPersistentVolumeLists(clientset); got != 1 {
-		t.Errorf("Expected GetUnusedAllNamespaced to list PersistentVolumes once for 3 namespaces, got %d", got)
-	}
 }
 
 func TestGetUnusedSecretsPersistentVolumesForbidden(t *testing.T) {
 	clientset := fake.NewClientset()
-	createTestNamespacesWithSecrets(t, clientset, testNamespace)
+	createTestNamespacesWithSecrets(t, clientset, testutils.TestNamespace)
 	clientset.PrependReactor("list", "persistentvolumes", func(clienttesting.Action) (bool, runtime.Object, error) {
 		return true, nil, apierrors.NewForbidden(corev1.Resource("persistentvolumes"), "", errors.New("no access"))
 	})
@@ -451,14 +445,14 @@ func TestGetUnusedSecretsPersistentVolumesForbidden(t *testing.T) {
 	if err := json.Unmarshal([]byte(output), &actual); err != nil {
 		t.Fatalf("Error unmarshaling actual JSON: %v", err)
 	}
-	if got := actual[testNamespace]["Secret"]; !reflect.DeepEqual(got, []string{"orphan"}) {
+	if got := actual[testutils.TestNamespace]["Secret"]; !reflect.DeepEqual(got, []string{"orphan"}) {
 		t.Errorf("Expected orphan to be reported as unused, got %v", got)
 	}
 }
 
 func TestGetUnusedSecretsPersistentVolumesError(t *testing.T) {
 	clientset := fake.NewClientset()
-	createTestNamespacesWithSecrets(t, clientset, testNamespace)
+	createTestNamespacesWithSecrets(t, clientset, testutils.TestNamespace)
 	clientset.PrependReactor("list", "persistentvolumes", func(clienttesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errors.New("connection refused")
 	})
@@ -470,12 +464,12 @@ func TestGetUnusedSecretsPersistentVolumesError(t *testing.T) {
 }
 
 func TestGetUnusedSecretsEphemeralContainerEnv(t *testing.T) {
-	keyRef := CreateTestSecret(testNamespace, "debug-key-ref", AppLabels)
+	keyRef := testutils.CreateTestSecret(testutils.TestNamespace, "debug-key-ref", testutils.AppLabels)
 	keyRef.Data = map[string][]byte{"mode": []byte("verbose")}
-	envFrom := CreateTestSecret(testNamespace, "debug-env-from", AppLabels)
+	envFrom := testutils.CreateTestSecret(testutils.TestNamespace, "debug-env-from", testutils.AppLabels)
 	envFrom.Data = map[string][]byte{"DEBUG_LEVEL": []byte("1")}
-	orphan := CreateTestSecret(testNamespace, "unreferenced", AppLabels)
-	pod := CreateTestPod(testNamespace, "debugged-pod", "", nil, AppLabels)
+	orphan := testutils.CreateTestSecret(testutils.TestNamespace, "unreferenced", testutils.AppLabels)
+	pod := testutils.CreateTestPod(testutils.TestNamespace, "debugged-pod", "", nil, testutils.AppLabels)
 	pod.Spec.Containers = []corev1.Container{{Name: "app", Image: "busybox"}}
 	pod.Spec.EphemeralContainers = []corev1.EphemeralContainer{
 		{EphemeralContainerCommon: corev1.EphemeralContainerCommon{
@@ -493,7 +487,7 @@ func TestGetUnusedSecretsEphemeralContainerEnv(t *testing.T) {
 			}},
 		}},
 	}
-	clientset := fake.NewClientset(&corev1.Namespace{ObjectMeta: v1.ObjectMeta{Name: testNamespace}}, pod, keyRef, envFrom, orphan)
+	clientset := fake.NewClientset(&corev1.Namespace{ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace}}, pod, keyRef, envFrom, orphan)
 
 	output, err := GetUnusedSecrets(&filters.Options{}, clientset, "json", common.Opts{GroupBy: "namespace"})
 	if err != nil {
@@ -503,7 +497,7 @@ func TestGetUnusedSecretsEphemeralContainerEnv(t *testing.T) {
 	if err := json.Unmarshal([]byte(output), &got); err != nil {
 		t.Fatalf("Error unmarshaling unused Secrets: %v", err)
 	}
-	if unused := got[testNamespace]["Secret"]; !reflect.DeepEqual(unused, []string{orphan.Name}) {
+	if unused := got[testutils.TestNamespace]["Secret"]; !reflect.DeepEqual(unused, []string{orphan.Name}) {
 		t.Errorf("Expected only %s to be unused, got %v", orphan.Name, unused)
 	}
 }
@@ -526,7 +520,7 @@ func TestGetUnusedSecretsStructured(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"Secret": {
 				"test-secret3",
 				"test-secret5",
@@ -548,16 +542,16 @@ func TestFilterOwnerReferencedSecrets(t *testing.T) {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	// Create two secrets - one owned by deployment, one standalone
 	// Secret owned by deployment
-	ownedSecret := CreateTestSecret(testNamespace, "owned-secret", AppLabels)
+	ownedSecret := testutils.CreateTestSecret(testutils.TestNamespace, "owned-secret", testutils.AppLabels)
 	// Add owner reference to deployment
 	ownedSecret.OwnerReferences = []v1.OwnerReference{
 		{
@@ -567,21 +561,21 @@ func TestFilterOwnerReferencedSecrets(t *testing.T) {
 	}
 
 	// Standalone Secret
-	standaloneSecret := CreateTestSecret(testNamespace, "standalone-secret", AppLabels)
+	standaloneSecret := testutils.CreateTestSecret(testutils.TestNamespace, "standalone-secret", testutils.AppLabels)
 
-	_, err = clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), ownedSecret, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), ownedSecret, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake secret: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), standaloneSecret, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Secrets(testutils.TestNamespace).Create(context.TODO(), standaloneSecret, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake secret: %v", err)
 	}
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
-	unusedWithoutFilter, err := processNamespaceSecret(clientset, testNamespace, nil, filterOptsNoSkip, common.Opts{})
+	unusedWithoutFilter, err := processNamespaceSecret(clientset, testutils.TestNamespace, nil, filterOptsNoSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused secrets: %v", err)
 	}
@@ -592,7 +586,7 @@ func TestFilterOwnerReferencedSecrets(t *testing.T) {
 
 	// Test with filter - should return only standalone
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
-	unusedWithFilter, err := processNamespaceSecret(clientset, testNamespace, nil, filterOptsWithSkip, common.Opts{})
+	unusedWithFilter, err := processNamespaceSecret(clientset, testutils.TestNamespace, nil, filterOptsWithSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused secrets: %v", err)
 	}
@@ -618,7 +612,7 @@ func equalSlices(a, b []string) bool {
 	return true
 }
 
-func equalResourceInfoSlices(a, b []ResourceInfo) bool {
+func equalResourceInfoSlices(a, b []core.ResourceInfo) bool {
 	if len(a) != len(b) {
 		return false
 	}

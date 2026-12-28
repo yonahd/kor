@@ -1,8 +1,9 @@
-package kor
+package testutils
 
 import (
 	"fmt"
 	"maps"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
@@ -18,7 +19,7 @@ import (
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-var testNamespace = "test-namespace"
+var TestNamespace = "test-namespace"
 var AppLabels = map[string]string{}
 var UsedLabels = map[string]string{"kor/used": "true"}
 var UnusedLabels = map[string]string{"kor/used": "false"}
@@ -215,7 +216,7 @@ func CreateTestEndpoint(namespace, name string, endpointCount int, labels map[st
 		Ports: []discoveryv1.EndpointPort{
 			{
 				Name:     ptrToString("http"),
-				Port:     ptrToInt32(80),
+				Port:     PtrToInt32(80),
 				Protocol: ptrToProtocol(corev1.ProtocolTCP),
 			},
 		},
@@ -224,7 +225,7 @@ func CreateTestEndpoint(namespace, name string, endpointCount int, labels map[st
 
 // helper functions
 func ptrToString(s string) *string { return &s }
-func ptrToInt32(i int32) *int32    { return &i }
+func PtrToInt32(i int32) *int32    { return &i }
 func ptrToBool(b bool) *bool       { return &b }
 func ptrToProtocol(p corev1.Protocol) *corev1.Protocol {
 	return &p
@@ -500,4 +501,12 @@ func CreateTestPriorityClass(name string, value int32) *schedulingv1.PriorityCla
 		ObjectMeta: v1.ObjectMeta{Name: name},
 		Value:      value,
 	}
+}
+
+// CreateTestReadyNode returns a Node that has been ready for a day.
+func CreateTestReadyNode(name string) *corev1.Node {
+	node := CreateTestNode(name)
+	node.CreationTimestamp = v1.NewTime(time.Now().Add(-24 * time.Hour))
+	node.Status.Conditions = []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}
+	return node
 }

@@ -1,4 +1,4 @@
-package kor
+package core
 
 import (
 	"bytes"
@@ -43,7 +43,7 @@ func getTableRow(index int, columns ...string) []string {
 	return row
 }
 
-func unusedResourceFormatter(outputFormat string, outputBuffer bytes.Buffer, opts common.Opts, jsonResponse []byte) (string, error) {
+func UnusedResourceFormatter(outputFormat string, outputBuffer bytes.Buffer, opts common.Opts, jsonResponse []byte) (string, error) {
 	switch outputFormat {
 	case "table":
 		if opts.WebhookURL == "" && (opts.Channel == "" || opts.Token == "") {
@@ -174,7 +174,7 @@ func formatOutputForResource(resource string, resources map[string][]ResourceInf
 	return fmt.Sprintf("Unused %s:\n%s\n", ResourceKindList[strings.ToLower(resource)].Plural, buf.String())
 }
 
-func appendResources(resources map[string]map[string][]ResourceInfo, resourceType, namespace string, diff []ResourceInfo) {
+func AppendResources(resources map[string]map[string][]ResourceInfo, resourceType, namespace string, diff []ResourceInfo) {
 	for _, d := range diff {
 		if _, ok := resources[resourceType]; !ok {
 			resources[resourceType] = make(map[string][]ResourceInfo)
@@ -237,8 +237,8 @@ func FormatOutputAll(namespace string, allDiffs []ResourceDiff, opts common.Opts
 	allEmpty := true
 	var index int
 	for _, data := range allDiffs {
-		for _, info := range data.diff {
-			row := getTableRowResourceInfo(index, data.resourceType, info, opts.ShowReason)
+		for _, info := range data.Diff {
+			row := getTableRowResourceInfo(index, data.ResourceType, info, opts.ShowReason)
 			_ = table.Append(row)
 			allEmpty = false
 			index++

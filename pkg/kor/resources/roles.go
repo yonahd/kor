@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
@@ -53,39 +54,39 @@ func existingRoleNames(ctx context.Context, clientset kubernetes.Interface, name
 	return names, nil
 }
 
-func retrieveRoleNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
+func retrieveRoleNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []core.ResourceInfo, error) {
 	roles, err := clientset.RbacV1().Roles(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
 
-	config, err := unmarshalConfig(rolesConfig)
+	config, err := core.UnmarshalConfig(rolesConfig)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return splitCandidates(roles.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionRoles})
+	return core.SplitCandidates(roles.Items, core.CommonChecks{FilterOpts: filterOpts, Exceptions: config.ExceptionRoles})
 }
 
-func processNamespaceRoles(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespaceRoles(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	usedRoles, err := retrieveUsedRoles(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
 
-	usedRoles = RemoveDuplicatesAndSort(usedRoles)
+	usedRoles = core.RemoveDuplicatesAndSort(usedRoles)
 
 	roleInfos, unusedRoleNames, err := retrieveRoleNames(clientset, namespace, filterOpts)
 	if err != nil {
 		return nil, err
 	}
 
-	diff := unreferenced(usedRoles, roleInfos, "ServiceAccount is not in use")
+	diff := core.Unreferenced(usedRoles, roleInfos, "ServiceAccount is not in use")
 	diff = append(diff, unusedRoleNames...)
 
-	return deleteUnused("Role", diff, clientset, namespace, filterOpts, opts), nil
+	return core.DeleteUnused("Role", diff, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedRoles(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Role", processNamespaceRoles, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedNamespaced("Role", processNamespaceRoles, filterOpts, clientset, outputFormat, opts)
 }

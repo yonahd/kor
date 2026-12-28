@@ -36,35 +36,55 @@ As adding new orphaned resources capabilities requires the addition or modificat
 
 ```
 .
-├── charts/kor/templates
-│   └── role.yaml
+├── charts/kor/values.yaml
 ├── cmd/kor
-│   ├── <resource>s.go
-│   └── root.go
-├── pkg/kor
-│   ├── exceptions
-│   │   └── <resource>s
-│   │       └── <resource>s.json
-│   ├── all.go
-│   ├── create_test_resources.go
-│   ├── delete.go
-│   ├── multi.go
-│   ├── scan.go
-│   ├── <resource>s.go
-│   └── <resource>s_test.go
+│   ├── config           # global flag values and helpers, shared by all commands
+│   ├── resources        # one command per built-in resource
+│   │   ├── commands.go
+│   │   └── <resource>s.go
+│   ├── crds             # one command per CRD-backed resource
+│   │   ├── commands.go
+│   │   └── <resource>s.go
+│   └── root.go, all.go, exporter.go
+├── pkg
+│   ├── core             # clients, output, deletion and exceptions, shared by all detectors
+│   ├── testutils        # objects and helpers for tests
+│   └── kor
+│       ├── resources    # detection of built-in resources
+│       │   ├── collect.go
+│       │   ├── exceptions/<resource>s/<resource>s.json
+│       │   ├── <resource>s.go
+│       │   └── <resource>s_test.go
+│       ├── crds         # detection of CRD-backed resources, same structure
+│       │   ├── collect.go
+│       │   ├── delete.go
+│       │   └── ...
+│       └── all.go, multi.go, exporter.go
 └── README.md
 ```
 
-- `pkg/kor/<resource>s.go` - add a new capability to map and manage unused objects of type \<resource>. Only write what is specific to the resource: listing it and deciding whether it is used. The shared functions in `pkg/kor/scan.go` do the rest (filters, exceptions, `kor/used` labels, finalizers, deletion and output), see `pkg/kor/daemonsets.go` for a short example.
-- `pkg/kor/<resource>s_test.go` - add a Go test suite to cover your new methods.
-- `pkg/kor/create_test_resources.go` - create a test resource of type \<resource>.
-- `pkg/kor/all.go` - add your new resource to `kor all` command to map all unused resources.
-- `pkg/kor/delete.go` - add a deletion functionality to apply on unused instances of type \<resource>.
-- `pkg/kor/multi.go` - allow finding your new resource in a comma-separated query along other resources.
-- `pkg/kor/exceptions/<resource>s/<resource>s.json` - list default unused instances of type \<resource> to avoid false-positive results.
-- `cmd/kor/<resource>s.go` - add a `New<Resource>Cmd` function that returns the command for your new functionalities, and add it to the list in `New` in `cmd/kor/root.go`.
-- `charts/kor/templates/role.yaml` - grant get/list/watch permissions to the new resource in a namespaces/cluster-scoped level.
+Imports only go one way: `pkg/kor` → `pkg/kor/resources` and `pkg/kor/crds` → `pkg/core`. The `resources` and `crds` packages must not import each other.
+
+#### Built-in resources
+
+- `pkg/kor/resources/<resource>s.go` - add a new capability to map and manage unused objects of type \<resource>. Only write what is specific to the resource: listing it and deciding whether it is used. The shared functions in `pkg/core/scan.go` do the rest (filters, exceptions, `kor/used` labels, finalizers, deletion and output), see `pkg/kor/resources/daemonsets.go` for a short example.
+- `pkg/kor/resources/<resource>s_test.go` - add a Go test suite to cover your new methods.
+- `pkg/kor/resources/collect.go` - register it in `NamespacedCollectors` or `ClusterCollectors`. This adds it to `kor all`, `kor exporter` and comma-separated queries.
+- `pkg/kor/resources/exceptions/<resource>s/<resource>s.json` - list default unused instances of type \<resource> to avoid false-positive results.
+- `pkg/core/delete.go` - add a deletion functionality to apply on unused instances of type \<resource>.
+- `pkg/testutils/resources.go` - create a test resource of type \<resource>.
+- `cmd/kor/resources/<resource>s.go` - add a `New<Resource>Cmd` function that returns the command for your new functionalities, and add it to the list in `cmd/kor/resources/commands.go`.
+- `charts/kor/values.yaml` - grant get/list/watch permissions to the new resource under `rbac.rules`.
 - `README.md` - introduce your added capabilities to `kor`.
+
+#### CRD-backed resources
+
+These are instances of custom resources, such as ServiceMonitors. They are only part of `kor all` and `kor exporter` with `--include-crds`. CRDs themselves (`kor crd`) are a built-in resource. Use `servicemonitors.go` as the reference:
+
+- `pkg/kor/crds/<resource>s.go` and `<resource>s_test.go` - add the detection, using the dynamic client. Return no results and no error when the CRD is not installed, and treat a resource as used when it is unclear.
+- `pkg/kor/crds/collect.go` - register it in `NamespacedCollectors`.
+- `pkg/kor/crds/delete.go` - add it to `customResources` to support `--delete`.
+- `pkg/kor/crds/exceptions/<resource>s/<resource>s.json`, `pkg/testutils`, `cmd/kor/crds/<resource>s.go`, `charts/kor/values.yaml` and `README.md` - as for built-in resources.
 
 ### Code of Conduct
 

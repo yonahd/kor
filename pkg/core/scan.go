@@ -1,4 +1,4 @@
-package kor
+package core
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ import (
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-const unusedLabelReason = "Marked with unused label"
+const UnusedLabelReason = "Marked with unused label"
 
 // object is implemented by the pointers to all Kubernetes API types.
 type object interface {
@@ -30,56 +30,56 @@ type objectPointer[T any] interface {
 	object
 }
 
-// commonChecks are the checks every resource goes through before its usage matters.
-type commonChecks struct {
-	filterOpts *filters.Options
-	exceptions []ExceptionResource
-	// exceptionsFirst also skips the exceptions that are pending deletion or
+// CommonChecks are the checks every resource goes through before its usage matters.
+type CommonChecks struct {
+	FilterOpts *filters.Options
+	Exceptions []ExceptionResource
+	// ExceptionsFirst also skips the exceptions that are pending deletion or
 	// marked with kor/used=false. By default those are reported.
-	exceptionsFirst bool
-	// reportMarkedOwned reports resources that are pending deletion or marked
+	ExceptionsFirst bool
+	// ReportMarkedOwned reports resources that are pending deletion or marked
 	// with kor/used=false even if --ignore-owner-references would skip them.
-	reportMarkedOwned bool
-	// ignoreFinalizers treats resources that are pending deletion like any other.
-	ignoreFinalizers bool
+	ReportMarkedOwned bool
+	// IgnoreFinalizers treats resources that are pending deletion like any other.
+	IgnoreFinalizers bool
 }
 
 // apply reports in done whether the common checks settle obj. If they do, reason
 // says why it is unused, or is empty if obj has to be skipped.
-func (c commonChecks) apply(obj object) (reason string, done bool, err error) {
-	if pass, _ := filter.SetObject(obj).Run(c.filterOpts); pass {
+func (c CommonChecks) apply(obj object) (reason string, done bool, err error) {
+	if pass, _ := Filter.SetObject(obj).Run(c.FilterOpts); pass {
 		return "", true, nil
 	}
 
-	skipOwned := c.filterOpts.IgnoreOwnerReferences && len(obj.GetOwnerReferences()) > 0
-	if skipOwned && !c.reportMarkedOwned {
+	skipOwned := c.FilterOpts.IgnoreOwnerReferences && len(obj.GetOwnerReferences()) > 0
+	if skipOwned && !c.ReportMarkedOwned {
 		return "", true, nil
 	}
 
-	exceptionFound, err := isResourceException(obj.GetName(), obj.GetNamespace(), c.exceptions)
+	exceptionFound, err := IsResourceException(obj.GetName(), obj.GetNamespace(), c.Exceptions)
 	if err != nil {
 		return "", false, err
 	}
 
-	if exceptionFound && c.exceptionsFirst {
+	if exceptionFound && c.ExceptionsFirst {
 		return "", true, nil
 	}
 
-	if !c.ignoreFinalizers && CheckFinalizers(obj.GetFinalizers(), obj.GetDeletionTimestamp()) {
-		return pendingDeletionReason, true, nil
+	if !c.IgnoreFinalizers && CheckFinalizers(obj.GetFinalizers(), obj.GetDeletionTimestamp()) {
+		return PendingDeletionReason, true, nil
 	}
 
 	if obj.GetLabels()["kor/used"] == "false" {
-		return unusedLabelReason, true, nil
+		return UnusedLabelReason, true, nil
 	}
 
 	return "", skipOwned || exceptionFound, nil
 }
 
-// findUnused returns the unused resources among items, in order. The ones the
+// FindUnused returns the unused resources among items, in order. The ones the
 // common checks leave open are passed to isUnused, which returns whether the
 // resource is unused and the reason to report if it is.
-func findUnused[T any, P objectPointer[T]](items []T, checks commonChecks, isUnused func(P) (reason string, unused bool, err error)) ([]ResourceInfo, error) {
+func FindUnused[T any, P objectPointer[T]](items []T, checks CommonChecks, isUnused func(P) (reason string, unused bool, err error)) ([]ResourceInfo, error) {
 	var unusedResources []ResourceInfo
 
 	for i := range items {
@@ -105,13 +105,13 @@ func findUnused[T any, P objectPointer[T]](items []T, checks commonChecks, isUnu
 	return unusedResources, nil
 }
 
-// splitCandidates is for resources whose usage is found by looking for references
+// SplitCandidates is for resources whose usage is found by looking for references
 // to their name. It returns the names the common checks leave open, to compare
 // with the references, and the resources that are unused regardless of them.
-func splitCandidates[T any, P objectPointer[T]](items []T, checks commonChecks) (candidates []string, unused []ResourceInfo, err error) {
+func SplitCandidates[T any, P objectPointer[T]](items []T, checks CommonChecks) (candidates []string, unused []ResourceInfo, err error) {
 	candidates = make([]string, 0, len(items))
 
-	unused, err = findUnused(items, checks, func(obj P) (string, bool, error) {
+	unused, err = FindUnused(items, checks, func(obj P) (string, bool, error) {
 		candidates = append(candidates, obj.GetName())
 		return "", false, nil
 	})
@@ -122,8 +122,8 @@ func splitCandidates[T any, P objectPointer[T]](items []T, checks commonChecks) 
 	return candidates, unused, nil
 }
 
-// unreferenced returns the candidates that are not among the used names.
-func unreferenced(used, candidates []string, reason string) []ResourceInfo {
+// Unreferenced returns the candidates that are not among the used names.
+func Unreferenced(used, candidates []string, reason string) []ResourceInfo {
 	var unused []ResourceInfo
 	for _, name := range CalculateResourceDifference(used, candidates) {
 		unused = append(unused, ResourceInfo{Name: name, Reason: reason})
@@ -131,15 +131,15 @@ func unreferenced(used, candidates []string, reason string) []ResourceInfo {
 	return unused
 }
 
-// deleteUnused deletes the unused resources if --delete is set, and returns them
+// DeleteUnused deletes the unused resources if --delete is set, and returns them
 // with the outcome. Without the flag it returns them as they are.
-func deleteUnused(resourceType string, unused []ResourceInfo, clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) []ResourceInfo {
+func DeleteUnused(resourceType string, unused []ResourceInfo, clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) []ResourceInfo {
 	if !opts.DeleteFlag {
 		return unused
 	}
 
 	ctx := filterOpts.RequestContext()
-	deleteType, _ := deleteResourceType(ctx, resourceType)
+	deleteType, _ := DeleteResourceType(ctx, resourceType)
 	deleted, err := DeleteResource(ctx, unused, clientset, namespace, deleteType, opts.NoInteractive)
 	if err != nil {
 		location := ""
@@ -151,21 +151,21 @@ func deleteUnused(resourceType string, unused []ResourceInfo, clientset kubernet
 	return deleted
 }
 
-// namespacedScan finds the unused resources of one type in a namespace, and
+// NamespacedScan finds the unused resources of one type in a namespace, and
 // deletes them if --delete is set.
-type namespacedScan func(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error)
+type NamespacedScan func(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error)
 
-// clusterScan finds the unused resources of one cluster-scoped type.
-type clusterScan func(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error)
+// ClusterScan finds the unused resources of one cluster-scoped type.
+type ClusterScan func(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error)
 
-// getUnusedNamespaced runs scan in all selected namespaces and formats the result.
-func getUnusedNamespaced(resourceType string, scan namespacedScan, filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return formatResources(scanNamespaces(resourceType, scan, filterOpts, clientset, opts), outputFormat, opts)
+// GetUnusedNamespaced runs scan in all selected namespaces and formats the result.
+func GetUnusedNamespaced(resourceType string, scan NamespacedScan, filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+	return FormatResources(scanNamespaces(resourceType, scan, filterOpts, clientset, opts), outputFormat, opts)
 }
 
-// getUnusedNamespacedOmitEmpty is getUnusedNamespaced without the namespaces that
+// GetUnusedNamespacedOmitEmpty is GetUnusedNamespaced without the namespaces that
 // have no unused resources, which --verbose and --show-reason otherwise show.
-func getUnusedNamespacedOmitEmpty(resourceType string, scan namespacedScan, filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+func GetUnusedNamespacedOmitEmpty(resourceType string, scan NamespacedScan, filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
 	resources := scanNamespaces(resourceType, scan, filterOpts, clientset, opts)
 	maps.DeleteFunc(resources, func(_ string, group map[string][]ResourceInfo) bool {
 		for _, unused := range group {
@@ -175,10 +175,10 @@ func getUnusedNamespacedOmitEmpty(resourceType string, scan namespacedScan, filt
 		}
 		return true
 	})
-	return formatResources(resources, outputFormat, opts)
+	return FormatResources(resources, outputFormat, opts)
 }
 
-func scanNamespaces(resourceType string, scan namespacedScan, filterOpts *filters.Options, clientset kubernetes.Interface, opts common.Opts) map[string]map[string][]ResourceInfo {
+func scanNamespaces(resourceType string, scan NamespacedScan, filterOpts *filters.Options, clientset kubernetes.Interface, opts common.Opts) map[string]map[string][]ResourceInfo {
 	resources := make(map[string]map[string][]ResourceInfo)
 	for _, namespace := range filterOpts.Namespaces(clientset) {
 		unused, err := scan(clientset, namespace, filterOpts, opts)
@@ -186,54 +186,54 @@ func scanNamespaces(resourceType string, scan namespacedScan, filterOpts *filter
 			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
 			continue
 		}
-		groupResources(resources, resourceType, namespace, unused, opts)
+		GroupResources(resources, resourceType, namespace, unused, opts)
 	}
 	return resources
 }
 
-// getUnusedClusterScoped runs scan, deletes what it finds if --delete is set, and
+// GetUnusedClusterScoped runs scan, deletes what it finds if --delete is set, and
 // formats the result.
-func getUnusedClusterScoped(resourceType string, scan clusterScan, filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+func GetUnusedClusterScoped(resourceType string, scan ClusterScan, filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
 	unused, err := scan(clientset, filterOpts)
-	unused = deleteUnused(resourceType, unused, clientset, "", filterOpts, opts)
-	return formatClusterScoped(resourceType, unused, err, outputFormat, opts)
+	unused = DeleteUnused(resourceType, unused, clientset, "", filterOpts, opts)
+	return FormatClusterScoped(resourceType, unused, err, outputFormat, opts)
 }
 
-// formatClusterScoped formats the result of scanning a cluster-scoped type. Like
+// FormatClusterScoped formats the result of scanning a cluster-scoped type. Like
 // for a namespace that fails, a scan error is only printed.
-func formatClusterScoped(resourceType string, unused []ResourceInfo, scanErr error, outputFormat string, opts common.Opts) (string, error) {
+func FormatClusterScoped(resourceType string, unused []ResourceInfo, scanErr error, outputFormat string, opts common.Opts) (string, error) {
 	if scanErr != nil {
 		fmt.Fprintf(os.Stderr, "Failed to process %s: %v\n", resourceType, scanErr)
 	}
 	resources := make(map[string]map[string][]ResourceInfo)
-	groupResources(resources, resourceType, "", unused, opts)
-	return formatResources(resources, outputFormat, opts)
+	GroupResources(resources, resourceType, "", unused, opts)
+	return FormatResources(resources, outputFormat, opts)
 }
 
-// groupResources adds the unused resources of one type and namespace to resources
+// GroupResources adds the unused resources of one type and namespace to resources
 // in the layout --group-by asks for.
-func groupResources(resources map[string]map[string][]ResourceInfo, resourceType, namespace string, unused []ResourceInfo, opts common.Opts) {
+func GroupResources(resources map[string]map[string][]ResourceInfo, resourceType, namespace string, unused []ResourceInfo, opts common.Opts) {
 	switch opts.GroupBy {
 	case "namespace":
 		resources[namespace] = map[string][]ResourceInfo{resourceType: unused}
 	case "resource":
-		appendResources(resources, resourceType, namespace, unused)
+		AppendResources(resources, resourceType, namespace, unused)
 	}
 }
 
-// formatResources is renderResources for the commands that print an error next to
+// FormatResources is RenderResources for the commands that print an error next to
 // their result instead of returning it.
-func formatResources(resources map[string]map[string][]ResourceInfo, outputFormat string, opts common.Opts) (string, error) {
-	output, err := renderResources(resources, outputFormat, opts)
+func FormatResources(resources map[string]map[string][]ResourceInfo, outputFormat string, opts common.Opts) (string, error) {
+	output, err := RenderResources(resources, outputFormat, opts)
 	if err != nil {
 		fmt.Printf("err: %v\n", err)
 	}
 	return output, nil
 }
 
-// renderResources renders grouped resources in the output format and sends them to
+// RenderResources renders grouped resources in the output format and sends them to
 // Slack if that is configured.
-func renderResources(resources map[string]map[string][]ResourceInfo, outputFormat string, opts common.Opts) (string, error) {
+func RenderResources(resources map[string]map[string][]ResourceInfo, outputFormat string, opts common.Opts) (string, error) {
 	var outputBuffer bytes.Buffer
 	var jsonResponse []byte
 	switch outputFormat {
@@ -246,5 +246,5 @@ func renderResources(resources map[string]map[string][]ResourceInfo, outputForma
 		}
 	}
 
-	return unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
+	return UnusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
 }

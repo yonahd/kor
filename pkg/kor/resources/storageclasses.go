@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
@@ -49,18 +50,18 @@ func retrieveUsedStorageClasses(ctx context.Context, clientset kubernetes.Interf
 	return usedStorageClasses, err
 }
 
-func processStorageClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
+func processStorageClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ([]core.ResourceInfo, error) {
 	scs, err := clientset.StorageV1().StorageClasses().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	config, err := unmarshalConfig(storageClassesConfig)
+	config, err := core.UnmarshalConfig(storageClassesConfig)
 	if err != nil {
 		return nil, err
 	}
 
-	storageClassNames, unusedStorageClasses, err := splitCandidates(scs.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionStorageClasses})
+	storageClassNames, unusedStorageClasses, err := core.SplitCandidates(scs.Items, core.CommonChecks{FilterOpts: filterOpts, Exceptions: config.ExceptionStorageClasses})
 	if err != nil {
 		return nil, err
 	}
@@ -70,9 +71,9 @@ func processStorageClasses(clientset kubernetes.Interface, filterOpts *filters.O
 		return nil, err
 	}
 
-	return append(unusedStorageClasses, unreferenced(usedStorageClasses, storageClassNames, "Not in Use")...), nil
+	return append(unusedStorageClasses, core.Unreferenced(usedStorageClasses, storageClassNames, "Not in Use")...), nil
 }
 
 func GetUnusedStorageClasses(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedClusterScoped("StorageClass", processStorageClasses, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedClusterScoped("StorageClass", processStorageClasses, filterOpts, clientset, outputFormat, opts)
 }

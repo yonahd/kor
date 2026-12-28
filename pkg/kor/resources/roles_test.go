@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -15,46 +15,47 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestRoles(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
-	role1 := CreateTestRole(testNamespace, "test-role1", AppLabels)
-	_, err = clientset.RbacV1().Roles(testNamespace).Create(context.TODO(), role1, v1.CreateOptions{})
+	role1 := testutils.CreateTestRole(testutils.TestNamespace, "test-role1", testutils.AppLabels)
+	_, err = clientset.RbacV1().Roles(testutils.TestNamespace).Create(context.TODO(), role1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Role", err)
 	}
 
-	role2 := CreateTestRole(testNamespace, "test-role2", AppLabels)
-	_, err = clientset.RbacV1().Roles(testNamespace).Create(context.TODO(), role2, v1.CreateOptions{})
+	role2 := testutils.CreateTestRole(testutils.TestNamespace, "test-role2", testutils.AppLabels)
+	_, err = clientset.RbacV1().Roles(testutils.TestNamespace).Create(context.TODO(), role2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Role", err)
 	}
 
-	role3 := CreateTestRole(testNamespace, "test-role3", UsedLabels)
-	_, err = clientset.RbacV1().Roles(testNamespace).Create(context.TODO(), role3, v1.CreateOptions{})
+	role3 := testutils.CreateTestRole(testutils.TestNamespace, "test-role3", testutils.UsedLabels)
+	_, err = clientset.RbacV1().Roles(testutils.TestNamespace).Create(context.TODO(), role3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Role", err)
 	}
 
-	role4 := CreateTestRole(testNamespace, "test-role4", UnusedLabels)
-	_, err = clientset.RbacV1().Roles(testNamespace).Create(context.TODO(), role4, v1.CreateOptions{})
+	role4 := testutils.CreateTestRole(testutils.TestNamespace, "test-role4", testutils.UnusedLabels)
+	_, err = clientset.RbacV1().Roles(testutils.TestNamespace).Create(context.TODO(), role4, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Role", err)
 	}
 
-	testRoleRef := CreateTestRoleRef("test-role1")
-	testRoleBinding := CreateTestRoleBinding(testNamespace, "test-rb", "test-sa", testRoleRef)
-	_, err = clientset.RbacV1().RoleBindings(testNamespace).Create(context.TODO(), testRoleBinding, v1.CreateOptions{})
+	testRoleRef := testutils.CreateTestRoleRef("test-role1")
+	testRoleBinding := testutils.CreateTestRoleBinding(testutils.TestNamespace, "test-rb", "test-sa", testRoleRef)
+	_, err = clientset.RbacV1().RoleBindings(testutils.TestNamespace).Create(context.TODO(), testRoleBinding, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Role", err)
 	}
@@ -64,7 +65,7 @@ func createTestRoles(t *testing.T) *fake.Clientset {
 func TestRetrieveUsedRoles(t *testing.T) {
 	clientset := createTestRoles(t)
 
-	usedRoles, err := retrieveUsedRoles(context.Background(), clientset, testNamespace)
+	usedRoles, err := retrieveUsedRoles(context.Background(), clientset, testutils.TestNamespace)
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -80,7 +81,7 @@ func TestRetrieveUsedRoles(t *testing.T) {
 
 func TestRetrieveRoleNames(t *testing.T) {
 	clientset := createTestRoles(t)
-	allRoles, _, err := retrieveRoleNames(clientset, testNamespace, &filters.Options{})
+	allRoles, _, err := retrieveRoleNames(clientset, testutils.TestNamespace, &filters.Options{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -93,7 +94,7 @@ func TestRetrieveRoleNames(t *testing.T) {
 func TestProcessNamespaceRoles(t *testing.T) {
 	clientset := createTestRoles(t)
 
-	unusedRoles, err := processNamespaceRoles(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	unusedRoles, err := processNamespaceRoles(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -125,7 +126,7 @@ func TestGetUnusedRolesStructured(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"Role": {
 				"test-role2",
 				"test-role4",
@@ -147,16 +148,16 @@ func TestFilterOwnerReferencedRoles(t *testing.T) {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	// Create two roles - one owned by another resource, one standalone
 	// Role owned by another resource
-	ownedRole := CreateTestRole(testNamespace, "owned-role", AppLabels)
+	ownedRole := testutils.CreateTestRole(testutils.TestNamespace, "owned-role", testutils.AppLabels)
 	// Add owner reference to another resource
 	ownedRole.OwnerReferences = []v1.OwnerReference{
 		{
@@ -166,21 +167,21 @@ func TestFilterOwnerReferencedRoles(t *testing.T) {
 	}
 
 	// Standalone Role
-	standaloneRole := CreateTestRole(testNamespace, "standalone-role", AppLabels)
+	standaloneRole := testutils.CreateTestRole(testutils.TestNamespace, "standalone-role", testutils.AppLabels)
 
-	_, err = clientset.RbacV1().Roles(testNamespace).Create(context.TODO(), ownedRole, v1.CreateOptions{})
+	_, err = clientset.RbacV1().Roles(testutils.TestNamespace).Create(context.TODO(), ownedRole, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake Role: %v", err)
 	}
 
-	_, err = clientset.RbacV1().Roles(testNamespace).Create(context.TODO(), standaloneRole, v1.CreateOptions{})
+	_, err = clientset.RbacV1().Roles(testutils.TestNamespace).Create(context.TODO(), standaloneRole, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake Role: %v", err)
 	}
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
-	unusedWithoutFilter, err := processNamespaceRoles(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
+	unusedWithoutFilter, err := processNamespaceRoles(clientset, testutils.TestNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused Roles: %v", err)
 	}
@@ -191,7 +192,7 @@ func TestFilterOwnerReferencedRoles(t *testing.T) {
 
 	// Test with filter - should return only standalone
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
-	unusedWithFilter, err := processNamespaceRoles(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
+	unusedWithFilter, err := processNamespaceRoles(clientset, testutils.TestNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused Roles: %v", err)
 	}

@@ -3,6 +3,7 @@ package kor
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/kor"
 )
 
@@ -17,9 +18,9 @@ func NewExporterCmd(cfg *Config) *cobra.Command {
 		Short: "start prometheus exporter",
 		Args:  cobra.ExactArgs(0),
 		Run: func(cmd *cobra.Command, args []string) {
-			clientset := kor.GetKubeClient(cfg.Kubeconfig)
-			apiExtClient := kor.GetAPIExtensionsClient(cfg.Kubeconfig)
-			dynamicClient := kor.GetDynamicClient(cfg.Kubeconfig)
+			clientset := core.GetKubeClient(cfg.Kubeconfig)
+			apiExtClient := core.GetAPIExtensionsClient(cfg.Kubeconfig)
+			dynamicClient := core.GetDynamicClient(cfg.Kubeconfig)
 			kor.SetNamespacedFlagState(cmd.Flags().Changed("namespaced"))
 			kor.Exporter(&cfg.FilterOptions, clientset, apiExtClient, dynamicClient, "json", cfg.Opts, resourceList)
 			// The exporter runs until its context is cancelled, so that is a
@@ -30,6 +31,7 @@ func NewExporterCmd(cfg *Config) *cobra.Command {
 
 	cmd.Flags().StringSliceVarP(&resourceList, "resources", "r", nil, "Comma-separated list of resources to monitor (e.g., deployment,service)")
 	cmd.Flags().BoolVar(&cfg.Opts.Namespaced, "namespaced", true, "If false, non-namespaced resources will be returned, otherwise returning namespaced resources by default. If not used, both are returned")
+	cmd.Flags().BoolVar(&cfg.Opts.IncludeCRDs, "include-crds", false, "Also find unused CRD-backed resources (e.g. ServiceMonitor)")
 
 	return cmd
 }

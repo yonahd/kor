@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -10,13 +10,15 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestPriorityClass(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
-	pc1 := CreateTestPriorityClass("test-pc1", 1000)
+	pc1 := testutils.CreateTestPriorityClass("test-pc1", 1000)
 	_, err := clientset.SchedulingV1().PriorityClasses().Create(context.TODO(), pc1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "PriorityClass", err)
@@ -28,15 +30,15 @@ func createTestPriorityClass(t *testing.T) *fake.Clientset {
 func TestRetrieveUsedPriorityClasses(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	pc1 := CreateTestPriorityClass("test-pc1", 1000)
+	pc1 := testutils.CreateTestPriorityClass("test-pc1", 1000)
 	_, err := clientset.SchedulingV1().PriorityClasses().Create(context.TODO(), pc1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PriorityClass: %v", err)
 	}
 
-	pod := CreateTestPod(testNamespace, "test-pod", "", nil, AppLabels)
+	pod := testutils.CreateTestPod(testutils.TestNamespace, "test-pod", "", nil, testutils.AppLabels)
 	pod.Spec.PriorityClassName = "test-pc1"
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake Pod: %v", err)
 	}
@@ -47,7 +49,7 @@ func TestRetrieveUsedPriorityClasses(t *testing.T) {
 		t.Errorf("Expected no error, got %v", err)
 	}
 
-	if !contains(usedPriorityClasses, "test-pc1") {
+	if !core.Contains(usedPriorityClasses, "test-pc1") {
 		t.Errorf("Expected 'test-pc1', got %v", usedPriorityClasses)
 	}
 }
@@ -106,7 +108,7 @@ func TestFilterOwnerReferencedPriorityClasses(t *testing.T) {
 
 	// Create two priority classes - one owned by another resource, one standalone
 	// PriorityClass owned by another resource
-	ownedPC := CreateTestPriorityClass("owned-pc", 1000)
+	ownedPC := testutils.CreateTestPriorityClass("owned-pc", 1000)
 	// Add owner reference to another resource
 	ownedPC.OwnerReferences = []v1.OwnerReference{
 		{
@@ -116,7 +118,7 @@ func TestFilterOwnerReferencedPriorityClasses(t *testing.T) {
 	}
 
 	// Standalone PriorityClass
-	standalonePC := CreateTestPriorityClass("standalone-pc", 2000)
+	standalonePC := testutils.CreateTestPriorityClass("standalone-pc", 2000)
 
 	_, err := clientset.SchedulingV1().PriorityClasses().Create(context.TODO(), ownedPC, v1.CreateOptions{})
 	if err != nil {
@@ -159,11 +161,11 @@ func TestSkipGlobalDefaultPriorityClasses(t *testing.T) {
 	clientset := fake.NewClientset()
 
 	// Create a global default PriorityClass
-	globalDefaultPC := CreateTestPriorityClass("global-default-pc", 0)
+	globalDefaultPC := testutils.CreateTestPriorityClass("global-default-pc", 0)
 	globalDefaultPC.GlobalDefault = true
 
 	// Create a regular PriorityClass
-	regularPC := CreateTestPriorityClass("regular-pc", 100)
+	regularPC := testutils.CreateTestPriorityClass("regular-pc", 100)
 
 	_, err := clientset.SchedulingV1().PriorityClasses().Create(context.TODO(), globalDefaultPC, v1.CreateOptions{})
 	if err != nil {

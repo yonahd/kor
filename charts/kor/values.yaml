@@ -20,6 +20,8 @@ cronJob:
     - all
   # -- Set true/false to explicitly return namespaced/non-namespaced resources
   namespaced: null
+  # -- Also find unused CRD-backed resources (e.g. ServiceMonitor)
+  includeCrds: false
   slackWebhookUrl: ""
   slackChannel: ""
   slackAuthToken: ""
@@ -43,6 +45,8 @@ prometheusExporter:
     - exporter
   # -- Set true/false to explicitly return namespaced/non-namespaced resources
   namespaced: null
+  # -- Also find unused CRD-backed resources (e.g. ServiceMonitor)
+  includeCrds: false
   deployment:
     image:
       repository: yonahdissen/kor
@@ -146,3 +150,6 @@ rbac:
 
     - apiGroups: ["apiextensions.k8s.io"]
       resources: ["customresourcedefinitions"]
+
+    - apiGroups: ["monitoring.coreos.com"]
+      resources: ["servicemonitors"]

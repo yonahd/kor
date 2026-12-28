@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"fmt"
@@ -14,10 +14,11 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-func processNodes(clientset kubernetes.Interface, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNodes(clientset kubernetes.Interface, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	ctx := filterOpts.RequestContext()
 	nodes, err := clientset.CoreV1().Nodes().List(ctx, metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
@@ -45,8 +46,8 @@ func processNodes(clientset kubernetes.Interface, filterOpts *filters.Options, o
 	}
 
 	now := time.Now()
-	checks := commonChecks{filterOpts: filterOpts, ignoreFinalizers: true}
-	return findUnused(nodes.Items, checks, func(node *corev1.Node) (string, bool, error) {
+	checks := core.CommonChecks{FilterOpts: filterOpts, IgnoreFinalizers: true}
+	return core.FindUnused(nodes.Items, checks, func(node *corev1.Node) (string, bool, error) {
 		_, controlPlane := node.Labels["node-role.kubernetes.io/control-plane"]
 		_, master := node.Labels["node-role.kubernetes.io/master"]
 		_, etcd := node.Labels["node-role.kubernetes.io/etcd"]
@@ -99,7 +100,7 @@ func GetUnusedNodes(filterOpts *filters.Options, clientset kubernetes.Interface,
 	if opts.DeleteFlag && len(diff) > 0 {
 		fmt.Fprintln(os.Stderr, "Deleting Node is not supported, leaving the entries as reported")
 	}
-	resources := make(map[string]map[string][]ResourceInfo)
-	groupResources(resources, "Node", "", diff, opts)
-	return renderResources(resources, outputFormat, opts)
+	resources := make(map[string]map[string][]core.ResourceInfo)
+	core.GroupResources(resources, "Node", "", diff, opts)
+	return core.RenderResources(resources, outputFormat, opts)
 }

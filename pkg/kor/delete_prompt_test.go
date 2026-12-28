@@ -16,6 +16,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 var promptPattern = regexp.MustCompile(`Do you want (to delete|flag the resource) (\S+) (\S+) in namespace (\S+?)(?: as In Use)?\? \(Y/N\): `)
@@ -113,10 +114,10 @@ func createTwoNamespacesWithUnusedResources() *fake.Clientset {
 	return fake.NewClientset(
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns1"}},
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns2"}},
-		CreateTestConfigmap("ns1", "cm-1", AppLabels),
-		CreateTestConfigmap("ns2", "cm-2", AppLabels),
-		CreateTestSecret("ns1", "secret-1", AppLabels),
-		CreateTestSecret("ns2", "secret-2", AppLabels),
+		testutils.CreateTestConfigmap("ns1", "cm-1", testutils.AppLabels),
+		testutils.CreateTestConfigmap("ns2", "cm-2", testutils.AppLabels),
+		testutils.CreateTestSecret("ns1", "secret-1", testutils.AppLabels),
+		testutils.CreateTestSecret("ns2", "secret-2", testutils.AppLabels),
 	)
 }
 
@@ -135,7 +136,7 @@ func TestGetUnusedAllNamespacedInteractiveDeletePromptsOneAtATime(t *testing.T) 
 		}
 		return yesNo[deleted[p.resource]]
 	}, func() {
-		output, runErr = GetUnusedAllNamespaced(&filters.Options{}, clientset, "json", common.Opts{GroupBy: "namespace", DeleteFlag: true})
+		output, runErr = GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", common.Opts{GroupBy: "namespace", DeleteFlag: true})
 	})
 	if runErr != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", runErr)
@@ -159,7 +160,13 @@ func TestGetUnusedAllNamespacedInteractiveDeletePromptsOneAtATime(t *testing.T) 
 		parts := strings.Split(resource, "/")
 		namespace, kind, name := parts[0], parts[1], parts[2]
 
-		object, err := getResource(context.Background(), clientset, namespace, kind, name)
+		var object metav1.Object
+		var err error
+		if kind == "ConfigMap" {
+			object, err = clientset.CoreV1().ConfigMaps(namespace).Get(context.Background(), name, metav1.GetOptions{})
+		} else {
+			object, err = clientset.CoreV1().Secrets(namespace).Get(context.Background(), name, metav1.GetOptions{})
+		}
 		if deleted[resource] {
 			if !apierrors.IsNotFound(err) {
 				t.Errorf("Expected %s to be deleted, got error %v", resource, err)
@@ -167,7 +174,7 @@ func TestGetUnusedAllNamespacedInteractiveDeletePromptsOneAtATime(t *testing.T) 
 			name += "-DELETED"
 		} else if err != nil {
 			t.Errorf("Expected %s to be kept, got error %v", resource, err)
-		} else if got := object.(metav1.Object).GetLabels()["kor/used"] == "true"; got != flagged[resource] {
+		} else if got := object.GetLabels()["kor/used"] == "true"; got != flagged[resource] {
 			t.Errorf("Expected %s flagged as used to be %v, got %v", resource, flagged[resource], got)
 		}
 		if got := actual[namespace][kind]; len(got) != 1 || got[0] != name {
@@ -187,7 +194,7 @@ func TestGetUnusedAllNamespacedInteractiveDeleteStopsPromptingWhenCancelled(t *t
 		cancel() // interrupted while the first prompt is open
 		return "n"
 	}, func() {
-		output, runErr = GetUnusedAllNamespaced(&filters.Options{Context: ctx}, clientset, "json", common.Opts{GroupBy: "namespace", DeleteFlag: true})
+		output, runErr = GetUnusedAllNamespaced(&filters.Options{Context: ctx}, clientset, testutils.CreateTestServiceMonitorClient(), "json", common.Opts{GroupBy: "namespace", DeleteFlag: true})
 	})
 	if runErr != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", runErr)
@@ -196,7 +203,11 @@ func TestGetUnusedAllNamespacedInteractiveDeleteStopsPromptingWhenCancelled(t *t
 	if len(prompts) != 1 {
 		t.Errorf("Expected no prompt after cancellation, got %v", prompts)
 	}
-	assertNoMutation(t, clientset)
+	for _, action := range clientset.Actions() {
+		if verb := action.GetVerb(); verb != "list" && verb != "get" {
+			t.Errorf("Expected no changes, got %s %s", verb, action.GetResource().Resource)
+		}
+	}
 	for _, name := range []string{"cm-1", "cm-2", "secret-1", "secret-2"} {
 		if !strings.Contains(output, `"`+name+`"`) {
 			t.Errorf("Expected %s to be left as reported, got %s", name, output)

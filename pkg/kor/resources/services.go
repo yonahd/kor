@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	_ "embed"
@@ -8,13 +8,14 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
 //go:embed exceptions/services/services.json
 var servicesConfig []byte
 
-func processNamespaceServices(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespaceServices(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	// Services stuck on finalizers carry their own finalizers and deletion timestamp, so they
 	// are found by listing Services. EndpointSlices only tell us about the usage of a Service.
 	services, err := clientset.CoreV1().Services(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
@@ -27,12 +28,12 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 		return nil, err
 	}
 
-	config, err := unmarshalConfig(servicesConfig)
+	config, err := core.UnmarshalConfig(servicesConfig)
 	if err != nil {
 		return nil, err
 	}
 
-	var endpointsWithoutSubsets []ResourceInfo
+	var endpointsWithoutSubsets []core.ResourceInfo
 	// Services that need no further look: owned ones that are skipped, and those already reported
 	done := make(map[string]struct{})
 
@@ -43,11 +44,11 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 			continue
 		}
 
-		if pass, _ := filter.SetObject(&service).Run(filterOpts); pass {
+		if pass, _ := core.Filter.SetObject(&service).Run(filterOpts); pass {
 			continue
 		}
 
-		exceptionFound, err := isResourceException(service.Name, service.Namespace, config.ExceptionServices)
+		exceptionFound, err := core.IsResourceException(service.Name, service.Namespace, config.ExceptionServices)
 		if err != nil {
 			return nil, err
 		}
@@ -56,9 +57,9 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 			continue
 		}
 
-		if CheckFinalizers(service.Finalizers, service.DeletionTimestamp) {
+		if core.CheckFinalizers(service.Finalizers, service.DeletionTimestamp) {
 			done[service.Name] = struct{}{}
-			endpointsWithoutSubsets = append(endpointsWithoutSubsets, ResourceInfo{Name: service.Name, Reason: pendingDeletionReason})
+			endpointsWithoutSubsets = append(endpointsWithoutSubsets, core.ResourceInfo{Name: service.Name, Reason: core.PendingDeletionReason})
 		}
 	}
 
@@ -72,7 +73,7 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 	}
 
 	for _, endpoints := range endpointSlices.Items {
-		if pass, _ := filter.SetObject(&endpoints).Run(filterOpts); pass {
+		if pass, _ := core.Filter.SetObject(&endpoints).Run(filterOpts); pass {
 			continue
 		}
 
@@ -82,7 +83,7 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 			continue
 		}
 
-		exceptionFound, err := isResourceException(serviceName, endpoints.Namespace, config.ExceptionServices)
+		exceptionFound, err := core.IsResourceException(serviceName, endpoints.Namespace, config.ExceptionServices)
 		if err != nil {
 			return nil, err
 		}
@@ -91,14 +92,14 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 			continue
 		}
 
-		status := ResourceInfo{Name: serviceName}
+		status := core.ResourceInfo{Name: serviceName}
 
 		if _, found := done[status.Name]; found {
 			continue
 		}
 
 		if endpoints.Labels["kor/used"] == "false" {
-			status.Reason = unusedLabelReason
+			status.Reason = core.UnusedLabelReason
 		} else if !hasEndpoints[status.Name] {
 			status.Reason = "Service has no endpointslices"
 		} else {
@@ -109,9 +110,9 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 		endpointsWithoutSubsets = append(endpointsWithoutSubsets, status)
 	}
 
-	return deleteUnused("Service", endpointsWithoutSubsets, clientset, namespace, filterOpts, opts), nil
+	return core.DeleteUnused("Service", endpointsWithoutSubsets, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedServices(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespacedOmitEmpty("Service", processNamespaceServices, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedNamespacedOmitEmpty("Service", processNamespaceServices, filterOpts, clientset, outputFormat, opts)
 }

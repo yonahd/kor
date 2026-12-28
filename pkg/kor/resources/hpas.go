@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
@@ -37,7 +38,7 @@ func getStatefulSetNames(ctx context.Context, clientset kubernetes.Interface, na
 	return names, nil
 }
 
-func processNamespaceHpas(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespaceHpas(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	deploymentNames, err := getDeploymentNames(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
@@ -53,7 +54,7 @@ func processNamespaceHpas(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	unused, err := findUnused(hpas.Items, commonChecks{filterOpts: filterOpts}, func(hpa *autoscalingv2.HorizontalPodAutoscaler) (string, bool, error) {
+	unused, err := core.FindUnused(hpas.Items, core.CommonChecks{FilterOpts: filterOpts}, func(hpa *autoscalingv2.HorizontalPodAutoscaler) (string, bool, error) {
 		switch hpa.Spec.ScaleTargetRef.Kind {
 		case "Deployment":
 			return "Scale target Deployment does not exist", !slices.Contains(deploymentNames, hpa.Spec.ScaleTargetRef.Name), nil
@@ -67,9 +68,9 @@ func processNamespaceHpas(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	return deleteUnused("Hpa", unused, clientset, namespace, filterOpts, opts), nil
+	return core.DeleteUnused("Hpa", unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedHpas(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Hpa", processNamespaceHpas, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedNamespaced("Hpa", processNamespaceHpas, filterOpts, clientset, outputFormat, opts)
 }

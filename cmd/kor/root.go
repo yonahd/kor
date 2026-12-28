@@ -12,6 +12,10 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/yonahd/kor/cmd/kor/config"
+	"github.com/yonahd/kor/cmd/kor/crds"
+	"github.com/yonahd/kor/cmd/kor/resources"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 	"github.com/yonahd/kor/pkg/kor"
 )
@@ -23,6 +27,17 @@ func execName() string {
 	}
 
 	return n
+}
+
+// Config holds the values of the global flags, and the state of the current run that
+// only the root command needs. The zero value is ready to use.
+type Config struct {
+	config.Config
+
+	// runCtx is the context runContext returned for the current run.
+	runCtx context.Context
+	// cancelRunTimeout releases the deadline set by runContext; nil without one.
+	cancelRunTimeout context.CancelFunc
 }
 
 // New returns the kor root command with all its subcommands. Their global flags are bound to cfg.
@@ -45,13 +60,13 @@ func New(cfg *Config) *cobra.Command {
 				return nil
 			}
 
-			kor.ResetImpersonatedUser()
+			core.ResetImpersonatedUser()
 			if cmd.Flags().Changed("as") {
-				kor.SetImpersonatedUser(cfg.ImpersonateUser)
+				core.SetImpersonatedUser(cfg.ImpersonateUser)
 			}
 
 			if cfg.Opts.ClusterName == "" {
-				cfg.Opts.ClusterName = kor.GetClusterName(cfg.Kubeconfig)
+				cfg.Opts.ClusterName = core.GetClusterName(cfg.Kubeconfig)
 			}
 
 			initKindsList(cfg.FilterOptions.Context, cfg.Kubeconfig)
@@ -60,12 +75,12 @@ func New(cfg *Config) *cobra.Command {
 		Run: func(cmd *cobra.Command, args []string) {
 			resourceNames := args[0]
 
-			clientset := kor.GetKubeClient(cfg.Kubeconfig)
-			apiExtClient := kor.GetAPIExtensionsClient(cfg.Kubeconfig)
-			dynamicClient := kor.GetDynamicClient(cfg.Kubeconfig)
+			clientset := core.GetKubeClient(cfg.Kubeconfig)
+			apiExtClient := core.GetAPIExtensionsClient(cfg.Kubeconfig)
+			dynamicClient := core.GetDynamicClient(cfg.Kubeconfig)
 
 			response, err := kor.GetUnusedMulti(resourceNames, &cfg.FilterOptions, clientset, apiExtClient, dynamicClient, cfg.OutputFormat, cfg.Opts)
-			cfg.printResponse(response, err)
+			cfg.PrintResponse(response, err)
 		},
 	}
 
@@ -75,34 +90,11 @@ func New(cfg *Config) *cobra.Command {
 
 	cmd.AddCommand(
 		NewAllCmd(cfg),
-		NewClusterRoleBindingCmd(cfg),
-		NewClusterRoleCmd(cfg),
-		NewConfigMapCmd(cfg),
-		NewCrdCmd(cfg),
-		NewDaemonSetCmd(cfg),
-		NewDeploymentCmd(cfg),
 		NewExporterCmd(cfg),
-		NewHpaCmd(cfg),
-		NewIngressCmd(cfg),
-		NewJobCmd(cfg),
-		NewNetworkPolicyCmd(cfg),
-		NewNodeCmd(cfg),
-		NewPdbCmd(cfg),
-		NewPodCmd(cfg),
-		NewPriorityClassCmd(cfg),
-		NewPvCmd(cfg),
-		NewPvcCmd(cfg),
-		NewReplicaSetCmd(cfg),
-		NewRoleBindingCmd(cfg),
-		NewRoleCmd(cfg),
-		NewSecretCmd(cfg),
-		NewServiceAccountCmd(cfg),
-		NewServiceCmd(cfg),
-		NewStatefulSetCmd(cfg),
-		NewStorageClassCmd(cfg),
 		NewVersionCmd(),
-		NewVolumeAttachmentCmd(cfg),
 	)
+	cmd.AddCommand(resources.Commands(&cfg.Config)...)
+	cmd.AddCommand(crds.Commands(&cfg.Config)...)
 
 	return cmd
 }
@@ -113,17 +105,17 @@ func New(cfg *Config) *cobra.Command {
 // --timeout.
 func initKindsList(ctx context.Context, kubeconfig string) {
 	// Only initialize if not already done
-	if kor.ResourceKindList != nil {
+	if core.ResourceKindList != nil {
 		return
 	}
-	clientset := kor.GetKubeClient(kubeconfig)
-	done := make(chan map[string]kor.ResourceKind, 1)
+	clientset := core.GetKubeClient(kubeconfig)
+	done := make(chan map[string]core.ResourceKind, 1)
 	go func() {
-		kinds, _ := kor.GetResourceKinds(clientset)
+		kinds, _ := core.GetResourceKinds(clientset)
 		done <- kinds
 	}()
 	select {
-	case kor.ResourceKindList = <-done:
+	case core.ResourceKindList = <-done:
 	case <-ctx.Done():
 		fmt.Fprintf(os.Stderr, "Failed to discover resource kinds: %v\n", ctx.Err())
 	}

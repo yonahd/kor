@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
@@ -112,29 +113,29 @@ func existingServiceAccountNames(ctx context.Context, clientset kubernetes.Inter
 	return names, nil
 }
 
-func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
+func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []core.ResourceInfo, error) {
 	serviceaccounts, err := clientset.CoreV1().ServiceAccounts(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
 
-	config, err := unmarshalConfig(serviceAccountsConfig)
+	config, err := core.UnmarshalConfig(serviceAccountsConfig)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return splitCandidates(serviceaccounts.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionServiceAccounts})
+	return core.SplitCandidates(serviceaccounts.Items, core.CommonChecks{FilterOpts: filterOpts, Exceptions: config.ExceptionServiceAccounts})
 }
 
-func processNamespaceSA(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespaceSA(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	usedServiceAccounts, roleServiceAccounts, clusterRoleServiceAccounts, err := retrieveUsedSA(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
 
-	usedServiceAccounts = RemoveDuplicatesAndSort(usedServiceAccounts)
-	roleServiceAccounts = RemoveDuplicatesAndSort(roleServiceAccounts)
-	clusterRoleServiceAccounts = RemoveDuplicatesAndSort(clusterRoleServiceAccounts)
+	usedServiceAccounts = core.RemoveDuplicatesAndSort(usedServiceAccounts)
+	roleServiceAccounts = core.RemoveDuplicatesAndSort(roleServiceAccounts)
+	clusterRoleServiceAccounts = core.RemoveDuplicatesAndSort(clusterRoleServiceAccounts)
 
 	usedServiceAccounts = append(append(usedServiceAccounts, roleServiceAccounts...), clusterRoleServiceAccounts...)
 
@@ -143,12 +144,12 @@ func processNamespaceSA(clientset kubernetes.Interface, namespace string, filter
 		return nil, err
 	}
 
-	unusedServiceAccounts := unreferenced(usedServiceAccounts, serviceAccountNames, "ServiceAccount is not in use")
+	unusedServiceAccounts := core.Unreferenced(usedServiceAccounts, serviceAccountNames, "ServiceAccount is not in use")
 	unusedServiceAccounts = append(unusedServiceAccounts, unusedServiceAccountNames...)
 
-	return deleteUnused("ServiceAccount", unusedServiceAccounts, clientset, namespace, filterOpts, opts), nil
+	return core.DeleteUnused("ServiceAccount", unusedServiceAccounts, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedServiceAccounts(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("ServiceAccount", processNamespaceSA, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedNamespaced("ServiceAccount", processNamespaceSA, filterOpts, clientset, outputFormat, opts)
 }

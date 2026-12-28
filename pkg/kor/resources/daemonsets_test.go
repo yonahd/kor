@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -15,47 +15,48 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestDaemonSets(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
-	ds1 := CreateTestDaemonSet(testNamespace, "test-ds1", AppLabels, &appsv1.DaemonSetStatus{
+	ds1 := testutils.CreateTestDaemonSet(testutils.TestNamespace, "test-ds1", testutils.AppLabels, &appsv1.DaemonSetStatus{
 		CurrentNumberScheduled: 0,
 	})
-	_, err = clientset.AppsV1().DaemonSets(testNamespace).Create(context.TODO(), ds1, v1.CreateOptions{})
+	_, err = clientset.AppsV1().DaemonSets(testutils.TestNamespace).Create(context.TODO(), ds1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "DaemonSet", err)
 	}
 
-	ds2 := CreateTestDaemonSet(testNamespace, "test-ds2", AppLabels, &appsv1.DaemonSetStatus{
+	ds2 := testutils.CreateTestDaemonSet(testutils.TestNamespace, "test-ds2", testutils.AppLabels, &appsv1.DaemonSetStatus{
 		CurrentNumberScheduled: 1,
 	})
-	_, err = clientset.AppsV1().DaemonSets(testNamespace).Create(context.TODO(), ds2, v1.CreateOptions{})
+	_, err = clientset.AppsV1().DaemonSets(testutils.TestNamespace).Create(context.TODO(), ds2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "DaemonSet", err)
 	}
 
-	ds3 := CreateTestDaemonSet(testNamespace, "test-ds3", UsedLabels, &appsv1.DaemonSetStatus{
+	ds3 := testutils.CreateTestDaemonSet(testutils.TestNamespace, "test-ds3", testutils.UsedLabels, &appsv1.DaemonSetStatus{
 		CurrentNumberScheduled: 0,
 	})
-	_, err = clientset.AppsV1().DaemonSets(testNamespace).Create(context.TODO(), ds3, v1.CreateOptions{})
+	_, err = clientset.AppsV1().DaemonSets(testutils.TestNamespace).Create(context.TODO(), ds3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "DaemonSet", err)
 	}
 
-	ds4 := CreateTestDaemonSet(testNamespace, "test-ds4", UnusedLabels, &appsv1.DaemonSetStatus{
+	ds4 := testutils.CreateTestDaemonSet(testutils.TestNamespace, "test-ds4", testutils.UnusedLabels, &appsv1.DaemonSetStatus{
 		CurrentNumberScheduled: 1,
 	})
-	_, err = clientset.AppsV1().DaemonSets(testNamespace).Create(context.TODO(), ds4, v1.CreateOptions{})
+	_, err = clientset.AppsV1().DaemonSets(testutils.TestNamespace).Create(context.TODO(), ds4, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "DaemonSet", err)
 	}
@@ -67,15 +68,15 @@ func createTestDaemonSetsWithOwnerReferences(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	// DaemonSet with ownerReferences (should be ignored when --ignore-owner-references is true)
-	dsWithOwner := CreateTestDaemonSet(testNamespace, "test-ds-with-owner", AppLabels, &appsv1.DaemonSetStatus{
+	dsWithOwner := testutils.CreateTestDaemonSet(testutils.TestNamespace, "test-ds-with-owner", testutils.AppLabels, &appsv1.DaemonSetStatus{
 		CurrentNumberScheduled: 0,
 	})
 	dsWithOwner.OwnerReferences = []v1.OwnerReference{
@@ -86,16 +87,16 @@ func createTestDaemonSetsWithOwnerReferences(t *testing.T) *fake.Clientset {
 			UID:        "test-uid",
 		},
 	}
-	_, err = clientset.AppsV1().DaemonSets(testNamespace).Create(context.TODO(), dsWithOwner, v1.CreateOptions{})
+	_, err = clientset.AppsV1().DaemonSets(testutils.TestNamespace).Create(context.TODO(), dsWithOwner, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake DaemonSet with ownerReferences: %v", err)
 	}
 
 	// DaemonSet without ownerReferences (should be included)
-	dsWithoutOwner := CreateTestDaemonSet(testNamespace, "test-ds-without-owner", AppLabels, &appsv1.DaemonSetStatus{
+	dsWithoutOwner := testutils.CreateTestDaemonSet(testutils.TestNamespace, "test-ds-without-owner", testutils.AppLabels, &appsv1.DaemonSetStatus{
 		CurrentNumberScheduled: 0,
 	})
-	_, err = clientset.AppsV1().DaemonSets(testNamespace).Create(context.TODO(), dsWithoutOwner, v1.CreateOptions{})
+	_, err = clientset.AppsV1().DaemonSets(testutils.TestNamespace).Create(context.TODO(), dsWithoutOwner, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake DaemonSet without ownerReferences: %v", err)
 	}
@@ -106,7 +107,7 @@ func createTestDaemonSetsWithOwnerReferences(t *testing.T) *fake.Clientset {
 func TestProcessNamespaceDaemonSets(t *testing.T) {
 	clientset := createTestDaemonSets(t)
 
-	daemonSetsWithoutReplicas, err := processNamespaceDaemonSets(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	daemonSetsWithoutReplicas, err := processNamespaceDaemonSets(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -124,7 +125,7 @@ func TestProcessNamespaceDaemonSetsWithOwnerReferences(t *testing.T) {
 	clientset := createTestDaemonSetsWithOwnerReferences(t)
 
 	// Test with --ignore-owner-references=false (default behavior)
-	daemonSetsWithoutReplicas, err := processNamespaceDaemonSets(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	daemonSetsWithoutReplicas, err := processNamespaceDaemonSets(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -135,7 +136,7 @@ func TestProcessNamespaceDaemonSetsWithOwnerReferences(t *testing.T) {
 	}
 
 	// Test with --ignore-owner-references=true
-	daemonSetsWithoutReplicas, err = processNamespaceDaemonSets(clientset, testNamespace, &filters.Options{IgnoreOwnerReferences: true}, common.Opts{})
+	daemonSetsWithoutReplicas, err = processNamespaceDaemonSets(clientset, testutils.TestNamespace, &filters.Options{IgnoreOwnerReferences: true}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -168,7 +169,7 @@ func TestGetUnusedDaemonSetsStructured(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"DaemonSet": {
 				"test-ds1",
 				"test-ds4",
@@ -205,7 +206,7 @@ func TestGetUnusedDaemonSetsStructuredWithOwnerReferences(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"DaemonSet": {
 				"test-ds-without-owner",
 			},

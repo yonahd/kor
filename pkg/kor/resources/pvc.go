@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
@@ -36,13 +37,13 @@ func retrieveUsedPvcs(ctx context.Context, clientset kubernetes.Interface, names
 	return usedPvcs, err
 }
 
-func processNamespacePvcs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespacePvcs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	pvcs, err := clientset.CoreV1().PersistentVolumeClaims(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	pvcNames, unusedPvcNames, err := splitCandidates(pvcs.Items, commonChecks{filterOpts: filterOpts})
+	pvcNames, unusedPvcNames, err := core.SplitCandidates(pvcs.Items, core.CommonChecks{FilterOpts: filterOpts})
 	if err != nil {
 		return nil, err
 	}
@@ -52,12 +53,12 @@ func processNamespacePvcs(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	diff := unreferenced(usedPvcs, pvcNames, "PVC is not in use")
+	diff := core.Unreferenced(usedPvcs, pvcNames, "PVC is not in use")
 	diff = append(diff, unusedPvcNames...)
 
-	return deleteUnused("Pvc", diff, clientset, namespace, filterOpts, opts), nil
+	return core.DeleteUnused("Pvc", diff, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedPvcs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Pvc", processNamespacePvcs, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedNamespaced("Pvc", processNamespacePvcs, filterOpts, clientset, outputFormat, opts)
 }

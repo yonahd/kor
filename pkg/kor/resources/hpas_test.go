@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -8,55 +8,56 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1"
+	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/kubernetes/scheme"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestHpas(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	deploymentName := "test-deployment"
 
-	deployment1 := CreateTestDeployment(testNamespace, deploymentName, 1, AppLabels)
+	deployment1 := testutils.CreateTestDeployment(testutils.TestNamespace, deploymentName, 1, testutils.AppLabels)
 
-	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment1, v1.CreateOptions{})
+	_, err = clientset.AppsV1().Deployments(testutils.TestNamespace).Create(context.TODO(), deployment1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake deployment: %v", err)
 	}
 
-	hpa1 := CreateTestHpa(testNamespace, "test-hpa1", deploymentName, 1, 1, AppLabels)
-	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpa1, v1.CreateOptions{})
+	hpa1 := testutils.CreateTestHpa(testutils.TestNamespace, "test-hpa1", deploymentName, 1, 1, testutils.AppLabels)
+	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testutils.TestNamespace).Create(context.TODO(), hpa1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake Hpa: %v", err)
 	}
 
-	hpa2 := CreateTestHpa(testNamespace, "test-hpa2", "non-existing-deployment", 1, 1, AppLabels)
-	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpa2, v1.CreateOptions{})
+	hpa2 := testutils.CreateTestHpa(testutils.TestNamespace, "test-hpa2", "non-existing-deployment", 1, 1, testutils.AppLabels)
+	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testutils.TestNamespace).Create(context.TODO(), hpa2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake Hpa: %v", err)
 	}
 
-	hpa3 := CreateTestHpa(testNamespace, "test-hpa3", deploymentName, 1, 1, UsedLabels)
-	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpa3, v1.CreateOptions{})
+	hpa3 := testutils.CreateTestHpa(testutils.TestNamespace, "test-hpa3", deploymentName, 1, 1, testutils.UsedLabels)
+	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testutils.TestNamespace).Create(context.TODO(), hpa3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake Hpa: %v", err)
 	}
 
-	hpa4 := CreateTestHpa(testNamespace, "test-hpa4", "non-existing-deployment", 1, 1, UnusedLabels)
-	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpa4, v1.CreateOptions{})
+	hpa4 := testutils.CreateTestHpa(testutils.TestNamespace, "test-hpa4", "non-existing-deployment", 1, 1, testutils.UnusedLabels)
+	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testutils.TestNamespace).Create(context.TODO(), hpa4, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake Hpa: %v", err)
 	}
@@ -68,15 +69,15 @@ func createTestHpasWithOwnerReferences(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	// HPA with ownerReferences (should be ignored when --ignore-owner-references is true)
-	hpaWithOwner := CreateTestHpa(testNamespace, "test-hpa-with-owner", "non-existing-deployment", 1, 1, AppLabels)
+	hpaWithOwner := testutils.CreateTestHpa(testutils.TestNamespace, "test-hpa-with-owner", "non-existing-deployment", 1, 1, testutils.AppLabels)
 	hpaWithOwner.OwnerReferences = []v1.OwnerReference{
 		{
 			APIVersion: "autoscaling/v2",
@@ -85,14 +86,14 @@ func createTestHpasWithOwnerReferences(t *testing.T) *fake.Clientset {
 			UID:        "test-uid",
 		},
 	}
-	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpaWithOwner, v1.CreateOptions{})
+	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testutils.TestNamespace).Create(context.TODO(), hpaWithOwner, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake HPA with ownerReferences: %v", err)
 	}
 
 	// HPA without ownerReferences (should be included)
-	hpaWithoutOwner := CreateTestHpa(testNamespace, "test-hpa-without-owner", "non-existing-deployment", 1, 1, AppLabels)
-	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpaWithoutOwner, v1.CreateOptions{})
+	hpaWithoutOwner := testutils.CreateTestHpa(testutils.TestNamespace, "test-hpa-without-owner", "non-existing-deployment", 1, 1, testutils.AppLabels)
+	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testutils.TestNamespace).Create(context.TODO(), hpaWithoutOwner, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake HPA without ownerReferences: %v", err)
 	}
@@ -103,7 +104,7 @@ func createTestHpasWithOwnerReferences(t *testing.T) *fake.Clientset {
 func TestExtractUnusedHpas(t *testing.T) {
 	clientset := createTestHpas(t)
 
-	unusedHpas, err := processNamespaceHpas(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	unusedHpas, err := processNamespaceHpas(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -121,7 +122,7 @@ func TestProcessNamespaceHpasWithOwnerReferences(t *testing.T) {
 	clientset := createTestHpasWithOwnerReferences(t)
 
 	// Test with --ignore-owner-references=false (default behavior)
-	unusedHpas, err := processNamespaceHpas(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	unusedHpas, err := processNamespaceHpas(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -132,7 +133,7 @@ func TestProcessNamespaceHpasWithOwnerReferences(t *testing.T) {
 	}
 
 	// Test with --ignore-owner-references=true
-	unusedHpas, err = processNamespaceHpas(clientset, testNamespace, &filters.Options{IgnoreOwnerReferences: true}, common.Opts{})
+	unusedHpas, err = processNamespaceHpas(clientset, testutils.TestNamespace, &filters.Options{IgnoreOwnerReferences: true}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -165,7 +166,7 @@ func TestGetUnusedHpasStructured(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"Hpa": {
 				"test-hpa2",
 				"test-hpa4",
@@ -202,7 +203,7 @@ func TestGetUnusedHpasStructuredWithOwnerReferences(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"Hpa": {
 				"test-hpa-without-owner",
 			},

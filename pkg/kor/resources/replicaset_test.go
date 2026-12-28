@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -15,40 +15,41 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestReplicaSets(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	var count1 int32 = 1
-	replicaSet1 := CreateTestReplicaSet(testNamespace, "test-replicaSet1", &count1, &appsv1.ReplicaSetStatus{
+	replicaSet1 := testutils.CreateTestReplicaSet(testutils.TestNamespace, "test-replicaSet1", &count1, &appsv1.ReplicaSetStatus{
 		Replicas:             count1,
 		AvailableReplicas:    count1,
 		ReadyReplicas:        count1,
 		FullyLabeledReplicas: count1,
 	})
 	var count2 int32 = 0
-	replicaSet2 := CreateTestReplicaSet(testNamespace, "test-replicaSet2", &count2, &appsv1.ReplicaSetStatus{
+	replicaSet2 := testutils.CreateTestReplicaSet(testutils.TestNamespace, "test-replicaSet2", &count2, &appsv1.ReplicaSetStatus{
 		Replicas:             count2,
 		AvailableReplicas:    count2,
 		ReadyReplicas:        count2,
 		FullyLabeledReplicas: count2,
 	})
 
-	_, err = clientset.AppsV1().ReplicaSets(testNamespace).Create(context.TODO(), replicaSet1, v1.CreateOptions{})
+	_, err = clientset.AppsV1().ReplicaSets(testutils.TestNamespace).Create(context.TODO(), replicaSet1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake replicaSet: %v", err)
 	}
 
-	_, err = clientset.AppsV1().ReplicaSets(testNamespace).Create(context.TODO(), replicaSet2, v1.CreateOptions{})
+	_, err = clientset.AppsV1().ReplicaSets(testutils.TestNamespace).Create(context.TODO(), replicaSet2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake replicaSet: %v", err)
 	}
@@ -73,7 +74,7 @@ func TestProcessNamespaceReplicaSets(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"ReplicaSet": {"test-replicaSet2"},
 		},
 	}
@@ -92,16 +93,16 @@ func TestFilterDeploymentOwnedReplicaSets(t *testing.T) {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	// Create a deployment
-	deployment := CreateTestDeployment(testNamespace, "test-deployment", 1, AppLabels)
-	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment, v1.CreateOptions{})
+	deployment := testutils.CreateTestDeployment(testutils.TestNamespace, "test-deployment", 1, testutils.AppLabels)
+	_, err = clientset.AppsV1().Deployments(testutils.TestNamespace).Create(context.TODO(), deployment, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake deployment: %v", err)
 	}
@@ -110,7 +111,7 @@ func TestFilterDeploymentOwnedReplicaSets(t *testing.T) {
 	var count int32 = 0
 
 	// ReplicaSet owned by deployment
-	ownedRS := CreateTestReplicaSet(testNamespace, "owned-rs", &count, &appsv1.ReplicaSetStatus{
+	ownedRS := testutils.CreateTestReplicaSet(testutils.TestNamespace, "owned-rs", &count, &appsv1.ReplicaSetStatus{
 		Replicas:             count,
 		AvailableReplicas:    count,
 		ReadyReplicas:        count,
@@ -125,26 +126,26 @@ func TestFilterDeploymentOwnedReplicaSets(t *testing.T) {
 	}
 
 	// Standalone ReplicaSet
-	standaloneRS := CreateTestReplicaSet(testNamespace, "standalone-rs", &count, &appsv1.ReplicaSetStatus{
+	standaloneRS := testutils.CreateTestReplicaSet(testutils.TestNamespace, "standalone-rs", &count, &appsv1.ReplicaSetStatus{
 		Replicas:             count,
 		AvailableReplicas:    count,
 		ReadyReplicas:        count,
 		FullyLabeledReplicas: count,
 	})
 
-	_, err = clientset.AppsV1().ReplicaSets(testNamespace).Create(context.TODO(), ownedRS, v1.CreateOptions{})
+	_, err = clientset.AppsV1().ReplicaSets(testutils.TestNamespace).Create(context.TODO(), ownedRS, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake replicaSet: %v", err)
 	}
 
-	_, err = clientset.AppsV1().ReplicaSets(testNamespace).Create(context.TODO(), standaloneRS, v1.CreateOptions{})
+	_, err = clientset.AppsV1().ReplicaSets(testutils.TestNamespace).Create(context.TODO(), standaloneRS, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake replicaSet: %v", err)
 	}
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
-	unusedWithoutFilter, err := processNamespaceReplicaSets(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
+	unusedWithoutFilter, err := processNamespaceReplicaSets(clientset, testutils.TestNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused replica sets: %v", err)
 	}
@@ -155,7 +156,7 @@ func TestFilterDeploymentOwnedReplicaSets(t *testing.T) {
 
 	// Test with filter - should return only standalone
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
-	unusedWithFilter, err := processNamespaceReplicaSets(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
+	unusedWithFilter, err := processNamespaceReplicaSets(clientset, testutils.TestNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused replica sets: %v", err)
 	}

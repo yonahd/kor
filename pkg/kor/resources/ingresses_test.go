@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -11,54 +11,56 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/apis/meta/v1"
+	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/kubernetes/scheme"
 	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestIngresses(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
-	service1 := CreateTestService(testNamespace, "my-service-1")
+	service1 := testutils.CreateTestService(testutils.TestNamespace, "my-service-1")
 
-	_, err = clientset.CoreV1().Services(testNamespace).Create(context.TODO(), service1, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Services(testutils.TestNamespace).Create(context.TODO(), service1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Service", err)
 	}
 
-	ingress1 := CreateTestIngress(testNamespace, "test-ingress-1", "my-service-1", "test-secret", AppLabels)
-	_, err = clientset.NetworkingV1().Ingresses(testNamespace).Create(context.TODO(), ingress1, v1.CreateOptions{})
+	ingress1 := testutils.CreateTestIngress(testutils.TestNamespace, "test-ingress-1", "my-service-1", "test-secret", testutils.AppLabels)
+	_, err = clientset.NetworkingV1().Ingresses(testutils.TestNamespace).Create(context.TODO(), ingress1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Ingress", err)
 	}
 
-	ingress2 := CreateTestIngress(testNamespace, "test-ingress-2", "my-service-2", "test-secret", AppLabels)
-	_, err = clientset.NetworkingV1().Ingresses(testNamespace).Create(context.TODO(), ingress2, v1.CreateOptions{})
+	ingress2 := testutils.CreateTestIngress(testutils.TestNamespace, "test-ingress-2", "my-service-2", "test-secret", testutils.AppLabels)
+	_, err = clientset.NetworkingV1().Ingresses(testutils.TestNamespace).Create(context.TODO(), ingress2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Ingress", err)
 	}
 
-	ingress3 := CreateTestIngress(testNamespace, "test-ingress-3", "my-service-2", "test-secret", UsedLabels)
-	_, err = clientset.NetworkingV1().Ingresses(testNamespace).Create(context.TODO(), ingress3, v1.CreateOptions{})
+	ingress3 := testutils.CreateTestIngress(testutils.TestNamespace, "test-ingress-3", "my-service-2", "test-secret", testutils.UsedLabels)
+	_, err = clientset.NetworkingV1().Ingresses(testutils.TestNamespace).Create(context.TODO(), ingress3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Ingress", err)
 	}
 
-	ingress4 := CreateTestIngress(testNamespace, "test-ingress-4", "my-service-1", "test-secret", UnusedLabels)
-	_, err = clientset.NetworkingV1().Ingresses(testNamespace).Create(context.TODO(), ingress4, v1.CreateOptions{})
+	ingress4 := testutils.CreateTestIngress(testutils.TestNamespace, "test-ingress-4", "my-service-1", "test-secret", testutils.UnusedLabels)
+	_, err = clientset.NetworkingV1().Ingresses(testutils.TestNamespace).Create(context.TODO(), ingress4, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Ingress", err)
 	}
@@ -70,15 +72,15 @@ func createTestIngressesWithOwnerReferences(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	// Ingress with ownerReferences (should be ignored when --ignore-owner-references is true)
-	ingressWithOwner := CreateTestIngress(testNamespace, "test-ingress-with-owner", "non-existing-service", "test-secret", AppLabels)
+	ingressWithOwner := testutils.CreateTestIngress(testutils.TestNamespace, "test-ingress-with-owner", "non-existing-service", "test-secret", testutils.AppLabels)
 	ingressWithOwner.OwnerReferences = []v1.OwnerReference{
 		{
 			APIVersion: "networking.k8s.io/v1",
@@ -87,14 +89,14 @@ func createTestIngressesWithOwnerReferences(t *testing.T) *fake.Clientset {
 			UID:        "test-uid",
 		},
 	}
-	_, err = clientset.NetworkingV1().Ingresses(testNamespace).Create(context.TODO(), ingressWithOwner, v1.CreateOptions{})
+	_, err = clientset.NetworkingV1().Ingresses(testutils.TestNamespace).Create(context.TODO(), ingressWithOwner, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake Ingress with ownerReferences: %v", err)
 	}
 
 	// Ingress without ownerReferences (should be included)
-	ingressWithoutOwner := CreateTestIngress(testNamespace, "test-ingress-without-owner", "non-existing-service", "test-secret", AppLabels)
-	_, err = clientset.NetworkingV1().Ingresses(testNamespace).Create(context.TODO(), ingressWithoutOwner, v1.CreateOptions{})
+	ingressWithoutOwner := testutils.CreateTestIngress(testutils.TestNamespace, "test-ingress-without-owner", "non-existing-service", "test-secret", testutils.AppLabels)
+	_, err = clientset.NetworkingV1().Ingresses(testutils.TestNamespace).Create(context.TODO(), ingressWithoutOwner, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake Ingress without ownerReferences: %v", err)
 	}
@@ -105,7 +107,7 @@ func createTestIngressesWithOwnerReferences(t *testing.T) *fake.Clientset {
 func TestRetrieveUsedIngress(t *testing.T) {
 	clientset := createTestIngresses(t)
 
-	usedIngresses, err := retrieveUsedIngress(clientset, testNamespace, &filters.Options{})
+	usedIngresses, err := retrieveUsedIngress(clientset, testutils.TestNamespace, &filters.Options{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -114,15 +116,15 @@ func TestRetrieveUsedIngress(t *testing.T) {
 		t.Errorf("Expected 2 used Ingress objects, got %d", len(usedIngresses))
 	}
 
-	if !contains(usedIngresses, "test-ingress-1") {
+	if !core.Contains(usedIngresses, "test-ingress-1") {
 		t.Error("Expected specific Ingress objects in the list")
 	}
 }
 
 func TestProcessNamespaceIngressesWithValidDefaultBackend(t *testing.T) {
-	service := CreateTestService(testNamespace, "default-service")
+	service := testutils.CreateTestService(testutils.TestNamespace, "default-service")
 	service.Spec.Ports = []corev1.ServicePort{{Port: 80}}
-	ingress := CreateTestIngress(testNamespace, "test-ingress", "missing-service", "test-secret", AppLabels)
+	ingress := testutils.CreateTestIngress(testutils.TestNamespace, "test-ingress", "missing-service", "test-secret", testutils.AppLabels)
 	path := &ingress.Spec.Rules[0].HTTP.Paths[0]
 	pathType := networkingv1.PathTypePrefix
 	path.PathType = &pathType
@@ -131,7 +133,7 @@ func TestProcessNamespaceIngressesWithValidDefaultBackend(t *testing.T) {
 	ingress.Spec.DefaultBackend.Service.Name = service.Name
 	clientset := fake.NewClientset(service, ingress)
 
-	unused, err := processNamespaceIngresses(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	unused, err := processNamespaceIngresses(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,13 +155,13 @@ func TestProcessNamespaceIngressesServiceLookupError(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ingress := CreateTestIngress(testNamespace, "test-ingress", "missing-service", "test-secret", AppLabels)
+			ingress := testutils.CreateTestIngress(testutils.TestNamespace, "test-ingress", "missing-service", "test-secret", testutils.AppLabels)
 			clientset := fake.NewClientset(ingress)
 			clientset.PrependReactor("get", "services", func(clienttesting.Action) (bool, runtime.Object, error) {
 				return true, nil, tt.err
 			})
 
-			unused, err := processNamespaceIngresses(clientset, testNamespace, &filters.Options{}, common.Opts{})
+			unused, err := processNamespaceIngresses(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -174,7 +176,7 @@ func TestProcessNamespaceIngressesWithOwnerReferences(t *testing.T) {
 	clientset := createTestIngressesWithOwnerReferences(t)
 
 	// Test with --ignore-owner-references=false (default behavior)
-	unusedIngresses, err := processNamespaceIngresses(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	unusedIngresses, err := processNamespaceIngresses(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -185,7 +187,7 @@ func TestProcessNamespaceIngressesWithOwnerReferences(t *testing.T) {
 	}
 
 	// Test with --ignore-owner-references=true
-	unusedIngresses, err = processNamespaceIngresses(clientset, testNamespace, &filters.Options{IgnoreOwnerReferences: true}, common.Opts{})
+	unusedIngresses, err = processNamespaceIngresses(clientset, testutils.TestNamespace, &filters.Options{IgnoreOwnerReferences: true}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -218,7 +220,7 @@ func TestGetUnusedIngressesStructured(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"Ingress": {
 				"test-ingress-2",
 				"test-ingress-4",
@@ -255,7 +257,7 @@ func TestGetUnusedIngressesStructuredWithOwnerReferences(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"Ingress": {
 				"test-ingress-without-owner",
 			},

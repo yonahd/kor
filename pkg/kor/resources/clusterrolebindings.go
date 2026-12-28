@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
@@ -31,7 +32,7 @@ func isUsingValidServiceAccountClusterScoped(ctx context.Context, subjects []v1.
 			return true // At least one ServiceAccount exists
 		}
 		// Only NotFound proves the service account is missing, so do not report the ClusterRoleBinding on other errors.
-		if !isMissing(err) {
+		if !core.IsMissing(err) {
 			fmt.Fprintf(os.Stderr, "Warning: failed to get ServiceAccount %s/%s, assuming it exists: %v\n", subject.Namespace, subject.Name, err)
 			return true
 		}
@@ -39,15 +40,15 @@ func isUsingValidServiceAccountClusterScoped(ctx context.Context, subjects []v1.
 	return false // No ServiceAccounts exist
 }
 
-func validateClusterRoleReference(crb v1.ClusterRoleBinding, clusterRoleNames sets.Set[string]) *ResourceInfo {
+func validateClusterRoleReference(crb v1.ClusterRoleBinding, clusterRoleNames sets.Set[string]) *core.ResourceInfo {
 	if crb.RoleRef.Kind == "ClusterRole" && !clusterRoleNames.Has(crb.RoleRef.Name) {
-		return &ResourceInfo{Name: crb.Name, Reason: "ClusterRoleBinding references a non-existing ClusterRole"}
+		return &core.ResourceInfo{Name: crb.Name, Reason: "ClusterRoleBinding references a non-existing ClusterRole"}
 	}
 
 	return nil
 }
 
-func processClusterRoleBindings(clientset kubernetes.Interface, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processClusterRoleBindings(clientset kubernetes.Interface, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	clusterRoleBindingsList, err := clientset.RbacV1().ClusterRoleBindings().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
@@ -58,12 +59,12 @@ func processClusterRoleBindings(clientset kubernetes.Interface, filterOpts *filt
 		return nil, err
 	}
 
-	config, err := unmarshalConfig(clusterRoleBindingsConfig)
+	config, err := core.UnmarshalConfig(clusterRoleBindingsConfig)
 	if err != nil {
 		return nil, err
 	}
 
-	unused, err := findUnused(clusterRoleBindingsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionClusterRoleBindings}, func(crb *v1.ClusterRoleBinding) (string, bool, error) {
+	unused, err := core.FindUnused(clusterRoleBindingsList.Items, core.CommonChecks{FilterOpts: filterOpts, Exceptions: config.ExceptionClusterRoleBindings}, func(crb *v1.ClusterRoleBinding) (string, bool, error) {
 		if clusterRoleReferenceIssue := validateClusterRoleReference(*crb, clusterRoleNames); clusterRoleReferenceIssue != nil {
 			return clusterRoleReferenceIssue.Reason, true, nil
 		}
@@ -80,10 +81,10 @@ func processClusterRoleBindings(clientset kubernetes.Interface, filterOpts *filt
 		return nil, err
 	}
 
-	return deleteUnused("ClusterRoleBinding", unused, clientset, "", filterOpts, opts), nil
+	return core.DeleteUnused("ClusterRoleBinding", unused, clientset, "", filterOpts, opts), nil
 }
 
 func GetUnusedClusterRoleBindings(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
 	unused, err := processClusterRoleBindings(clientset, filterOpts, opts)
-	return formatClusterScoped("ClusterRoleBinding", unused, err, outputFormat, opts)
+	return core.FormatClusterScoped("ClusterRoleBinding", unused, err, outputFormat, opts)
 }

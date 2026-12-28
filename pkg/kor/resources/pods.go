@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	corev1 "k8s.io/api/core/v1"
@@ -6,16 +6,17 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-func processNamespacePods(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespacePods(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	podsList, err := clientset.CoreV1().Pods(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	unused, err := findUnused(podsList.Items, commonChecks{filterOpts: filterOpts}, func(pod *corev1.Pod) (string, bool, error) {
+	unused, err := core.FindUnused(podsList.Items, core.CommonChecks{FilterOpts: filterOpts}, func(pod *corev1.Pod) (string, bool, error) {
 		if pod.Status.Phase != corev1.PodFailed {
 			return "", false, nil
 		}
@@ -33,9 +34,9 @@ func processNamespacePods(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	return deleteUnused("Pod", unused, clientset, namespace, filterOpts, opts), nil
+	return core.DeleteUnused("Pod", unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedPods(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Pod", processNamespacePods, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedNamespaced("Pod", processNamespacePods, filterOpts, clientset, outputFormat, opts)
 }

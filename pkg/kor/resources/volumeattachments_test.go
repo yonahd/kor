@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -18,46 +18,47 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestVolumeAttachments(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	// Create a valid node
-	_, err := clientset.CoreV1().Nodes().Create(context.TODO(), CreateTestNode("node-1"), v1.CreateOptions{})
+	_, err := clientset.CoreV1().Nodes().Create(context.TODO(), testutils.CreateTestNode("node-1"), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating node: %v", err)
 	}
 
 	// Create a valid PV
-	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("pv-1", "", map[string]string{}, ""), v1.CreateOptions{})
+	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), testutils.CreateTestPv("pv-1", "", map[string]string{}, ""), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating PV: %v", err)
 	}
 
 	// Create a valid CSIDriver
-	_, err = clientset.StorageV1().CSIDrivers().Create(context.TODO(), CreateTestCSIDriver("csi-driver-1"), v1.CreateOptions{})
+	_, err = clientset.StorageV1().CSIDrivers().Create(context.TODO(), testutils.CreateTestCSIDriver("csi-driver-1"), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating CSIDriver: %v", err)
 	}
 
 	// Create VolumeAttachments
-	_, err = clientset.StorageV1().VolumeAttachments().Create(context.TODO(), CreateTestVolumeAttachment("va-1", "csi-driver-1", "node-1", "pv-1"), v1.CreateOptions{})
+	_, err = clientset.StorageV1().VolumeAttachments().Create(context.TODO(), testutils.CreateTestVolumeAttachment("va-1", "csi-driver-1", "node-1", "pv-1"), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating VolumeAttachment %s: %v", "va-1", err)
 	}
 
-	_, err = clientset.StorageV1().VolumeAttachments().Create(context.TODO(), CreateTestVolumeAttachment("va-2", "csi-driver-1", "node-1", "pv-unknown"), v1.CreateOptions{})
+	_, err = clientset.StorageV1().VolumeAttachments().Create(context.TODO(), testutils.CreateTestVolumeAttachment("va-2", "csi-driver-1", "node-1", "pv-unknown"), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating VolumeAttachment %s: %v", "va-2", err)
 	}
 
-	_, err = clientset.StorageV1().VolumeAttachments().Create(context.TODO(), CreateTestVolumeAttachment("va-3", "csi-driver-1", "node-unknown", "pv-1"), v1.CreateOptions{})
+	_, err = clientset.StorageV1().VolumeAttachments().Create(context.TODO(), testutils.CreateTestVolumeAttachment("va-3", "csi-driver-1", "node-unknown", "pv-1"), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating VolumeAttachment %s: %v", "va-3", err)
 	}
 
-	_, err = clientset.StorageV1().VolumeAttachments().Create(context.TODO(), CreateTestVolumeAttachment("va-4", "csi-driver-unknown", "node-1", "pv-1"), v1.CreateOptions{})
+	_, err = clientset.StorageV1().VolumeAttachments().Create(context.TODO(), testutils.CreateTestVolumeAttachment("va-4", "csi-driver-unknown", "node-1", "pv-1"), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating VolumeAttachment %s: %v", "va-4", err)
 	}
@@ -152,26 +153,26 @@ func TestFilterOwnerReferencedVolumeAttachments(t *testing.T) {
 	clientset := fake.NewClientset()
 
 	// Create a valid node
-	_, err := clientset.CoreV1().Nodes().Create(context.TODO(), CreateTestNode("node-1"), v1.CreateOptions{})
+	_, err := clientset.CoreV1().Nodes().Create(context.TODO(), testutils.CreateTestNode("node-1"), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating node: %v", err)
 	}
 
 	// Create a valid PV
-	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("pv-1", "", map[string]string{}, ""), v1.CreateOptions{})
+	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), testutils.CreateTestPv("pv-1", "", map[string]string{}, ""), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating PV: %v", err)
 	}
 
 	// Create a valid CSIDriver
-	_, err = clientset.StorageV1().CSIDrivers().Create(context.TODO(), CreateTestCSIDriver("csi-driver-1"), v1.CreateOptions{})
+	_, err = clientset.StorageV1().CSIDrivers().Create(context.TODO(), testutils.CreateTestCSIDriver("csi-driver-1"), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating CSIDriver: %v", err)
 	}
 
 	// Create two VolumeAttachments - one owned by another resource, one standalone
 	// VolumeAttachment owned by another resource (with invalid PV to make it unused)
-	ownedVA := CreateTestVolumeAttachment("owned-va", "csi-driver-1", "node-1", "invalid-pv")
+	ownedVA := testutils.CreateTestVolumeAttachment("owned-va", "csi-driver-1", "node-1", "invalid-pv")
 	// Add owner reference to another resource
 	ownedVA.OwnerReferences = []v1.OwnerReference{
 		{
@@ -181,7 +182,7 @@ func TestFilterOwnerReferencedVolumeAttachments(t *testing.T) {
 	}
 
 	// Standalone VolumeAttachment (with invalid PV to make it unused)
-	standaloneVA := CreateTestVolumeAttachment("standalone-va", "csi-driver-1", "node-1", "invalid-pv")
+	standaloneVA := testutils.CreateTestVolumeAttachment("standalone-va", "csi-driver-1", "node-1", "invalid-pv")
 
 	_, err = clientset.StorageV1().VolumeAttachments().Create(context.TODO(), ownedVA, v1.CreateOptions{})
 	if err != nil {

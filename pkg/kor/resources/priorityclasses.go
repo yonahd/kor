@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
@@ -36,13 +37,13 @@ func retrieveUsedPriorityClasses(ctx context.Context, clientset kubernetes.Inter
 	return usedPriorityClasses, nil
 }
 
-func processPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
+func processPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ([]core.ResourceInfo, error) {
 	pcs, err := clientset.SchedulingV1().PriorityClasses().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	config, err := unmarshalConfig(priorityClassesConfig)
+	config, err := core.UnmarshalConfig(priorityClassesConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +51,7 @@ func processPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.
 	// Skip global default PriorityClasses as they are used by pods without explicit priority class
 	items := slices.DeleteFunc(pcs.Items, func(pc schedulingv1.PriorityClass) bool { return pc.GlobalDefault })
 
-	priorityClassNames, unusedPriorityClasses, err := splitCandidates(items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionPriorityClasses})
+	priorityClassNames, unusedPriorityClasses, err := core.SplitCandidates(items, core.CommonChecks{FilterOpts: filterOpts, Exceptions: config.ExceptionPriorityClasses})
 	if err != nil {
 		return nil, err
 	}
@@ -60,9 +61,9 @@ func processPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.
 		return nil, err
 	}
 
-	return append(unusedPriorityClasses, unreferenced(usedPriorityClasses, priorityClassNames, "Not in Use")...), nil
+	return append(unusedPriorityClasses, core.Unreferenced(usedPriorityClasses, priorityClassNames, "Not in Use")...), nil
 }
 
 func GetUnusedPriorityClasses(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedClusterScoped("PriorityClass", processPriorityClasses, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedClusterScoped("PriorityClass", processPriorityClasses, filterOpts, clientset, outputFormat, opts)
 }

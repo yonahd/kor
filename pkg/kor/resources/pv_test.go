@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -11,30 +11,31 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestPvs(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
-	pv1 := CreateTestPv("test-pv1", "Bound", AppLabels, "test-sc1")
+	pv1 := testutils.CreateTestPv("test-pv1", "Bound", testutils.AppLabels, "test-sc1")
 	_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "PV", err)
 	}
 
-	pv2 := CreateTestPv("test-pv2", "Available", AppLabels, "test-sc1")
+	pv2 := testutils.CreateTestPv("test-pv2", "Available", testutils.AppLabels, "test-sc1")
 	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "PV", err)
 	}
 
-	pv3 := CreateTestPv("test-pv3", "Bound", UsedLabels, "test-sc1")
+	pv3 := testutils.CreateTestPv("test-pv3", "Bound", testutils.UsedLabels, "test-sc1")
 	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "PV", err)
 	}
 
-	pv4 := CreateTestPv("test-pv4", "Available", UnusedLabels, "test-sc1")
+	pv4 := testutils.CreateTestPv("test-pv4", "Available", testutils.UnusedLabels, "test-sc1")
 	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv4, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "PV", err)

@@ -18,4 +18,6 @@ type Opts struct {
 	Timeout time.Duration
 
 	NotReadyThreshold time.Duration
+	// IncludeCRDs adds CRD-backed resources (such as ServiceMonitors) to the "all" results.
+	IncludeCRDs bool
 }

@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
@@ -80,30 +81,30 @@ func retrieveUsedCM(ctx context.Context, clientset kubernetes.Interface, namespa
 	return volumesCM, envCM, envFromCM, envFromInitContainerCM, nil
 }
 
-func retrieveConfigMapNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
+func retrieveConfigMapNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []core.ResourceInfo, error) {
 	configmaps, err := clientset.CoreV1().ConfigMaps(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
 
-	config, err := unmarshalConfig(configMapsConfig)
+	config, err := core.UnmarshalConfig(configMapsConfig)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return splitCandidates(configmaps.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionConfigMaps})
+	return core.SplitCandidates(configmaps.Items, core.CommonChecks{FilterOpts: filterOpts, Exceptions: config.ExceptionConfigMaps})
 }
 
-func processNamespaceCM(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespaceCM(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	volumesCM, envCM, envFromCM, envFromInitContainerCM, err := retrieveUsedCM(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
 
-	volumesCM = RemoveDuplicatesAndSort(volumesCM)
-	envCM = RemoveDuplicatesAndSort(envCM)
-	envFromCM = RemoveDuplicatesAndSort(envFromCM)
-	envFromInitContainerCM = RemoveDuplicatesAndSort(envFromInitContainerCM)
+	volumesCM = core.RemoveDuplicatesAndSort(volumesCM)
+	envCM = core.RemoveDuplicatesAndSort(envCM)
+	envFromCM = core.RemoveDuplicatesAndSort(envFromCM)
+	envFromInitContainerCM = core.RemoveDuplicatesAndSort(envFromInitContainerCM)
 
 	configMapNames, unusedConfigmapNames, err := retrieveConfigMapNames(clientset, namespace, filterOpts)
 	if err != nil {
@@ -122,12 +123,12 @@ func processNamespaceCM(clientset kubernetes.Interface, namespace string, filter
 		usedConfigMaps = append(usedConfigMaps, slice...)
 	}
 
-	diff := unreferenced(usedConfigMaps, configMapNames, "ConfigMap is not used in any pod or container")
+	diff := core.Unreferenced(usedConfigMaps, configMapNames, "ConfigMap is not used in any pod or container")
 	diff = append(diff, unusedConfigmapNames...)
 
-	return deleteUnused("ConfigMap", diff, clientset, namespace, filterOpts, opts), nil
+	return core.DeleteUnused("ConfigMap", diff, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedConfigmaps(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("ConfigMap", processNamespaceCM, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedNamespaced("ConfigMap", processNamespaceCM, filterOpts, clientset, outputFormat, opts)
 }

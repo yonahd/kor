@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -11,24 +11,25 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
 //go:embed exceptions/pdbs/pdbs.json
 var pdbsConfig []byte
 
-func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	pdbs, err := clientset.PolicyV1().PodDisruptionBudgets(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	config, err := unmarshalConfig(pdbsConfig)
+	config, err := core.UnmarshalConfig(pdbsConfig)
 	if err != nil {
 		return nil, err
 	}
 
-	unused, err := findUnused(pdbs.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionPdbs, exceptionsFirst: true}, func(pdb *policyv1.PodDisruptionBudget) (string, bool, error) {
+	unused, err := core.FindUnused(pdbs.Items, core.CommonChecks{FilterOpts: filterOpts, Exceptions: config.ExceptionPdbs, ExceptionsFirst: true}, func(pdb *policyv1.PodDisruptionBudget) (string, bool, error) {
 		selector := pdb.Spec.Selector
 
 		// In policy/v1 a nil selector matches no pods, while an empty one matches all of them
@@ -58,7 +59,7 @@ func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	return deleteUnused("Pdb", unused, clientset, namespace, filterOpts, opts), nil
+	return core.DeleteUnused("Pdb", unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func validateRunningPods(ctx context.Context, clientset kubernetes.Interface, namespace string) (bool, error) {
@@ -128,5 +129,5 @@ func validateMatchingWorkloads(ctx context.Context, clientset kubernetes.Interfa
 }
 
 func GetUnusedPdbs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Pdb", processNamespacePdbs, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedNamespaced("Pdb", processNamespacePdbs, filterOpts, clientset, outputFormat, opts)
 }

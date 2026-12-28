@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	_ "embed"
@@ -10,24 +10,25 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
 //go:embed exceptions/jobs/jobs.json
 var jobsConfig []byte
 
-func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	jobsList, err := clientset.BatchV1().Jobs(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	config, err := unmarshalConfig(jobsConfig)
+	config, err := core.UnmarshalConfig(jobsConfig)
 	if err != nil {
 		return nil, err
 	}
 
-	unused, err := findUnused(jobsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionJobs, reportMarkedOwned: true}, func(job *batchv1.Job) (string, bool, error) {
+	unused, err := core.FindUnused(jobsList.Items, core.CommonChecks{FilterOpts: filterOpts, Exceptions: config.ExceptionJobs, ReportMarkedOwned: true}, func(job *batchv1.Job) (string, bool, error) {
 		// if the job has completionTime and succeeded count greater than zero, think the job is completed
 		if job.Status.CompletionTime != nil && job.Status.Succeeded > 0 {
 			return "Job has completed", true, nil
@@ -51,9 +52,9 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	return deleteUnused("Job", unused, clientset, namespace, filterOpts, opts), nil
+	return core.DeleteUnused("Job", unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedJobs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Job", processNamespaceJobs, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedNamespaced("Job", processNamespaceJobs, filterOpts, clientset, outputFormat, opts)
 }

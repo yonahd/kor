@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
@@ -144,37 +145,37 @@ func existingClusterRoleNamesOnce(ctx context.Context, clientset kubernetes.Inte
 	})
 }
 
-func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
+func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []core.ResourceInfo, error) {
 	clusterRoles, err := existingClusterRoles(filterOpts.RequestContext(), clientset)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	config, err := unmarshalConfig(clusterRolesConfig)
+	config, err := core.UnmarshalConfig(clusterRolesConfig)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return splitCandidates(clusterRoles, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionClusterRoles})
+	return core.SplitCandidates(clusterRoles, core.CommonChecks{FilterOpts: filterOpts, Exceptions: config.ExceptionClusterRoles})
 }
 
-func processClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
+func processClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Options) ([]core.ResourceInfo, error) {
 	usedClusterRoles, err := retrieveUsedClusterRoles(clientset, filterOpts)
 	if err != nil {
 		return nil, err
 	}
 
-	usedClusterRoles = RemoveDuplicatesAndSort(usedClusterRoles)
+	usedClusterRoles = core.RemoveDuplicatesAndSort(usedClusterRoles)
 
 	clusterRoleNames, unusedClusterRoles, err := retrieveClusterRoleNames(clientset, filterOpts)
 	if err != nil {
 		return nil, err
 	}
 
-	diff := unreferenced(usedClusterRoles, clusterRoleNames, "ClusterRole is not used by any RoleBinding or ClusterRoleBinding")
+	diff := core.Unreferenced(usedClusterRoles, clusterRoleNames, "ClusterRole is not used by any RoleBinding or ClusterRoleBinding")
 	return append(diff, unusedClusterRoles...), nil
 }
 
 func GetUnusedClusterRoles(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedClusterScoped("ClusterRole", processClusterRoles, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedClusterScoped("ClusterRole", processClusterRoles, filterOpts, clientset, outputFormat, opts)
 }

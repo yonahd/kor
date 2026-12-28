@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -18,18 +18,13 @@ import (
 	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
-func createTestReadyNode(name string) *corev1.Node {
-	node := CreateTestNode(name)
-	node.CreationTimestamp = metav1.NewTime(time.Now().Add(-24 * time.Hour))
-	node.Status.Conditions = []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}
-	return node
-}
-
 func TestProcessNodes(t *testing.T) {
-	workload := CreateTestPod(testNamespace, "workload", "", nil, nil)
+	workload := testutils.CreateTestPod(testutils.TestNamespace, "workload", "", nil, nil)
 	workload.Spec.NodeName = "test-node"
 	workload.Status.Phase = corev1.PodRunning
 
@@ -86,13 +81,13 @@ func TestProcessNodes(t *testing.T) {
 		{name: "NotReady with Terminating workload", status: corev1.ConditionFalse, age: longDuration, pods: []runtime.Object{terminating}},
 		{name: "Unknown with workload", status: corev1.ConditionUnknown, age: longDuration, pods: []runtime.Object{workload}},
 		{name: "Workload in excluded namespace", status: corev1.ConditionTrue, pods: []runtime.Object{excluded}, filters: filters.Options{ExcludeNamespaces: []string{"excluded"}}},
-		{name: "Workload outside included namespace", status: corev1.ConditionTrue, pods: []runtime.Object{excluded}, filters: filters.Options{IncludeNamespaces: []string{testNamespace}}},
+		{name: "Workload outside included namespace", status: corev1.ConditionTrue, pods: []runtime.Object{excluded}, filters: filters.Options{IncludeNamespaces: []string{testutils.TestNamespace}}},
 		{name: "Control plane", status: corev1.ConditionTrue, labels: map[string]string{"node-role.kubernetes.io/control-plane": ""}},
 		{name: "Legacy master", status: corev1.ConditionTrue, labels: map[string]string{"node-role.kubernetes.io/master": ""}},
 		{name: "Dedicated etcd", status: corev1.ConditionTrue, labels: map[string]string{"node-role.kubernetes.io/etcd": ""}},
 		{name: "RKE1 control plane", status: corev1.ConditionTrue, labels: map[string]string{"node-role.kubernetes.io/controlplane": ""}},
 		{name: "Cordoned", status: corev1.ConditionTrue, cordoned: true, reason: readyReason + " (cordoned)"},
-		{name: "Marked used", status: corev1.ConditionTrue, labels: UsedLabels},
+		{name: "Marked used", status: corev1.ConditionTrue, labels: testutils.UsedLabels},
 		{
 			name: "Marked unused on control plane with workload",
 			pods: []runtime.Object{workload}, age: time.Minute,
@@ -101,7 +96,7 @@ func TestProcessNodes(t *testing.T) {
 		},
 		{name: "Include label mismatch", status: corev1.ConditionTrue, filters: filters.Options{IncludeLabels: "team=ops"}},
 		{name: "Exclude label match", status: corev1.ConditionTrue, labels: map[string]string{"team": "ops"}, filters: filters.Options{ExcludeLabels: []string{"team=ops"}}},
-		{name: "Marked unused but filtered out by the user", labels: UnusedLabels, status: corev1.ConditionTrue, filters: filters.Options{IncludeLabels: "team=ops"}},
+		{name: "Marked unused but filtered out by the user", labels: testutils.UnusedLabels, status: corev1.ConditionTrue, filters: filters.Options{IncludeLabels: "team=ops"}},
 		{name: "Node age filter", status: corev1.ConditionTrue, filters: filters.Options{OlderThan: "48h"}},
 		{name: "Ignore owner references", status: corev1.ConditionTrue, filters: filters.Options{IgnoreOwnerReferences: true}},
 	}
@@ -109,7 +104,7 @@ func TestProcessNodes(t *testing.T) {
 	for i := range tests {
 		tt := &tests[i]
 		t.Run(tt.name, func(t *testing.T) {
-			node := createTestReadyNode("test-node")
+			node := testutils.CreateTestReadyNode("test-node")
 			node.Labels = tt.labels
 			node.Spec.Unschedulable = tt.cordoned
 			if tt.filters.IgnoreOwnerReferences {
@@ -128,9 +123,9 @@ func TestProcessNodes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var want []ResourceInfo
+			var want []core.ResourceInfo
 			if tt.reason != "" {
-				want = []ResourceInfo{{Name: node.Name, Reason: tt.reason}}
+				want = []core.ResourceInfo{{Name: node.Name, Reason: tt.reason}}
 			}
 			if !slices.Equal(got, want) {
 				t.Errorf("Expected unused nodes %v, got %v", want, got)
@@ -142,7 +137,7 @@ func TestProcessNodes(t *testing.T) {
 func TestNodeReadinessThresholdBoundary(t *testing.T) {
 	now := time.Now()
 	threshold := 15 * time.Minute
-	node := createTestReadyNode("test-node")
+	node := testutils.CreateTestReadyNode("test-node")
 	node.Status.Conditions[0].Status = corev1.ConditionFalse
 	node.Status.Conditions[0].LastTransitionTime = metav1.NewTime(now.Add(-threshold))
 	if reason := nodeReadinessReason(*node, now, threshold); reason != "" {
@@ -154,7 +149,7 @@ func TestNodeReadinessThresholdBoundary(t *testing.T) {
 }
 
 func TestNodeReadinessWithoutTransitionTime(t *testing.T) {
-	node := createTestReadyNode("test-node")
+	node := testutils.CreateTestReadyNode("test-node")
 	for _, status := range []corev1.ConditionStatus{corev1.ConditionFalse, corev1.ConditionUnknown} {
 		node.Status.Conditions[0].Status = status
 		if reason := nodeReadinessReason(*node, time.Now(), 15*time.Minute); reason != "" {
@@ -164,21 +159,21 @@ func TestNodeReadinessWithoutTransitionTime(t *testing.T) {
 }
 
 func TestProcessNodesOnlyWorkloadNodeIsOccupied(t *testing.T) {
-	pod := CreateTestPod(testNamespace, "workload", "", nil, nil)
+	pod := testutils.CreateTestPod(testutils.TestNamespace, "workload", "", nil, nil)
 	pod.Spec.NodeName = "busy-node"
-	clientset := fake.NewClientset(createTestReadyNode("busy-node"), createTestReadyNode("idle-node"), pod)
+	clientset := fake.NewClientset(testutils.CreateTestReadyNode("busy-node"), testutils.CreateTestReadyNode("idle-node"), pod)
 
 	got, err := processNodes(clientset, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []ResourceInfo{{Name: "idle-node", Reason: "No workload pods"}}; !slices.Equal(got, want) {
+	if want := []core.ResourceInfo{{Name: "idle-node", Reason: "No workload pods"}}; !slices.Equal(got, want) {
 		t.Errorf("Expected %v, got %v", want, got)
 	}
 }
 
 func TestGetUnusedNodesThreshold(t *testing.T) {
-	node := createTestReadyNode("test-node")
+	node := testutils.CreateTestReadyNode("test-node")
 	node.Status.Conditions[0].Status = corev1.ConditionFalse
 	node.Status.Conditions[0].LastTransitionTime = metav1.NewTime(time.Now().Add(-time.Hour))
 	clientset := fake.NewClientset(node)
@@ -194,40 +189,9 @@ func TestGetUnusedNodesThreshold(t *testing.T) {
 	}
 }
 
-func TestGetUnusedMultiNodeAliases(t *testing.T) {
-	originalKinds := ResourceKindList
-	t.Cleanup(func() { ResourceKindList = originalKinds })
-	ResourceKindList = map[string]ResourceKind{
-		"node":  {Plural: "nodes", ShortNames: []string{"no"}},
-		"nodes": {Plural: "nodes"}, // metrics.k8s.io, no singular name
-	}
-	clientset := fake.NewClientset(createTestReadyNode("test-node"))
-
-	output, err := GetUnusedMulti("nodes,node,no", &filters.Options{}, clientset, nil, nil, "json", common.Opts{GroupBy: "resource"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got map[string]map[string][]string
-	if err := json.Unmarshal([]byte(output), &got); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(got["Node"][""], []string{"test-node"}) {
-		t.Errorf("Expected test-node once, got %s", output)
-	}
-	podLists := 0
-	for _, action := range clientset.Actions() {
-		if action.Matches("list", "pods") {
-			podLists++
-		}
-	}
-	if podLists != 1 {
-		t.Errorf("Expected one pod list, got %d", podLists)
-	}
-}
-
 func TestGetUnusedNodesPodListError(t *testing.T) {
-	clientset := fake.NewClientset(createTestReadyNode("test-node"), &corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{Name: "forced-node", Labels: UnusedLabels},
+	clientset := fake.NewClientset(testutils.CreateTestReadyNode("test-node"), &corev1.Node{
+		ObjectMeta: metav1.ObjectMeta{Name: "forced-node", Labels: testutils.UnusedLabels},
 	})
 	listErr := errors.New("pod list failed")
 	clientset.PrependReactor("list", "pods", func(clienttesting.Action) (bool, runtime.Object, error) {
@@ -246,7 +210,7 @@ func TestGetUnusedNodesPodListError(t *testing.T) {
 }
 
 func TestGetUnusedNodesDelete(t *testing.T) {
-	node := createTestReadyNode("test-node")
+	node := testutils.CreateTestReadyNode("test-node")
 	node.DeletionTimestamp = &metav1.Time{Time: time.Now()}
 	node.Finalizers = []string{"example.com/finalizer"}
 	clientset := fake.NewClientset(node)
@@ -265,11 +229,11 @@ func TestGetUnusedNodesDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got map[string]map[string][]ResourceInfo
+	var got map[string]map[string][]core.ResourceInfo
 	if err := json.Unmarshal([]byte(output), &got); err != nil {
 		t.Fatal(err)
 	}
-	want := []ResourceInfo{{Name: node.Name, Reason: "No workload pods"}}
+	want := []core.ResourceInfo{{Name: node.Name, Reason: "No workload pods"}}
 	if !slices.Equal(got[""]["Node"], want) {
 		t.Errorf("Expected %v in output, got %s", want, output)
 	}

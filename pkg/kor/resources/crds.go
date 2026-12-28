@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	_ "embed"
@@ -11,24 +11,25 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
 //go:embed exceptions/crds/crds.json
 var crdsConfig []byte
 
-func processCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
+func processCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, filterOpts *filters.Options) ([]core.ResourceInfo, error) {
 	crds, err := apiExtClient.ApiextensionsV1().CustomResourceDefinitions().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	config, err := unmarshalConfig(crdsConfig)
+	config, err := core.UnmarshalConfig(crdsConfig)
 	if err != nil {
 		return nil, err
 	}
 
-	return findUnused(crds.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionCrds}, func(crd *apiextensionsv1.CustomResourceDefinition) (string, bool, error) {
+	return core.FindUnused(crds.Items, core.CommonChecks{FilterOpts: filterOpts, Exceptions: config.ExceptionCrds}, func(crd *apiextensionsv1.CustomResourceDefinition) (string, bool, error) {
 		// Instead of finding just one served version, iterate over all served versions
 		servedVersions := []string{}
 		for _, v := range crd.Spec.Versions {
@@ -64,5 +65,5 @@ func processCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dy
 
 func GetUnusedCrds(_ *filters.Options, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
 	unused, err := processCrds(apiExtClient, dynamicClient, &filters.Options{})
-	return formatClusterScoped("Crd", unused, err, outputFormat, opts)
+	return core.FormatClusterScoped("Crd", unused, err, outputFormat, opts)
 }

@@ -1,11 +1,11 @@
-package kor
+package core
 
 import (
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-var filter filters.Framework
+var Filter filters.Framework
 
 func init() {
-	filter = filters.NewNormalFramework(filters.NewDefaultRegistry())
+	Filter = filters.NewNormalFramework(filters.NewDefaultRegistry())
 }

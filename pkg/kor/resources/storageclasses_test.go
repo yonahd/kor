@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -10,13 +10,15 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestStorageClass(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
-	sc1 := CreateTestStorageClass("test-sc1", "kor.com")
+	sc1 := testutils.CreateTestStorageClass("test-sc1", "kor.com")
 	_, err := clientset.StorageV1().StorageClasses().Create(context.TODO(), sc1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "StorageClass", err)
@@ -33,7 +35,7 @@ func TestRetrieveUsedStorageClassesFromPVCs(t *testing.T) {
 		t.Errorf("Expected no error, got %v", err)
 	}
 
-	if !contains(usedStorageClasses, "test-sc1") {
+	if !core.Contains(usedStorageClasses, "test-sc1") {
 		t.Errorf("Expected 'test-sc1', got %v", usedStorageClasses)
 	}
 }
@@ -46,7 +48,7 @@ func TestRetrieveUsedStorageClassesFromPVs(t *testing.T) {
 		t.Errorf("Expected no error, got %v", err)
 	}
 
-	if !contains(usedStorageClasses, "test-sc1") {
+	if !core.Contains(usedStorageClasses, "test-sc1") {
 		t.Errorf("Expected 'test-sc1', got %v", usedStorageClasses)
 	}
 }
@@ -105,7 +107,7 @@ func TestFilterOwnerReferencedStorageClasses(t *testing.T) {
 
 	// Create two storage classes - one owned by another resource, one standalone
 	// StorageClass owned by another resource
-	ownedSC := CreateTestStorageClass("owned-sc", "kor.com")
+	ownedSC := testutils.CreateTestStorageClass("owned-sc", "kor.com")
 	// Add owner reference to another resource
 	ownedSC.OwnerReferences = []v1.OwnerReference{
 		{
@@ -115,7 +117,7 @@ func TestFilterOwnerReferencedStorageClasses(t *testing.T) {
 	}
 
 	// Standalone StorageClass
-	standaloneSC := CreateTestStorageClass("standalone-sc", "kor.com")
+	standaloneSC := testutils.CreateTestStorageClass("standalone-sc", "kor.com")
 
 	_, err := clientset.StorageV1().StorageClasses().Create(context.TODO(), ownedSC, v1.CreateOptions{})
 	if err != nil {

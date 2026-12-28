@@ -1,4 +1,4 @@
-package kor
+package core
 
 import (
 	"bytes"
@@ -12,6 +12,7 @@ import (
 	"github.com/jarcoal/httpmock"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func TestGetTableRow(t *testing.T) {
@@ -148,13 +149,13 @@ func TestFormatOutputForResourceEmpty(t *testing.T) {
 func TestFormatOutputAll(t *testing.T) {
 	allDiffs := []ResourceDiff{
 		{
-			resourceType: "ConfigMap",
-			diff:         []ResourceInfo{{Name: "configmap-1", Reason: "unused"}},
+			ResourceType: "ConfigMap",
+			Diff:         []ResourceInfo{{Name: "configmap-1", Reason: "unused"}},
 		},
 	}
 
 	opts := common.Opts{GroupBy: "namespace"}
-	output := FormatOutputAll(testNamespace, allDiffs, opts)
+	output := FormatOutputAll(testutils.TestNamespace, allDiffs, opts)
 	for _, expected := range []string{"test-namespace", "RESOURCE TYPE", "RESOURCE NAME", "configmap-1"} {
 		if !strings.Contains(output, expected) {
 			t.Errorf("Expected output to contain %q, got %s", expected, output)
@@ -164,13 +165,13 @@ func TestFormatOutputAll(t *testing.T) {
 
 func TestFormatOutputAllEmpty(t *testing.T) {
 	opts := common.Opts{GroupBy: "namespace", Verbose: true}
-	output := FormatOutputAll(testNamespace, nil, opts)
+	output := FormatOutputAll(testutils.TestNamespace, nil, opts)
 	if !strings.Contains(output, "No unused resources found in the namespace") {
 		t.Errorf("Expected verbose empty message, got %s", output)
 	}
 
 	opts.Verbose = false
-	if output := FormatOutputAll(testNamespace, nil, opts); output != "" {
+	if output := FormatOutputAll(testutils.TestNamespace, nil, opts); output != "" {
 		t.Errorf("Expected empty output when not verbose, got %s", output)
 	}
 }
@@ -179,7 +180,7 @@ func TestUnusedResourceFormatterTable(t *testing.T) {
 	var outputBuffer bytes.Buffer
 	outputBuffer.WriteString("ConfigMap configmap-1\n")
 
-	output, err := unusedResourceFormatter("table", outputBuffer, common.Opts{}, nil)
+	output, err := UnusedResourceFormatter("table", outputBuffer, common.Opts{}, nil)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -202,7 +203,7 @@ func TestUnusedResourceFormatterTableWithSlackWebhook(t *testing.T) {
 		WebhookURL:  webhookURL,
 		ClusterName: "test-cluster",
 	}
-	output, err := unusedResourceFormatter("table", outputBuffer, opts, nil)
+	output, err := UnusedResourceFormatter("table", outputBuffer, opts, nil)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -231,7 +232,7 @@ func TestUnusedResourceFormatterTableWithSlackAPIError(t *testing.T) {
 		Channel: "test-channel",
 		Token:   "test-token",
 	}
-	_, err := unusedResourceFormatter("table", outputBuffer, opts, nil)
+	_, err := UnusedResourceFormatter("table", outputBuffer, opts, nil)
 	if err == nil {
 		t.Fatalf("Expected error sending to slack, got nil")
 	}
@@ -243,7 +244,7 @@ func TestUnusedResourceFormatterTableWithSlackAPIError(t *testing.T) {
 func TestUnusedResourceFormatterJSONNoReason(t *testing.T) {
 	jsonResponse := []byte(`{"test-namespace":{"ConfigMap":[{"name":"configmap-1","reason":"unused"}]}}`)
 
-	output, err := unusedResourceFormatter("json", bytes.Buffer{}, common.Opts{}, jsonResponse)
+	output, err := UnusedResourceFormatter("json", bytes.Buffer{}, common.Opts{}, jsonResponse)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -266,7 +267,7 @@ func TestUnusedResourceFormatterJSONWithReason(t *testing.T) {
 	jsonResponse := []byte(`{"test-namespace":{"ConfigMap":[{"name":"configmap-1","reason":"unused"}]}}`)
 
 	opts := common.Opts{ShowReason: true}
-	output, err := unusedResourceFormatter("json", bytes.Buffer{}, opts, jsonResponse)
+	output, err := UnusedResourceFormatter("json", bytes.Buffer{}, opts, jsonResponse)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -286,7 +287,7 @@ func TestUnusedResourceFormatterJSONWithReason(t *testing.T) {
 }
 
 func TestUnusedResourceFormatterInvalidJSON(t *testing.T) {
-	_, err := unusedResourceFormatter("json", bytes.Buffer{}, common.Opts{}, []byte("invalid"))
+	_, err := UnusedResourceFormatter("json", bytes.Buffer{}, common.Opts{}, []byte("invalid"))
 	if err == nil {
 		t.Fatalf("Expected error for invalid json, got nil")
 	}
@@ -295,7 +296,7 @@ func TestUnusedResourceFormatterInvalidJSON(t *testing.T) {
 func TestUnusedResourceFormatterYAML(t *testing.T) {
 	jsonResponse := []byte(`{"test-namespace":{"ConfigMap":[{"name":"configmap-1","reason":"unused"}]}}`)
 
-	output, err := unusedResourceFormatter("yaml", bytes.Buffer{}, common.Opts{}, jsonResponse)
+	output, err := UnusedResourceFormatter("yaml", bytes.Buffer{}, common.Opts{}, jsonResponse)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -310,7 +311,7 @@ func TestUnusedResourceFormatterYAMLWithReason(t *testing.T) {
 	jsonResponse := []byte(`{"test-namespace":{"ConfigMap":[{"name":"configmap-1","reason":"unused"}]}}`)
 
 	opts := common.Opts{ShowReason: true}
-	output, err := unusedResourceFormatter("yaml", bytes.Buffer{}, opts, jsonResponse)
+	output, err := UnusedResourceFormatter("yaml", bytes.Buffer{}, opts, jsonResponse)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -322,7 +323,7 @@ func TestUnusedResourceFormatterYAMLWithReason(t *testing.T) {
 }
 
 func TestUnusedResourceFormatterUnsupportedFormat(t *testing.T) {
-	_, err := unusedResourceFormatter("xml", bytes.Buffer{}, common.Opts{}, nil)
+	_, err := UnusedResourceFormatter("xml", bytes.Buffer{}, common.Opts{}, nil)
 	if err == nil {
 		t.Fatalf("Expected error for unsupported format, got nil")
 	}

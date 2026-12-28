@@ -8,32 +8,35 @@ Go CLI (cobra) that finds unused Kubernetes resources. Module: `github.com/yonah
 - `make lint` / `make lint-fix` — golangci-lint (v2 config, `.golangci.yaml`). `gci` enforces import grouping: stdlib, external, then `prefix(github.com/yonahd/kor)`. Put `github.com/yonahd/kor/...` imports in their own group or lint fails.
 - `make test` — `go test -race -coverprofile=coverage.txt -shuffle on ./...` (randomized test order).
 - Single test/package: `go test -run 'TestName' ./pkg/kor/...`
-- Exception JSON helpers (require `jq`): `make sort-exception-files`, `make dedup-exception-files`. CI runs `make validate-exception-sorting` and `make validate-exception-duplications` on PRs touching `pkg/kor/exceptions/**` and will fail if run is skipped.
+- Exception JSON helpers (require `jq`): `make sort-exception-files`, `make dedup-exception-files`. CI runs `make validate-exception-sorting` and `make validate-exception-duplications` on PRs touching `pkg/kor/*/exceptions/**` and will fail if run is skipped.
 
 ## Layout
 
-- `pkg/kor/<resource>s.go` — detection logic: `GetUnusedXxxs(filterOpts, clientset, outputFormat, opts)` → string, backed by `processNamespaceXxx`. Both only hold what is specific to the resource and hand the rest to `pkg/kor/scan.go`.
-- `pkg/kor/scan.go` — shared scan logic: `findUnused` (or `splitCandidates` + `unreferenced` for resources found by references to their name) runs the `commonChecks` on each listed item, `deleteUnused` handles `--delete`, and `getUnusedNamespaced` / `getUnusedClusterScoped` iterate, group and format.
-- `pkg/kor/all.go` (`kor all`), `multi.go` (comma-separated resources), `delete.go`, `formatter.go` (table/json/yaml, `--group-by`).
-- `cmd/kor/<resource>s.go` — `NewXxxCmd(cfg)` returns the cobra command; add it to the list in `New` (`cmd/kor/root.go`), there are no command globals or `init()`s. Global flag values live in `Config` (`cmd/kor/config.go`), which commands may only read inside `Run`. Clients are created inside `Run` via `kor.GetKubeClient` / `GetAPIExtensionsClient` / `GetDynamicClient` (`pkg/kor/kor.go`). In-cluster mode is auto-detected via `/var/run/secrets/kubernetes.io/serviceaccount/token`.
-- `pkg/filters` — filter framework. Default registry has `label`, `age`, `korlabel` filters. `commonChecks` skips resources where `filter.SetObject(obj).Run(filterOpts)` returns true (the global `filter` lives in `pkg/kor/init.go`).
+- `pkg/kor/resources/<resource>s.go` — detection of built-in resources (including CRD definitions): `GetUnusedXxxs(filterOpts, clientset, outputFormat, opts)` → string, backed by `processNamespaceXxx`. Both only hold what is specific to the resource and hand the rest to `pkg/core/scan.go`.
+- `pkg/kor/crds/<resource>s.go` — detection of CRD-backed resources (e.g. ServiceMonitor) through the dynamic client. Only part of `all`/`exporter` with `--include-crds`.
+- `collect.go` in both packages lists the collectors that `all` and `multi` run.
+- `pkg/kor` — `all.go` (`kor all`), `multi.go` (comma-separated resources), `exporter.go`.
+- `pkg/core/scan.go` — shared scan logic: `FindUnused` (or `SplitCandidates` + `Unreferenced` for resources found by references to their name) runs the `CommonChecks` on each listed item, `DeleteUnused` handles `--delete` for built-in resources, and `GetUnusedNamespaced` / `GetUnusedClusterScoped` iterate, group and format.
+- `pkg/core` — shared by both detector packages: `kor.go` (clients, exceptions), `delete.go`, `formatter.go` (table/json/yaml, `--group-by`), `finalizers.go`. Must not import the detector packages, which must not import each other.
+- `cmd/kor/resources` and `cmd/kor/crds` — `NewXxxCmd(cfg)` returns the cobra command; add it to the list in `Commands` (`commands.go` of the package), there are no command globals or `init()`s. Global flag values live in `Config` (`cmd/kor/config`), which commands may only read inside `Run`. Clients are created inside `Run` via `core.GetKubeClient` / `GetAPIExtensionsClient` / `GetDynamicClient` (`pkg/core/kor.go`). In-cluster mode is auto-detected via `/var/run/secrets/kubernetes.io/serviceaccount/token`.
+- `pkg/filters` — filter framework. Default registry has `label`, `age`, `korlabel` filters. `CommonChecks` skips resources where `core.Filter.SetObject(obj).Run(filterOpts)` returns true (the global `Filter` lives in `pkg/core/init.go`).
 
 ## Adding a new resource type
 
-An orphaned-resource addition touches many files; follow `CONTRIBUTING.md` "Repository Structure": detection in `pkg/kor/<r>s.go`, tests in `<r>s_test.go`, a `CreateTestXxx` helper in `pkg/kor/create_test_resources.go`, wiring in `pkg/kor/all.go`, `delete.go`, `multi.go`, a command in `cmd/kor/<r>s.go` registered in `New` (`cmd/kor/root.go`), RBAC in `charts/kor/templates/role.yaml`, and README docs.
+An orphaned-resource addition touches several files; follow `CONTRIBUTING.md` "Repository Structure", which has a list for built-in and one for CRD-backed resources.
 
 ## Exceptions JSON
 
-Each `pkg/kor/exceptions/<r>s/<r>s.json` is embedded via `//go:embed` and follows the `Config`/`ExceptionResource` structs in `pkg/kor/kor.go` (`Namespace`, `ResourceName`, `MatchRegex`). Files must stay sorted by `Namespace` then `ResourceName` — run `make sort-exception-files` before committing.
+Each `pkg/kor/{resources,crds}/exceptions/<r>s/<r>s.json` is embedded via `//go:embed` and follows the `Config`/`ExceptionResource` structs in `pkg/core/kor.go` (`Namespace`, `ResourceName`, `MatchRegex`). Files must stay sorted by `Namespace` then `ResourceName` — run `make sort-exception-files` before committing.
 
 ## Labels
 
 - `kor/used=true` — resource is skipped (handled by the `korlabel` filter).
-- `kor/used=false` — resource is force-reported as unused with reason "Marked with unused label" (handled by `commonChecks` in `pkg/kor/scan.go`).
+- `kor/used=false` — resource is force-reported as unused with reason "Marked with unused label" (handled by `CommonChecks` in `pkg/core/scan.go`).
 
 ## Tests
 
-Unit tests use `k8s.io/client-go/kubernetes/fake` — no cluster or kubeconfig needed. Shared test helpers/vars (`CreateTestXxx`, `testNamespace`, `AppLabels`, `UsedLabels`, `UnusedLabels`) come from `pkg/kor/create_test_resources.go`. Note: some test files (e.g. `configmaps_test.go`) contain an `init()` that replaces `scheme.Scheme`. Slack notifier tests use `httpmock` (`pkg/utils/slack_test.go`).
+Unit tests use `k8s.io/client-go/kubernetes/fake` — no cluster or kubeconfig needed. Shared test helpers/vars (`CreateTestXxx`, `TestNamespace`, `AppLabels`, `UsedLabels`, `UnusedLabels`) come from `pkg/testutils`. Note: some test files (e.g. `configmaps_test.go`) contain an `init()` that replaces `scheme.Scheme`. Slack notifier tests use `httpmock` (`pkg/utils/slack_test.go`).
 
 ## Chart changes
 

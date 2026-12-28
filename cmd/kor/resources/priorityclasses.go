@@ -1,18 +1,19 @@
-package kor
+package resources
 
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/yonahd/kor/pkg/kor"
+	"github.com/yonahd/kor/cmd/kor/config"
+	"github.com/yonahd/kor/pkg/kor/resources"
 )
 
 // NewPriorityClassCmd returns the command that finds unused priorityClasses.
-func NewPriorityClassCmd(cfg *Config) *cobra.Command {
+func NewPriorityClassCmd(cfg *config.Config) *cobra.Command {
 	return &cobra.Command{
 		Use:     "priorityclass",
 		Aliases: []string{"pc", "priorityclasses"},
 		Short:   "Gets unused priorityClasses",
 		Args:    cobra.NoArgs,
-		Run:     runUnused(cfg, kor.GetUnusedPriorityClasses),
+		Run:     config.RunUnused(cfg, resources.GetUnusedPriorityClasses),
 	}
 }

@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestPvcs(t *testing.T) *fake.Clientset {
@@ -22,49 +23,49 @@ func createTestPvcs(t *testing.T) *fake.Clientset {
 	var volumeList []corev1.Volume
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
-	pvc1 := CreateTestPvc(testNamespace, "test-pvc1", AppLabels, "test-sc1")
-	_, err = clientset.CoreV1().PersistentVolumeClaims(testNamespace).Create(context.TODO(), pvc1, v1.CreateOptions{})
+	pvc1 := testutils.CreateTestPvc(testutils.TestNamespace, "test-pvc1", testutils.AppLabels, "test-sc1")
+	_, err = clientset.CoreV1().PersistentVolumeClaims(testutils.TestNamespace).Create(context.TODO(), pvc1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pvc", err)
 	}
 
-	pvc2 := CreateTestPvc(testNamespace, "test-pvc2", AppLabels, "test-sc1")
-	_, err = clientset.CoreV1().PersistentVolumeClaims(testNamespace).Create(context.TODO(), pvc2, v1.CreateOptions{})
+	pvc2 := testutils.CreateTestPvc(testutils.TestNamespace, "test-pvc2", testutils.AppLabels, "test-sc1")
+	_, err = clientset.CoreV1().PersistentVolumeClaims(testutils.TestNamespace).Create(context.TODO(), pvc2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pvc", err)
 	}
 
-	pvc3 := CreateTestPvc(testNamespace, "test-pvc3", UsedLabels, "test-sc1")
-	_, err = clientset.CoreV1().PersistentVolumeClaims(testNamespace).Create(context.TODO(), pvc3, v1.CreateOptions{})
+	pvc3 := testutils.CreateTestPvc(testutils.TestNamespace, "test-pvc3", testutils.UsedLabels, "test-sc1")
+	_, err = clientset.CoreV1().PersistentVolumeClaims(testutils.TestNamespace).Create(context.TODO(), pvc3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pvc", err)
 	}
 
-	pvc4 := CreateTestPvc(testNamespace, "test-pvc4", UnusedLabels, "test-sc1")
-	_, err = clientset.CoreV1().PersistentVolumeClaims(testNamespace).Create(context.TODO(), pvc4, v1.CreateOptions{})
+	pvc4 := testutils.CreateTestPvc(testutils.TestNamespace, "test-pvc4", testutils.UnusedLabels, "test-sc1")
+	_, err = clientset.CoreV1().PersistentVolumeClaims(testutils.TestNamespace).Create(context.TODO(), pvc4, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pvc", err)
 	}
 
-	testVolume := CreateTestVolume("test-volume", "test-pvc1")
+	testVolume := testutils.CreateTestVolume("test-volume", "test-pvc1")
 	volumeList = append(volumeList, *testVolume)
-	testPod := CreateTestPod(testNamespace, "test-pod", "test-sa", volumeList, AppLabels)
+	testPod := testutils.CreateTestPod(testutils.TestNamespace, "test-pod", "test-sa", volumeList, testutils.AppLabels)
 
-	ephVolume := CreateEphemeralVolumeDefinition("test-ephemeral-volume", "1Gi")
-	testPodWEphemeralStorage := CreateTestPod(testNamespace, "test-pod-ephemeral-storage", "test-sa", []corev1.Volume{*ephVolume}, AppLabels)
+	ephVolume := testutils.CreateEphemeralVolumeDefinition("test-ephemeral-volume", "1Gi")
+	testPodWEphemeralStorage := testutils.CreateTestPod(testutils.TestNamespace, "test-pod-ephemeral-storage", "test-sa", []corev1.Volume{*ephVolume}, testutils.AppLabels)
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), testPod, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), testPod, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pvc", err)
 	}
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), testPodWEphemeralStorage, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), testPodWEphemeralStorage, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pvc", err)
 	}
@@ -74,7 +75,7 @@ func createTestPvcs(t *testing.T) *fake.Clientset {
 
 func TestRetrieveUsedPvcs(t *testing.T) {
 	clientset := createTestPvcs(t)
-	usedPvcs, err := retrieveUsedPvcs(context.Background(), clientset, testNamespace)
+	usedPvcs, err := retrieveUsedPvcs(context.Background(), clientset, testutils.TestNamespace)
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -94,7 +95,7 @@ func TestRetrieveUsedPvcs(t *testing.T) {
 
 func TestProcessNamespacePvcs(t *testing.T) {
 	clientset := createTestPvcs(t)
-	usedPvcs, err := processNamespacePvcs(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	usedPvcs, err := processNamespacePvcs(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -126,7 +127,7 @@ func TestGetUnusedPvcsStructured(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"Pvc": {
 				"test-pvc2",
 				"test-pvc4",
@@ -148,16 +149,16 @@ func TestFilterOwnerReferencedPvcs(t *testing.T) {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	// Create two PVCs - one owned by another resource, one standalone
 	// PVC owned by another resource
-	ownedPvc := CreateTestPvc(testNamespace, "owned-pvc", AppLabels, "test-sc1")
+	ownedPvc := testutils.CreateTestPvc(testutils.TestNamespace, "owned-pvc", testutils.AppLabels, "test-sc1")
 	// Add owner reference to another resource
 	ownedPvc.OwnerReferences = []v1.OwnerReference{
 		{
@@ -167,21 +168,21 @@ func TestFilterOwnerReferencedPvcs(t *testing.T) {
 	}
 
 	// Standalone PVC
-	standalonePvc := CreateTestPvc(testNamespace, "standalone-pvc", AppLabels, "test-sc1")
+	standalonePvc := testutils.CreateTestPvc(testutils.TestNamespace, "standalone-pvc", testutils.AppLabels, "test-sc1")
 
-	_, err = clientset.CoreV1().PersistentVolumeClaims(testNamespace).Create(context.TODO(), ownedPvc, v1.CreateOptions{})
+	_, err = clientset.CoreV1().PersistentVolumeClaims(testutils.TestNamespace).Create(context.TODO(), ownedPvc, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PVC: %v", err)
 	}
 
-	_, err = clientset.CoreV1().PersistentVolumeClaims(testNamespace).Create(context.TODO(), standalonePvc, v1.CreateOptions{})
+	_, err = clientset.CoreV1().PersistentVolumeClaims(testutils.TestNamespace).Create(context.TODO(), standalonePvc, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PVC: %v", err)
 	}
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
-	unusedWithoutFilter, err := processNamespacePvcs(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
+	unusedWithoutFilter, err := processNamespacePvcs(clientset, testutils.TestNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused PVCs: %v", err)
 	}
@@ -192,7 +193,7 @@ func TestFilterOwnerReferencedPvcs(t *testing.T) {
 
 	// Test with filter - should return only standalone
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
-	unusedWithFilter, err := processNamespacePvcs(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
+	unusedWithFilter, err := processNamespacePvcs(clientset, testutils.TestNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused PVCs: %v", err)
 	}

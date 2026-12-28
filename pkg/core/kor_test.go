@@ -1,9 +1,8 @@
-package kor
+package core
 
 import (
 	"os"
 	"reflect"
-	"sort"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -11,25 +10,9 @@ import (
 	fakediscovery "k8s.io/client-go/discovery/fake"
 	"k8s.io/client-go/kubernetes/fake"
 	clienttesting "k8s.io/client-go/testing"
+
+	"github.com/yonahd/kor/pkg/testutils"
 )
-
-func stringSlicesEqual(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-
-	// Sort the slices before comparing
-	sort.Strings(a)
-	sort.Strings(b)
-
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-
-	return true
-}
 
 func TestRemoveDuplicatesAndSort(t *testing.T) {
 	// Test case 1: Test removing duplicates and sorting the slice
@@ -37,7 +20,7 @@ func TestRemoveDuplicatesAndSort(t *testing.T) {
 	expected := []string{"a", "b", "c"}
 	result := RemoveDuplicatesAndSort(slice)
 
-	if !stringSlicesEqual(result, expected) {
+	if !testutils.StringSlicesEqual(result, expected) {
 		t.Errorf("RemoveDuplicatesAndSort failed, expected: %v, got: %v", expected, result)
 	}
 
@@ -46,7 +29,7 @@ func TestRemoveDuplicatesAndSort(t *testing.T) {
 	emptyExpected := []string{}
 	emptyResult := RemoveDuplicatesAndSort(emptySlice)
 
-	if !stringSlicesEqual(emptyResult, emptyExpected) {
+	if !testutils.StringSlicesEqual(emptyResult, emptyExpected) {
 		t.Errorf("RemoveDuplicatesAndSort failed for empty slice, expected: %v, got: %v", emptyExpected, emptyResult)
 	}
 }
@@ -216,7 +199,7 @@ func getFakeExceptions() []ExceptionResource {
 
 func TestResourceExceptionNoRegex(t *testing.T) {
 	exceptions := getFakeExceptions()
-	exceptionFound, err := isResourceException("no-regex", "default", exceptions)
+	exceptionFound, err := IsResourceException("no-regex", "default", exceptions)
 	if err != nil {
 		t.Error(err)
 	}
@@ -227,7 +210,7 @@ func TestResourceExceptionNoRegex(t *testing.T) {
 
 func TestResourceExceptionWithRegexInName(t *testing.T) {
 	exceptions := getFakeExceptions()
-	exceptionFound, err := isResourceException("with-regex-extra-text", "default", exceptions)
+	exceptionFound, err := IsResourceException("with-regex-extra-text", "default", exceptions)
 	if err != nil {
 		t.Error(err)
 	}
@@ -238,7 +221,7 @@ func TestResourceExceptionWithRegexInName(t *testing.T) {
 
 func TestResourceExceptionWithRegexInNamespace(t *testing.T) {
 	exceptions := getFakeExceptions()
-	exceptionFound, err := isResourceException("with-namespace-regex", "default", exceptions)
+	exceptionFound, err := IsResourceException("with-namespace-regex", "default", exceptions)
 	if err != nil {
 		t.Error(err)
 	}
@@ -249,7 +232,7 @@ func TestResourceExceptionWithRegexInNamespace(t *testing.T) {
 
 func TestResourceExceptionWithRegexPrefixInNamespace(t *testing.T) {
 	exceptions := getFakeExceptions()
-	exceptionFound, err := isResourceException("default", "with-namespace-regex-prefix-extra-text", exceptions)
+	exceptionFound, err := IsResourceException("default", "with-namespace-regex-prefix-extra-text", exceptions)
 	if err != nil {
 		t.Error(err)
 	}

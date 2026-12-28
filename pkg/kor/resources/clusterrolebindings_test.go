@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -18,18 +18,20 @@ import (
 	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestClusterRoleBindings(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	// Create another namespace for testing cross-namespace service accounts
@@ -42,8 +44,8 @@ func createTestClusterRoleBindings(t *testing.T) *fake.Clientset {
 	}
 
 	// Create test ClusterRoleBinding with non-existing ClusterRole
-	crb1 := CreateTestClusterRoleBindingRoleRef(
-		testNamespace,
+	crb1 := testutils.CreateTestClusterRoleBindingRoleRef(
+		testutils.TestNamespace,
 		"test-crb1",
 		"sa1",
 		&rbacv1.RoleRef{
@@ -56,14 +58,14 @@ func createTestClusterRoleBindings(t *testing.T) *fake.Clientset {
 	}
 
 	// Create test ClusterRoleBinding with non-existing ServiceAccount
-	testClusterRole := CreateTestClusterRole("existing-cluster-role", AppLabels)
+	testClusterRole := testutils.CreateTestClusterRole("existing-cluster-role", testutils.AppLabels)
 	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), testClusterRole, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "ClusterRole", err)
 	}
 
-	crb2 := CreateTestClusterRoleBindingRoleRef(
-		testNamespace,
+	crb2 := testutils.CreateTestClusterRoleBindingRoleRef(
+		testutils.TestNamespace,
 		"test-crb2",
 		"non-existing-service-account",
 		&rbacv1.RoleRef{
@@ -76,14 +78,14 @@ func createTestClusterRoleBindings(t *testing.T) *fake.Clientset {
 	}
 
 	// Create test ClusterRoleBinding that should NOT be unused (has valid SA and CR)
-	sa3 := CreateTestServiceAccount(testNamespace, "existing-service-account", AppLabels)
-	_, err = clientset.CoreV1().ServiceAccounts(testNamespace).Create(context.TODO(), sa3, v1.CreateOptions{})
+	sa3 := testutils.CreateTestServiceAccount(testutils.TestNamespace, "existing-service-account", testutils.AppLabels)
+	_, err = clientset.CoreV1().ServiceAccounts(testutils.TestNamespace).Create(context.TODO(), sa3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "ServiceAccount", err)
 	}
 
-	crb3 := CreateTestClusterRoleBindingRoleRef(
-		testNamespace,
+	crb3 := testutils.CreateTestClusterRoleBindingRoleRef(
+		testutils.TestNamespace,
 		"test-crb3",
 		"existing-service-account",
 		&rbacv1.RoleRef{
@@ -96,8 +98,8 @@ func createTestClusterRoleBindings(t *testing.T) *fake.Clientset {
 	}
 
 	// Create test ClusterRoleBinding with mixed subjects (one exists, one doesn't)
-	crb4 := CreateTestClusterRoleBindingRoleRef(
-		testNamespace,
+	crb4 := testutils.CreateTestClusterRoleBindingRoleRef(
+		testutils.TestNamespace,
 		"test-crb4",
 		"non-existing-service-account",
 		&rbacv1.RoleRef{
@@ -106,7 +108,7 @@ func createTestClusterRoleBindings(t *testing.T) *fake.Clientset {
 		})
 
 	// Add existing SA to the subjects
-	existingSubject := CreateTestRbacSubject(testNamespace, "existing-service-account")
+	existingSubject := testutils.CreateTestRbacSubject(testutils.TestNamespace, "existing-service-account")
 	crb4.Subjects = append(crb4.Subjects, *existingSubject)
 	_, err = clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), crb4, v1.CreateOptions{})
 	if err != nil {
@@ -114,13 +116,13 @@ func createTestClusterRoleBindings(t *testing.T) *fake.Clientset {
 	}
 
 	// Create ClusterRoleBinding with ServiceAccount from different namespace
-	sa5 := CreateTestServiceAccount("other-namespace", "cross-ns-service-account", AppLabels)
+	sa5 := testutils.CreateTestServiceAccount("other-namespace", "cross-ns-service-account", testutils.AppLabels)
 	_, err = clientset.CoreV1().ServiceAccounts("other-namespace").Create(context.TODO(), sa5, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "ServiceAccount in other-namespace", err)
 	}
 
-	crb5 := CreateTestClusterRoleBindingRoleRef(
+	crb5 := testutils.CreateTestClusterRoleBindingRoleRef(
 		"other-namespace",
 		"test-crb5",
 		"cross-ns-service-account",
@@ -134,8 +136,8 @@ func createTestClusterRoleBindings(t *testing.T) *fake.Clientset {
 	}
 
 	// Create ClusterRoleBinding with kor/used=true (should be filtered out even if unused)
-	crb6 := CreateTestClusterRoleBindingRoleRef(
-		testNamespace,
+	crb6 := testutils.CreateTestClusterRoleBindingRoleRef(
+		testutils.TestNamespace,
 		"test-crb6",
 		"non-existing-service-account-used-true",
 		&rbacv1.RoleRef{
@@ -149,8 +151,8 @@ func createTestClusterRoleBindings(t *testing.T) *fake.Clientset {
 	}
 
 	// Create ClusterRoleBinding with kor/used=false (should be included in unused results)
-	crb7 := CreateTestClusterRoleBindingRoleRef(
-		testNamespace,
+	crb7 := testutils.CreateTestClusterRoleBindingRoleRef(
+		testutils.TestNamespace,
 		"test-crb7",
 		"non-existing-service-account-used-false",
 		&rbacv1.RoleRef{
@@ -215,29 +217,29 @@ func TestProcessClusterRoleBindingsWithMixedSubjects(t *testing.T) {
 
 	// Create a namespace
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	// Create a valid ClusterRole
-	testClusterRole := CreateTestClusterRole("valid-cluster-role", AppLabels)
+	testClusterRole := testutils.CreateTestClusterRole("valid-cluster-role", testutils.AppLabels)
 	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), testClusterRole, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating ClusterRole: %v", err)
 	}
 
 	// Create a valid ServiceAccount
-	sa := CreateTestServiceAccount(testNamespace, "valid-sa", AppLabels)
-	_, err = clientset.CoreV1().ServiceAccounts(testNamespace).Create(context.TODO(), sa, v1.CreateOptions{})
+	sa := testutils.CreateTestServiceAccount(testutils.TestNamespace, "valid-sa", testutils.AppLabels)
+	_, err = clientset.CoreV1().ServiceAccounts(testutils.TestNamespace).Create(context.TODO(), sa, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating ServiceAccount: %v", err)
 	}
 
 	// Create ClusterRoleBinding with mixed subjects (User + ServiceAccount)
-	crb := CreateTestClusterRoleBindingRoleRef(
-		testNamespace,
+	crb := testutils.CreateTestClusterRoleBindingRoleRef(
+		testutils.TestNamespace,
 		"mixed-subjects-crb",
 		"valid-sa",
 		&rbacv1.RoleRef{
@@ -446,17 +448,17 @@ func TestIsUsingValidServiceAccountClusterScoped(t *testing.T) {
 // Filters, exceptions and kor/used labels decide which ClusterRoleBindings are reported, not whether the
 // ClusterRole a ClusterRoleBinding references exists.
 func TestProcessClusterRoleBindingsClusterRoleExistenceIgnoresFilters(t *testing.T) {
-	config, err := unmarshalConfig(clusterRolesConfig)
+	config, err := core.UnmarshalConfig(clusterRolesConfig)
 	if err != nil {
 		t.Fatalf("Error reading ClusterRole exceptions: %v", err)
 	}
-	if excepted, err := isResourceException("view", "", config.ExceptionClusterRoles); err != nil || !excepted {
+	if excepted, err := core.IsResourceException("view", "", config.ExceptionClusterRoles); err != nil || !excepted {
 		t.Fatalf("Expected ClusterRole view to be a built-in exception, got %v (error: %v)", excepted, err)
 	}
 
 	clientset := fake.NewClientset()
 
-	_, err = clientset.CoreV1().ServiceAccounts(testNamespace).Create(context.TODO(), CreateTestServiceAccount(testNamespace, "existing-sa", nil), v1.CreateOptions{})
+	_, err = clientset.CoreV1().ServiceAccounts(testutils.TestNamespace).Create(context.TODO(), testutils.CreateTestServiceAccount(testutils.TestNamespace, "existing-sa", nil), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake ServiceAccount: %v", err)
 	}
@@ -470,7 +472,7 @@ func TestProcessClusterRoleBindingsClusterRoleExistenceIgnoresFilters(t *testing
 		"owned-cluster-role":    nil,
 	}
 	for name, labels := range clusterRoles {
-		clusterRole := CreateTestClusterRole(name, labels)
+		clusterRole := testutils.CreateTestClusterRole(name, labels)
 		if name == "owned-cluster-role" {
 			clusterRole.OwnerReferences = []v1.OwnerReference{{APIVersion: "v1", Kind: "Namespace", Name: "owner", UID: "owner-uid"}}
 		}
@@ -489,7 +491,7 @@ func TestProcessClusterRoleBindingsClusterRoleExistenceIgnoresFilters(t *testing
 		"to-missing-cluster-role":  "missing-cluster-role",
 	}
 	for name, clusterRole := range clusterRoleBindings {
-		clusterRoleBinding := CreateTestClusterRoleBindingRoleRef(testNamespace, name, "existing-sa", CreateTestRoleRefForClusterRole(clusterRole))
+		clusterRoleBinding := testutils.CreateTestClusterRoleBindingRoleRef(testutils.TestNamespace, name, "existing-sa", testutils.CreateTestRoleRefForClusterRole(clusterRole))
 		_, err = clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), clusterRoleBinding, v1.CreateOptions{})
 		if err != nil {
 			t.Fatalf("Error creating fake ClusterRoleBinding %s: %v", name, err)
@@ -531,7 +533,7 @@ func TestProcessClusterRoleBindingsServiceAccountLookupError(t *testing.T) {
 
 	clientset := fake.NewClientset()
 
-	_, err := clientset.RbacV1().ClusterRoles().Create(context.TODO(), CreateTestClusterRole("existing-cluster-role", nil), v1.CreateOptions{})
+	_, err := clientset.RbacV1().ClusterRoles().Create(context.TODO(), testutils.CreateTestClusterRole("existing-cluster-role", nil), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake ClusterRole: %v", err)
 	}
@@ -546,10 +548,10 @@ func TestProcessClusterRoleBindingsServiceAccountLookupError(t *testing.T) {
 
 	clusterRoleBindings := map[string]string{
 		"lookup-forbidden": otherNamespace,
-		"lookup-not-found": testNamespace,
+		"lookup-not-found": testutils.TestNamespace,
 	}
 	for name, namespace := range clusterRoleBindings {
-		clusterRoleBinding := CreateTestClusterRoleBindingRoleRef(namespace, name, "builder", CreateTestRoleRefForClusterRole("existing-cluster-role"))
+		clusterRoleBinding := testutils.CreateTestClusterRoleBindingRoleRef(namespace, name, "builder", testutils.CreateTestRoleRefForClusterRole("existing-cluster-role"))
 		_, err = clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), clusterRoleBinding, v1.CreateOptions{})
 		if err != nil {
 			t.Fatalf("Error creating fake ClusterRoleBinding %s: %v", name, err)
@@ -566,7 +568,7 @@ func TestProcessClusterRoleBindingsServiceAccountLookupError(t *testing.T) {
 		got = append(got, crb.Name)
 	}
 	expected := []string{"lookup-not-found"}
-	if !stringSlicesEqual(got, expected) {
+	if !testutils.StringSlicesEqual(got, expected) {
 		t.Errorf("Expected unused cluster role bindings %v, got %v", expected, got)
 	}
 }
@@ -574,7 +576,7 @@ func TestProcessClusterRoleBindingsServiceAccountLookupError(t *testing.T) {
 func TestProcessClusterRoleBindingsWithoutSubjects(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	_, err := clientset.RbacV1().ClusterRoles().Create(context.TODO(), CreateTestClusterRole("existing-cluster-role", nil), v1.CreateOptions{})
+	_, err := clientset.RbacV1().ClusterRoles().Create(context.TODO(), testutils.CreateTestClusterRole("existing-cluster-role", nil), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake ClusterRole: %v", err)
 	}
@@ -584,7 +586,7 @@ func TestProcessClusterRoleBindingsWithoutSubjects(t *testing.T) {
 		"no-subjects-missing-role": "missing-cluster-role",
 	}
 	for name, clusterRole := range clusterRoleBindings {
-		clusterRoleBinding := CreateTestClusterRoleBindingRoleRef(testNamespace, name, "unused", CreateTestRoleRefForClusterRole(clusterRole))
+		clusterRoleBinding := testutils.CreateTestClusterRoleBindingRoleRef(testutils.TestNamespace, name, "unused", testutils.CreateTestRoleRefForClusterRole(clusterRole))
 		clusterRoleBinding.Subjects = nil
 		_, err = clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), clusterRoleBinding, v1.CreateOptions{})
 		if err != nil {

@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -14,64 +14,66 @@ import (
 	"k8s.io/client-go/kubernetes/scheme"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestConfigmaps(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: metav1.ObjectMeta{Name: testutils.TestNamespace},
 	}, metav1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
-	configmap1 := CreateTestConfigmap(testNamespace, "configmap-1", AppLabels)
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configmap1, metav1.CreateOptions{})
+	configmap1 := testutils.CreateTestConfigmap(testutils.TestNamespace, "configmap-1", testutils.AppLabels)
+	_, err = clientset.CoreV1().ConfigMaps(testutils.TestNamespace).Create(context.TODO(), configmap1, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake configmap: %v", err)
 	}
 
-	configmap2 := CreateTestConfigmap(testNamespace, "configmap-2", AppLabels)
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configmap2, metav1.CreateOptions{})
+	configmap2 := testutils.CreateTestConfigmap(testutils.TestNamespace, "configmap-2", testutils.AppLabels)
+	_, err = clientset.CoreV1().ConfigMaps(testutils.TestNamespace).Create(context.TODO(), configmap2, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake configmap: %v", err)
 	}
 
-	configmap3 := CreateTestConfigmap(testNamespace, "configmap-3", AppLabels)
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configmap3, metav1.CreateOptions{})
+	configmap3 := testutils.CreateTestConfigmap(testutils.TestNamespace, "configmap-3", testutils.AppLabels)
+	_, err = clientset.CoreV1().ConfigMaps(testutils.TestNamespace).Create(context.TODO(), configmap3, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake configmap: %v", err)
 	}
 
-	configmap4 := CreateTestConfigmap(testNamespace, "configmap-4", UsedLabels)
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configmap4, metav1.CreateOptions{})
+	configmap4 := testutils.CreateTestConfigmap(testutils.TestNamespace, "configmap-4", testutils.UsedLabels)
+	_, err = clientset.CoreV1().ConfigMaps(testutils.TestNamespace).Create(context.TODO(), configmap4, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake configmap: %v", err)
 	}
 
-	configmap5 := CreateTestConfigmap(testNamespace, "configmap-5", UnusedLabels)
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configmap5, metav1.CreateOptions{})
+	configmap5 := testutils.CreateTestConfigmap(testutils.TestNamespace, "configmap-5", testutils.UnusedLabels)
+	_, err = clientset.CoreV1().ConfigMaps(testutils.TestNamespace).Create(context.TODO(), configmap5, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake configmap: %v", err)
 	}
 
-	configmap6 := CreateTestConfigmap(testNamespace, "configmap-6", AppLabels)
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configmap6, metav1.CreateOptions{})
+	configmap6 := testutils.CreateTestConfigmap(testutils.TestNamespace, "configmap-6", testutils.AppLabels)
+	_, err = clientset.CoreV1().ConfigMaps(testutils.TestNamespace).Create(context.TODO(), configmap6, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake configmap: %v", err)
 	}
 
-	pod1 := CreateTestPod(testNamespace, "pod-1", "", []corev1.Volume{
+	pod1 := testutils.CreateTestPod(testutils.TestNamespace, "pod-1", "", []corev1.Volume{
 		{
 			Name:         "vol-1",
 			VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{LocalObjectReference: corev1.LocalObjectReference{Name: configmap1.Name}}},
 		},
-	}, AppLabels)
+	}, testutils.AppLabels)
 
-	pod2 := CreateTestPod(testNamespace, "pod-2", "", nil, AppLabels)
+	pod2 := testutils.CreateTestPod(testutils.TestNamespace, "pod-2", "", nil, testutils.AppLabels)
 	pod2.Spec.Containers = []corev1.Container{
 		{
 			Env: []corev1.EnvVar{
@@ -83,7 +85,7 @@ func createTestConfigmaps(t *testing.T) *fake.Clientset {
 		},
 	}
 
-	pod3 := CreateTestPod(testNamespace, "pod-3", "", nil, AppLabels)
+	pod3 := testutils.CreateTestPod(testutils.TestNamespace, "pod-3", "", nil, testutils.AppLabels)
 	pod3.Spec.Containers = []corev1.Container{
 		{
 			EnvFrom: []corev1.EnvFromSource{
@@ -92,7 +94,7 @@ func createTestConfigmaps(t *testing.T) *fake.Clientset {
 		},
 	}
 
-	pod4 := CreateTestPod(testNamespace, "pod-4", "", nil, AppLabels)
+	pod4 := testutils.CreateTestPod(testutils.TestNamespace, "pod-4", "", nil, testutils.AppLabels)
 	pod4.Spec.InitContainers = []corev1.Container{
 		{
 			Env: []corev1.EnvVar{
@@ -104,7 +106,7 @@ func createTestConfigmaps(t *testing.T) *fake.Clientset {
 		},
 	}
 
-	pod5 := CreateTestPod(testNamespace, "pod-5", "", nil, AppLabels)
+	pod5 := testutils.CreateTestPod(testutils.TestNamespace, "pod-5", "", nil, testutils.AppLabels)
 	pod5.Spec.InitContainers = []corev1.Container{
 		{
 			EnvFrom: []corev1.EnvFromSource{
@@ -115,27 +117,27 @@ func createTestConfigmaps(t *testing.T) *fake.Clientset {
 		},
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod1, metav1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod1, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod2, metav1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod2, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod3, metav1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod3, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod4, metav1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod4, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod5, metav1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod5, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
@@ -146,7 +148,7 @@ func createTestConfigmaps(t *testing.T) *fake.Clientset {
 func TestRetrieveConfigMapNames(t *testing.T) {
 	clientset := createTestConfigmaps(t)
 
-	configMapNames, _, err := retrieveConfigMapNames(clientset, testNamespace, &filters.Options{})
+	configMapNames, _, err := retrieveConfigMapNames(clientset, testutils.TestNamespace, &filters.Options{})
 
 	if err != nil {
 		t.Fatalf("Error retrieving configmap names: %v", err)
@@ -166,12 +168,12 @@ func TestRetrieveConfigMapNames(t *testing.T) {
 func TestProcessNamespaceCM(t *testing.T) {
 	clientset := createTestConfigmaps(t)
 
-	diff, err := processNamespaceCM(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	diff, err := processNamespaceCM(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error processing namespace CM: %v", err)
 	}
 
-	unusedConfigmaps := []ResourceInfo{
+	unusedConfigmaps := []core.ResourceInfo{
 		{Name: "configmap-3", Reason: "ConfigMap is not used in any pod or container"},
 		{Name: "configmap-5", Reason: "Marked with unused label"},
 	}
@@ -183,7 +185,7 @@ func TestProcessNamespaceCM(t *testing.T) {
 func TestRetrieveUsedCM(t *testing.T) {
 	clientset := createTestConfigmaps(t)
 
-	volumesCM, envCM, envFromCM, envFromInitContainerCM, err := retrieveUsedCM(context.Background(), clientset, testNamespace)
+	volumesCM, envCM, envFromCM, envFromInitContainerCM, err := retrieveUsedCM(context.Background(), clientset, testutils.TestNamespace)
 
 	if err != nil {
 		t.Fatalf("Error retrieving used ConfigMaps: %v", err)
@@ -215,17 +217,17 @@ func TestRetrieveUsedCM(t *testing.T) {
 func TestProcessNamespaceCMInitContainerVolumeMountName(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	mounted := CreateTestConfigmap(testNamespace, "app-settings", AppLabels)
-	orphan := CreateTestConfigmap(testNamespace, "config", AppLabels)
+	mounted := testutils.CreateTestConfigmap(testutils.TestNamespace, "app-settings", testutils.AppLabels)
+	orphan := testutils.CreateTestConfigmap(testutils.TestNamespace, "config", testutils.AppLabels)
 
-	pod := CreateTestPod(testNamespace, "init-pod", "", []corev1.Volume{
+	pod := testutils.CreateTestPod(testutils.TestNamespace, "init-pod", "", []corev1.Volume{
 		{
 			Name: "config",
 			VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{
 				LocalObjectReference: corev1.LocalObjectReference{Name: mounted.Name},
 			}},
 		},
-	}, AppLabels)
+	}, testutils.AppLabels)
 	pod.Spec.InitContainers = []corev1.Container{
 		{
 			Name:         "init",
@@ -233,35 +235,35 @@ func TestProcessNamespaceCMInitContainerVolumeMountName(t *testing.T) {
 		},
 	}
 
-	if _, err := clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod, metav1.CreateOptions{}); err != nil {
+	if _, err := clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), pod, metav1.CreateOptions{}); err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 	for _, cm := range []*corev1.ConfigMap{mounted, orphan} {
-		if _, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), cm, metav1.CreateOptions{}); err != nil {
+		if _, err := clientset.CoreV1().ConfigMaps(testutils.TestNamespace).Create(context.TODO(), cm, metav1.CreateOptions{}); err != nil {
 			t.Fatalf("Error creating fake configmap: %v", err)
 		}
 	}
 
-	unusedConfigmaps, err := processNamespaceCM(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	unusedConfigmaps, err := processNamespaceCM(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused ConfigMaps: %v", err)
 	}
 
-	if resourceInfoContains(unusedConfigmaps, mounted.Name) {
+	if core.ResourceInfoContains(unusedConfigmaps, mounted.Name) {
 		t.Errorf("Expected %s to be used through the pod volume", mounted.Name)
 	}
-	if !resourceInfoContains(unusedConfigmaps, orphan.Name) {
+	if !core.ResourceInfoContains(unusedConfigmaps, orphan.Name) {
 		t.Errorf("Expected %s to be reported as unused: it only shares its name with an init container volume mount", orphan.Name)
 	}
 }
 
 func TestGetUnusedConfigmapsEphemeralContainerEnv(t *testing.T) {
-	keyRef := CreateTestConfigmap(testNamespace, "debug-key-ref", AppLabels)
+	keyRef := testutils.CreateTestConfigmap(testutils.TestNamespace, "debug-key-ref", testutils.AppLabels)
 	keyRef.Data = map[string]string{"mode": "verbose"}
-	envFrom := CreateTestConfigmap(testNamespace, "debug-env-from", AppLabels)
+	envFrom := testutils.CreateTestConfigmap(testutils.TestNamespace, "debug-env-from", testutils.AppLabels)
 	envFrom.Data = map[string]string{"DEBUG_LEVEL": "1"}
-	orphan := CreateTestConfigmap(testNamespace, "unreferenced", AppLabels)
-	pod := CreateTestPod(testNamespace, "debugged-pod", "", nil, AppLabels)
+	orphan := testutils.CreateTestConfigmap(testutils.TestNamespace, "unreferenced", testutils.AppLabels)
+	pod := testutils.CreateTestPod(testutils.TestNamespace, "debugged-pod", "", nil, testutils.AppLabels)
 	pod.Spec.Containers = []corev1.Container{{Name: "app", Image: "busybox"}}
 	pod.Spec.EphemeralContainers = []corev1.EphemeralContainer{
 		{EphemeralContainerCommon: corev1.EphemeralContainerCommon{
@@ -279,7 +281,7 @@ func TestGetUnusedConfigmapsEphemeralContainerEnv(t *testing.T) {
 			}},
 		}},
 	}
-	clientset := fake.NewClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: testNamespace}}, pod, keyRef, envFrom, orphan)
+	clientset := fake.NewClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: testutils.TestNamespace}}, pod, keyRef, envFrom, orphan)
 
 	output, err := GetUnusedConfigmaps(&filters.Options{}, clientset, "json", common.Opts{GroupBy: "namespace"})
 	if err != nil {
@@ -289,7 +291,7 @@ func TestGetUnusedConfigmapsEphemeralContainerEnv(t *testing.T) {
 	if err := json.Unmarshal([]byte(output), &got); err != nil {
 		t.Fatalf("Error unmarshaling unused ConfigMaps: %v", err)
 	}
-	if unused := got[testNamespace]["ConfigMap"]; !reflect.DeepEqual(unused, []string{orphan.Name}) {
+	if unused := got[testutils.TestNamespace]["ConfigMap"]; !reflect.DeepEqual(unused, []string{orphan.Name}) {
 		t.Errorf("Expected only %s to be unused, got %v", orphan.Name, unused)
 	}
 }
@@ -312,7 +314,7 @@ func TestGetUnusedConfigmapsStructured(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"ConfigMap": {
 				"configmap-3",
 				"configmap-5",
@@ -334,16 +336,16 @@ func TestFilterOwnerReferencedConfigMaps(t *testing.T) {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: metav1.ObjectMeta{Name: testutils.TestNamespace},
 	}, metav1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	// Create two configmaps - one owned by deployment, one standalone
 	// ConfigMap owned by deployment
-	ownedConfigMap := CreateTestConfigmap(testNamespace, "owned-configmap", AppLabels)
+	ownedConfigMap := testutils.CreateTestConfigmap(testutils.TestNamespace, "owned-configmap", testutils.AppLabels)
 	// Add owner reference to deployment
 	ownedConfigMap.OwnerReferences = []metav1.OwnerReference{
 		{
@@ -353,21 +355,21 @@ func TestFilterOwnerReferencedConfigMaps(t *testing.T) {
 	}
 
 	// Standalone ConfigMap
-	standaloneConfigMap := CreateTestConfigmap(testNamespace, "standalone-configmap", AppLabels)
+	standaloneConfigMap := testutils.CreateTestConfigmap(testutils.TestNamespace, "standalone-configmap", testutils.AppLabels)
 
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), ownedConfigMap, metav1.CreateOptions{})
+	_, err = clientset.CoreV1().ConfigMaps(testutils.TestNamespace).Create(context.TODO(), ownedConfigMap, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake configmap: %v", err)
 	}
 
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), standaloneConfigMap, metav1.CreateOptions{})
+	_, err = clientset.CoreV1().ConfigMaps(testutils.TestNamespace).Create(context.TODO(), standaloneConfigMap, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake configmap: %v", err)
 	}
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
-	unusedWithoutFilter, err := processNamespaceCM(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
+	unusedWithoutFilter, err := processNamespaceCM(clientset, testutils.TestNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused configmaps: %v", err)
 	}
@@ -378,7 +380,7 @@ func TestFilterOwnerReferencedConfigMaps(t *testing.T) {
 
 	// Test with filter - should return only standalone
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
-	unusedWithFilter, err := processNamespaceCM(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
+	unusedWithFilter, err := processNamespaceCM(clientset, testutils.TestNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused configmaps: %v", err)
 	}

@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"fmt"
@@ -10,22 +10,23 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
+func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filters.Options) ([]core.ResourceInfo, error) {
 	vaList, err := clientset.StorageV1().VolumeAttachments().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	return findUnused(vaList.Items, commonChecks{filterOpts: filterOpts}, func(va *storagev1.VolumeAttachment) (string, bool, error) {
+	return core.FindUnused(vaList.Items, core.CommonChecks{FilterOpts: filterOpts}, func(va *storagev1.VolumeAttachment) (string, bool, error) {
 		pvName := va.Spec.Source.PersistentVolumeName
 		if pvName == nil || *pvName == "" {
 			return "No PersistentVolume specified in VolumeAttachment", true, nil
 		}
 		if _, err := clientset.CoreV1().PersistentVolumes().Get(filterOpts.RequestContext(), *pvName, metav1.GetOptions{}); err != nil {
-			if isMissing(err) {
+			if core.IsMissing(err) {
 				return fmt.Sprintf("PersistentVolume %s does not exist", *pvName), true, nil
 			}
 			fmt.Fprintf(os.Stderr, "Warning: failed to get PersistentVolume %s, assuming it exists: %v\n", *pvName, err)
@@ -36,7 +37,7 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			return "No node specified in VolumeAttachment", true, nil
 		}
 		if _, err := clientset.CoreV1().Nodes().Get(filterOpts.RequestContext(), nodeName, metav1.GetOptions{}); err != nil {
-			if isMissing(err) {
+			if core.IsMissing(err) {
 				return fmt.Sprintf("Node %s does not exist", nodeName), true, nil
 			}
 			fmt.Fprintf(os.Stderr, "Warning: failed to get Node %s, assuming it exists: %v\n", nodeName, err)
@@ -47,7 +48,7 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			return "No attacher specified in VolumeAttachment", true, nil
 		}
 		if _, err := clientset.StorageV1().CSIDrivers().Get(filterOpts.RequestContext(), attacher, metav1.GetOptions{}); err != nil {
-			if isMissing(err) {
+			if core.IsMissing(err) {
 				return fmt.Sprintf("CSIDriver %s does not exist", attacher), true, nil
 			}
 			fmt.Fprintf(os.Stderr, "Warning: failed to get CSIDriver %s, assuming it exists: %v\n", attacher, err)
@@ -58,5 +59,5 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 }
 
 func GetUnusedVolumeAttachments(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedClusterScoped("VolumeAttachment", processVolumeAttachments, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedClusterScoped("VolumeAttachment", processVolumeAttachments, filterOpts, clientset, outputFormat, opts)
 }

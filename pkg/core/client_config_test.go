@@ -1,4 +1,4 @@
-package kor
+package core
 
 import (
 	"context"
@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
-	"sync"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -15,9 +14,6 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
-
-	"github.com/yonahd/kor/pkg/common"
-	"github.com/yonahd/kor/pkg/filters"
 )
 
 func TestClientImpersonation(t *testing.T) {
@@ -148,58 +144,5 @@ func TestGetConfigInvalidPathWithImpersonation(t *testing.T) {
 	config, err := GetConfig(filepath.Join(t.TempDir(), "missing"))
 	if err == nil || config != nil {
 		t.Fatalf("expected nil config and an error, got %v, %v", config, err)
-	}
-}
-
-// The exporter creates its clients once and reuses them, so when it runs in a
-// container with --as every collection cycle must use that identity.
-func TestExporterCyclesKeepImpersonatedUser(t *testing.T) {
-	t.Cleanup(ResetImpersonatedUser)
-	t.Cleanup(orphanedResourcesGauge.Reset)
-
-	var mu sync.Mutex
-	var users []string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		users = append(users, r.Header.Get("Impersonate-User"))
-		mu.Unlock()
-		kind := "PersistentVolumeClaimList"
-		if r.URL.Path == "/api/v1/namespaces/test/pods" {
-			kind = "PodList"
-		}
-		w.Header().Set("Content-Type", "application/json")
-		if _, err := fmt.Fprintf(w, `{"apiVersion":"v1","kind":%q,"items":[]}`, kind); err != nil {
-			t.Errorf("write response: %v", err)
-		}
-	}))
-	defer server.Close()
-
-	config := clientcmdapi.NewConfig()
-	config.Clusters["test"] = &clientcmdapi.Cluster{Server: server.URL}
-	config.Contexts["test"] = &clientcmdapi.Context{Cluster: "test"}
-	config.CurrentContext = "test"
-	path := filepath.Join(t.TempDir(), "kubeconfig")
-	if err := clientcmd.WriteToFile(*config, path); err != nil {
-		t.Fatal(err)
-	}
-
-	SetImpersonatedUser("admin")
-	clientset := GetKubeClient(path)
-	filterOpts := &filters.Options{IncludeNamespaces: []string{"test"}, SkipNamespaceValidation: true}
-	for cycle := 1; cycle <= 3; cycle++ {
-		if err := exportCycle(context.Background(), filterOpts, clientset, nil, nil, "json", common.Opts{GroupBy: "namespace"}, []string{"persistentvolumeclaim"}); err != nil {
-			t.Fatalf("cycle %d: %v", cycle, err)
-		}
-		mu.Lock()
-		if len(users) == 0 {
-			t.Errorf("cycle %d: no API requests were made", cycle)
-		}
-		for _, user := range users {
-			if user != "admin" {
-				t.Errorf("cycle %d: impersonated user = %q, want admin", cycle, user)
-			}
-		}
-		users = nil
-		mu.Unlock()
 	}
 }

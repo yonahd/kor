@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -15,39 +15,40 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestStatefulSets(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
-	sts1 := CreateTestStatefulSet(testNamespace, "test-sts1", 0, AppLabels)
-	_, err = clientset.AppsV1().StatefulSets(testNamespace).Create(context.TODO(), sts1, v1.CreateOptions{})
+	sts1 := testutils.CreateTestStatefulSet(testutils.TestNamespace, "test-sts1", 0, testutils.AppLabels)
+	_, err = clientset.AppsV1().StatefulSets(testutils.TestNamespace).Create(context.TODO(), sts1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "statefulSet", err)
 	}
 
-	sts2 := CreateTestStatefulSet(testNamespace, "test-sts2", 1, AppLabels)
-	_, err = clientset.AppsV1().StatefulSets(testNamespace).Create(context.TODO(), sts2, v1.CreateOptions{})
+	sts2 := testutils.CreateTestStatefulSet(testutils.TestNamespace, "test-sts2", 1, testutils.AppLabels)
+	_, err = clientset.AppsV1().StatefulSets(testutils.TestNamespace).Create(context.TODO(), sts2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "statefulSet", err)
 	}
 
-	sts3 := CreateTestStatefulSet(testNamespace, "test-sts3", 1, UsedLabels)
-	_, err = clientset.AppsV1().StatefulSets(testNamespace).Create(context.TODO(), sts3, v1.CreateOptions{})
+	sts3 := testutils.CreateTestStatefulSet(testutils.TestNamespace, "test-sts3", 1, testutils.UsedLabels)
+	_, err = clientset.AppsV1().StatefulSets(testutils.TestNamespace).Create(context.TODO(), sts3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "statefulSet", err)
 	}
 
-	sts4 := CreateTestStatefulSet(testNamespace, "test-sts4", 1, UnusedLabels)
-	_, err = clientset.AppsV1().StatefulSets(testNamespace).Create(context.TODO(), sts4, v1.CreateOptions{})
+	sts4 := testutils.CreateTestStatefulSet(testutils.TestNamespace, "test-sts4", 1, testutils.UnusedLabels)
+	_, err = clientset.AppsV1().StatefulSets(testutils.TestNamespace).Create(context.TODO(), sts4, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "statefulSet", err)
 	}
@@ -58,7 +59,7 @@ func createTestStatefulSets(t *testing.T) *fake.Clientset {
 func TestProcessNamespaceStatefulSets(t *testing.T) {
 	clientset := createTestStatefulSets(t)
 
-	statefulSetsWithoutReplicas, err := processNamespaceStatefulSets(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	statefulSetsWithoutReplicas, err := processNamespaceStatefulSets(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -90,7 +91,7 @@ func TestGetUnusedStatefulSetsStructured(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"StatefulSet": {
 				"test-sts1",
 				"test-sts4",

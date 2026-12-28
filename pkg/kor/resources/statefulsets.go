@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	_ "embed"
@@ -8,33 +8,34 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
 //go:embed exceptions/statefulsets/statefulsets.json
 var statefulsetConfig []byte
 
-func processNamespaceStatefulSets(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespaceStatefulSets(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	statefulSetsList, err := clientset.AppsV1().StatefulSets(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	config, err := unmarshalConfig(statefulsetConfig)
+	config, err := core.UnmarshalConfig(statefulsetConfig)
 	if err != nil {
 		return nil, err
 	}
 
-	unused, err := findUnused(statefulSetsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionConfigMaps, exceptionsFirst: true}, func(statefulSet *appsv1.StatefulSet) (string, bool, error) {
+	unused, err := core.FindUnused(statefulSetsList.Items, core.CommonChecks{FilterOpts: filterOpts, Exceptions: config.ExceptionConfigMaps, ExceptionsFirst: true}, func(statefulSet *appsv1.StatefulSet) (string, bool, error) {
 		return "StatefulSet has no replicas", *statefulSet.Spec.Replicas == 0, nil
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	return deleteUnused("StatefulSet", unused, clientset, namespace, filterOpts, opts), nil
+	return core.DeleteUnused("StatefulSet", unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedStatefulSets(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespacedOmitEmpty("StatefulSet", processNamespaceStatefulSets, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedNamespacedOmitEmpty("StatefulSet", processNamespaceStatefulSets, filterOpts, clientset, outputFormat, opts)
 }

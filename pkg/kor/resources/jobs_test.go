@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -16,63 +16,65 @@ import (
 	"k8s.io/client-go/kubernetes/scheme"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestJobs(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
-	job1 := CreateTestJob(testNamespace, "test-job1", &batchv1.JobStatus{
+	job1 := testutils.CreateTestJob(testutils.TestNamespace, "test-job1", &batchv1.JobStatus{
 		Succeeded: 0,
 		Failed:    1,
-	}, AppLabels)
+	}, testutils.AppLabels)
 
-	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job1, v1.CreateOptions{})
+	_, err = clientset.BatchV1().Jobs(testutils.TestNamespace).Create(context.TODO(), job1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake job: %v", err)
 	}
 
-	job2 := CreateTestJob(testNamespace, "test-job2", &batchv1.JobStatus{
+	job2 := testutils.CreateTestJob(testutils.TestNamespace, "test-job2", &batchv1.JobStatus{
 		Succeeded:      1,
 		Failed:         0,
 		CompletionTime: &v1.Time{Time: time.Now()},
-	}, AppLabels)
+	}, testutils.AppLabels)
 
-	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job2, v1.CreateOptions{})
+	_, err = clientset.BatchV1().Jobs(testutils.TestNamespace).Create(context.TODO(), job2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake job: %v", err)
 	}
 
-	job3 := CreateTestJob(testNamespace, "test-job3", &batchv1.JobStatus{
+	job3 := testutils.CreateTestJob(testutils.TestNamespace, "test-job3", &batchv1.JobStatus{
 		Succeeded: 0,
 		Failed:    1,
-	}, UsedLabels)
+	}, testutils.UsedLabels)
 
-	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job3, v1.CreateOptions{})
+	_, err = clientset.BatchV1().Jobs(testutils.TestNamespace).Create(context.TODO(), job3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake job: %v", err)
 	}
 
-	job4 := CreateTestJob(testNamespace, "test-job4", &batchv1.JobStatus{
+	job4 := testutils.CreateTestJob(testutils.TestNamespace, "test-job4", &batchv1.JobStatus{
 		Succeeded:      1,
 		Failed:         0,
 		CompletionTime: &v1.Time{Time: time.Now()},
-	}, UnusedLabels)
+	}, testutils.UnusedLabels)
 
-	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job4, v1.CreateOptions{})
+	_, err = clientset.BatchV1().Jobs(testutils.TestNamespace).Create(context.TODO(), job4, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake job: %v", err)
 	}
 
-	job5 := CreateTestJob(testNamespace, "test-job5", &batchv1.JobStatus{
+	job5 := testutils.CreateTestJob(testutils.TestNamespace, "test-job5", &batchv1.JobStatus{
 		Succeeded: 0,
 		Failed:    1,
 		Conditions: []batchv1.JobCondition{
@@ -83,14 +85,14 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 				Message: "Job has reached the specified backoff limit",
 			},
 		},
-	}, AppLabels)
+	}, testutils.AppLabels)
 
-	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job5, v1.CreateOptions{})
+	_, err = clientset.BatchV1().Jobs(testutils.TestNamespace).Create(context.TODO(), job5, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake job: %v", err)
 	}
 
-	job6 := CreateTestJob(testNamespace, "test-job6", &batchv1.JobStatus{
+	job6 := testutils.CreateTestJob(testutils.TestNamespace, "test-job6", &batchv1.JobStatus{
 		Succeeded: 0,
 		Failed:    1,
 		Conditions: []batchv1.JobCondition{
@@ -101,14 +103,14 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 				Message: "Job was active longer than specified deadline",
 			},
 		},
-	}, AppLabels)
+	}, testutils.AppLabels)
 
-	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job6, v1.CreateOptions{})
+	_, err = clientset.BatchV1().Jobs(testutils.TestNamespace).Create(context.TODO(), job6, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake job: %v", err)
 	}
 
-	job7 := CreateTestJob(testNamespace, "test-job7", &batchv1.JobStatus{
+	job7 := testutils.CreateTestJob(testutils.TestNamespace, "test-job7", &batchv1.JobStatus{
 		Succeeded: 0,
 		Failed:    1,
 		Conditions: []batchv1.JobCondition{
@@ -119,14 +121,14 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 				Message: "Job has failed indexes",
 			},
 		},
-	}, AppLabels)
+	}, testutils.AppLabels)
 
-	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job7, v1.CreateOptions{})
+	_, err = clientset.BatchV1().Jobs(testutils.TestNamespace).Create(context.TODO(), job7, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake job: %v", err)
 	}
 
-	job8 := CreateTestJob(testNamespace, "test-job8", &batchv1.JobStatus{
+	job8 := testutils.CreateTestJob(testutils.TestNamespace, "test-job8", &batchv1.JobStatus{
 		Succeeded: 0,
 		Failed:    1,
 		Conditions: []batchv1.JobCondition{
@@ -137,9 +139,9 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 				Message: "Job suspended",
 			},
 		},
-	}, AppLabels)
+	}, testutils.AppLabels)
 
-	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job8, v1.CreateOptions{})
+	_, err = clientset.BatchV1().Jobs(testutils.TestNamespace).Create(context.TODO(), job8, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake job: %v", err)
 	}
@@ -150,7 +152,7 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 func TestProcessNamespaceJobs(t *testing.T) {
 	clientset := createTestJobs(t)
 
-	unusedJobs, err := processNamespaceJobs(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	unusedJobs, err := processNamespaceJobs(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -186,7 +188,7 @@ func TestGetUnusedJobsStructured(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"Job": {
 				"test-job2",
 				"test-job4",
@@ -212,20 +214,20 @@ func TestFilterCronJobOwnedJobs(t *testing.T) {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	// Create two jobs - one owned by cronjob, one standalone
 	// Job owned by cronjob (completed)
-	ownedJob := CreateTestJob(testNamespace, "cronjob-owned-job", &batchv1.JobStatus{
+	ownedJob := testutils.CreateTestJob(testutils.TestNamespace, "cronjob-owned-job", &batchv1.JobStatus{
 		Succeeded:      1,
 		Failed:         0,
 		CompletionTime: &v1.Time{Time: time.Now()},
-	}, AppLabels)
+	}, testutils.AppLabels)
 	// Add owner reference to cronjob
 	ownedJob.OwnerReferences = []v1.OwnerReference{
 		{
@@ -235,25 +237,25 @@ func TestFilterCronJobOwnedJobs(t *testing.T) {
 	}
 
 	// Standalone Job (completed)
-	standaloneJob := CreateTestJob(testNamespace, "standalone-job", &batchv1.JobStatus{
+	standaloneJob := testutils.CreateTestJob(testutils.TestNamespace, "standalone-job", &batchv1.JobStatus{
 		Succeeded:      1,
 		Failed:         0,
 		CompletionTime: &v1.Time{Time: time.Now()},
-	}, AppLabels)
+	}, testutils.AppLabels)
 
-	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), ownedJob, v1.CreateOptions{})
+	_, err = clientset.BatchV1().Jobs(testutils.TestNamespace).Create(context.TODO(), ownedJob, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake job: %v", err)
 	}
 
-	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), standaloneJob, v1.CreateOptions{})
+	_, err = clientset.BatchV1().Jobs(testutils.TestNamespace).Create(context.TODO(), standaloneJob, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake job: %v", err)
 	}
 
 	// Test without filter - should return both (both are completed)
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
-	unusedWithoutFilter, err := processNamespaceJobs(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
+	unusedWithoutFilter, err := processNamespaceJobs(clientset, testutils.TestNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused jobs: %v", err)
 	}
@@ -264,7 +266,7 @@ func TestFilterCronJobOwnedJobs(t *testing.T) {
 
 	// Test with filter - should return only standalone
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
-	unusedWithFilter, err := processNamespaceJobs(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
+	unusedWithFilter, err := processNamespaceJobs(clientset, testutils.TestNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused jobs: %v", err)
 	}
@@ -290,7 +292,7 @@ func TestResumedJobsAreNotReportedAsSuspended(t *testing.T) {
 	tests := []struct {
 		name     string
 		status   batchv1.JobStatus
-		expected []ResourceInfo
+		expected []core.ResourceInfo
 	}{
 		{
 			name:     "running job that was resumed is in use",
@@ -305,15 +307,15 @@ func TestResumedJobsAreNotReportedAsSuspended(t *testing.T) {
 				Reason:  "BackoffLimitExceeded",
 				Message: "Job has reached the specified backoff limit",
 			}}},
-			expected: []ResourceInfo{{Name: "job", Reason: "Job has reached the specified backoff limit"}},
+			expected: []core.ResourceInfo{{Name: "job", Reason: "Job has reached the specified backoff limit"}},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clientset := fake.NewClientset(CreateTestJob(testNamespace, "job", &tt.status, AppLabels))
+			clientset := fake.NewClientset(testutils.CreateTestJob(testutils.TestNamespace, "job", &tt.status, testutils.AppLabels))
 
-			unused, err := processNamespaceJobs(clientset, testNamespace, &filters.Options{}, common.Opts{})
+			unused, err := processNamespaceJobs(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 			if err != nil {
 				t.Fatalf("Error retrieving unused jobs: %v", err)
 			}

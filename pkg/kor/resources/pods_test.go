@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -19,47 +19,48 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestPods(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
-	pod1 := CreateTestPod(testNamespace, "pod-1", "", nil, AppLabels)
+	pod1 := testutils.CreateTestPod(testutils.TestNamespace, "pod-1", "", nil, testutils.AppLabels)
 	pod1.Status = corev1.PodStatus{
 		Phase:   corev1.PodRunning,
 		Reason:  "",
 		Message: "",
 	}
-	pod2 := CreateTestPod(testNamespace, "pod-2", "", nil, AppLabels)
+	pod2 := testutils.CreateTestPod(testutils.TestNamespace, "pod-2", "", nil, testutils.AppLabels)
 	pod2.Status = corev1.PodStatus{
 		Phase:   corev1.PodFailed,
 		Reason:  "Evicted",
 		Message: "",
 	}
 
-	pod3 := CreateTestPod(testNamespace, "pod-3", "", nil, AppLabels)
+	pod3 := testutils.CreateTestPod(testutils.TestNamespace, "pod-3", "", nil, testutils.AppLabels)
 	pod3.Status = corev1.PodStatus{
 		Phase:   corev1.PodFailed,
 		Reason:  "CrashLoopBackOff",
 		Message: "",
 	}
 
-	pod4 := CreateTestPod(testNamespace, "pod-4", "", nil, AppLabels)
+	pod4 := testutils.CreateTestPod(testutils.TestNamespace, "pod-4", "", nil, testutils.AppLabels)
 	pod4.Status = corev1.PodStatus{
 		Phase:   corev1.PodSucceeded,
 		Reason:  "",
 		Message: "",
 	}
 
-	pod5 := CreateTestPod(testNamespace, "pod-5", "", nil, AppLabels)
+	pod5 := testutils.CreateTestPod(testutils.TestNamespace, "pod-5", "", nil, testutils.AppLabels)
 	pod5.Labels = map[string]string{"kor/used": "true"}
 	pod5.Status = corev1.PodStatus{
 		Phase:   corev1.PodFailed,
@@ -67,7 +68,7 @@ func createTestPods(t *testing.T) *fake.Clientset {
 		Message: "",
 	}
 
-	pod6 := CreateTestPod(testNamespace, "pod-6", "", nil, AppLabels)
+	pod6 := testutils.CreateTestPod(testutils.TestNamespace, "pod-6", "", nil, testutils.AppLabels)
 	pod6.Labels = map[string]string{"kor/used": "false"}
 	pod6.Status = corev1.PodStatus{
 		Phase:   corev1.PodFailed,
@@ -97,7 +98,7 @@ func createTestPods(t *testing.T) *fake.Clientset {
 
 func TestProcessNamespacePods(t *testing.T) {
 	clientset := createTestPods(t)
-	evictedPods, err := processNamespacePods(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	evictedPods, err := processNamespacePods(clientset, testutils.TestNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Unexpected error: %v", err)
 	}
@@ -137,7 +138,7 @@ func TestGetUnusedPodsStructured(t *testing.T) {
 	}
 
 	expectedOutput := map[string]map[string][]string{
-		testNamespace: {
+		testutils.TestNamespace: {
 			"Pod": {
 				"pod-2",
 				"pod-3",
@@ -162,16 +163,16 @@ func TestFilterOwnerReferencedPods(t *testing.T) {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: v1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
 	}, v1.CreateOptions{})
 
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	// Create two pods - one owned by deployment, one standalone
 	// Pod owned by deployment (failed)
-	ownedPod := CreateTestPod(testNamespace, "owned-pod", "", nil, AppLabels)
+	ownedPod := testutils.CreateTestPod(testutils.TestNamespace, "owned-pod", "", nil, testutils.AppLabels)
 	ownedPod.Status = corev1.PodStatus{
 		Phase:   corev1.PodFailed,
 		Reason:  "Evicted",
@@ -186,26 +187,26 @@ func TestFilterOwnerReferencedPods(t *testing.T) {
 	}
 
 	// Standalone Pod (failed)
-	standalonePod := CreateTestPod(testNamespace, "standalone-pod", "", nil, AppLabels)
+	standalonePod := testutils.CreateTestPod(testutils.TestNamespace, "standalone-pod", "", nil, testutils.AppLabels)
 	standalonePod.Status = corev1.PodStatus{
 		Phase:   corev1.PodFailed,
 		Reason:  "Evicted",
 		Message: "",
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), ownedPod, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), ownedPod, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), standalonePod, v1.CreateOptions{})
+	_, err = clientset.CoreV1().Pods(testutils.TestNamespace).Create(context.TODO(), standalonePod, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake pod: %v", err)
 	}
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
-	unusedWithoutFilter, err := processNamespacePods(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
+	unusedWithoutFilter, err := processNamespacePods(clientset, testutils.TestNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused pods: %v", err)
 	}
@@ -216,7 +217,7 @@ func TestFilterOwnerReferencedPods(t *testing.T) {
 
 	// Test with filter - should return only standalone
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
-	unusedWithFilter, err := processNamespacePods(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
+	unusedWithFilter, err := processNamespacePods(clientset, testutils.TestNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused pods: %v", err)
 	}
@@ -254,7 +255,7 @@ func TestProcessNamespacePodsPropagatesCancellation(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := processNamespacePods(clientset, testNamespace, &filters.Options{Context: ctx}, common.Opts{})
+		_, err := processNamespacePods(clientset, testutils.TestNamespace, &filters.Options{Context: ctx}, common.Opts{})
 		done <- err
 	}()
 

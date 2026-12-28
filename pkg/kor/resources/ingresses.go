@@ -1,4 +1,4 @@
-package kor
+package resources
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
 )
 
@@ -19,7 +20,7 @@ func validateServiceBackend(ctx context.Context, clientset kubernetes.Interface,
 		serviceName := backend.Service.Name
 
 		if _, err := clientset.CoreV1().Services(namespace).Get(ctx, serviceName, metav1.GetOptions{}); err != nil {
-			if isMissing(err) {
+			if core.IsMissing(err) {
 				return false
 			}
 			fmt.Fprintf(os.Stderr, "Warning: failed to get Service %s/%s, assuming it exists: %v\n", namespace, serviceName, err)
@@ -37,7 +38,7 @@ func retrieveUsedIngress(clientset kubernetes.Interface, namespace string, filte
 	usedIngresses := []string{}
 
 	for _, ingress := range ingresses.Items {
-		if pass, _ := filter.SetObject(&ingress).Run(filterOpts); pass {
+		if pass, _ := core.Filter.SetObject(&ingress).Run(filterOpts); pass {
 			continue
 		}
 
@@ -69,16 +70,16 @@ func retrieveUsedIngress(clientset kubernetes.Interface, namespace string, filte
 	return usedIngresses, nil
 }
 
-func retrieveIngressNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
+func retrieveIngressNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []core.ResourceInfo, error) {
 	ingresses, err := clientset.NetworkingV1().Ingresses(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return splitCandidates(ingresses.Items, commonChecks{filterOpts: filterOpts})
+	return core.SplitCandidates(ingresses.Items, core.CommonChecks{FilterOpts: filterOpts})
 }
 
-func processNamespaceIngresses(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespaceIngresses(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceInfo, error) {
 	usedIngresses, err := retrieveUsedIngress(clientset, namespace, filterOpts)
 	if err != nil {
 		return nil, err
@@ -88,12 +89,12 @@ func processNamespaceIngresses(clientset kubernetes.Interface, namespace string,
 		return nil, err
 	}
 
-	diff := unreferenced(usedIngresses, ingressNames, "Ingress does not have a valid backend service")
+	diff := core.Unreferenced(usedIngresses, ingressNames, "Ingress does not have a valid backend service")
 	diff = append(diff, unusedIngressNames...)
 
-	return deleteUnused("Ingress", diff, clientset, namespace, filterOpts, opts), nil
+	return core.DeleteUnused("Ingress", diff, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedIngresses(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Ingress", processNamespaceIngresses, filterOpts, clientset, outputFormat, opts)
+	return core.GetUnusedNamespaced("Ingress", processNamespaceIngresses, filterOpts, clientset, outputFormat, opts)
 }
