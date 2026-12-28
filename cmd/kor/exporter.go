@@ -18,6 +18,9 @@ var exporterCmd = &cobra.Command{
 		dynamicClient := kor.GetDynamicClient(kubeconfig)
 		kor.SetNamespacedFlagState(cmd.Flags().Changed("namespaced"))
 		kor.Exporter(filterOptions, clientset, apiExtClient, dynamicClient, "json", opts, resourceList)
+		// The exporter runs until its context is cancelled, so that is a
+		// normal stop rather than an incomplete run.
+		runCtx = nil
 
 	},
 }

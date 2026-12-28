@@ -2,7 +2,9 @@ package kor
 
 import (
 	"context"
+	"errors"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -1082,5 +1084,68 @@ func TestProcessWithDeleteClearsFinalizersOfPendingDeletion(t *testing.T) {
 	}
 	if hasVerb(clientset, "delete") || hasVerb(clientset, "patch") {
 		t.Errorf("Expected no delete or patch call, got actions %v", actionVerbs(clientset))
+	}
+}
+
+func TestDeleteResourceInteractiveStopsWhenContextCancelled(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string // answers written before the prompt blocks
+	}{
+		{name: "at the delete prompt"},
+		{name: "at the flag-as-in-use prompt", input: "n\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			diff := []ResourceInfo{{Name: "configmap-1"}, {Name: "configmap-2"}}
+			clientset := fake.NewClientset(
+				&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "configmap-1", Namespace: testNamespace}},
+				&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "configmap-2", Namespace: testNamespace}},
+			)
+
+			// stdin that never delivers more than the given answers
+			reader, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatalf("Error creating pipe: %v", err)
+			}
+			if _, err := writer.WriteString(c.input); err != nil {
+				t.Fatalf("Error writing stdin: %v", err)
+			}
+			original := os.Stdin
+			os.Stdin = reader
+			t.Cleanup(func() {
+				os.Stdin = original
+				_ = writer.Close()
+				_ = reader.Close()
+			})
+
+			ctx, cancel := context.WithCancel(context.Background())
+			type outcome struct {
+				result []ResourceInfo
+				err    error
+			}
+			done := make(chan outcome, 1)
+			go func() {
+				result, err := DeleteResource(ctx, diff, clientset, testNamespace, "ConfigMap", false)
+				done <- outcome{result, err}
+			}()
+
+			time.Sleep(50 * time.Millisecond) // let it block on the prompt
+			cancel()
+
+			var got outcome
+			select {
+			case got = <-done:
+			case <-time.After(time.Second):
+				t.Fatal("DeleteResource kept waiting for input after the context was cancelled")
+			}
+			if !errors.Is(got.err, context.Canceled) {
+				t.Errorf("Expected context.Canceled, got %v", got.err)
+			}
+			if !reflect.DeepEqual(got.result, diff) {
+				t.Errorf("Expected all entries to be left as reported, got %v", got.result)
+			}
+			assertNoMutation(t, clientset)
+		})
 	}
 }
