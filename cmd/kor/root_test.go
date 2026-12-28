@@ -1,7 +1,9 @@
 package kor
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -45,5 +47,41 @@ func TestShouldSkipKubeInitialization(t *testing.T) {
 func TestExecName(t *testing.T) {
 	if name := execName(); name != "kor" {
 		t.Errorf("Expected kor, got %s", name)
+	}
+}
+
+func TestRunContextTimeout(t *testing.T) {
+	cases := []struct {
+		name         string
+		cmdName      string
+		timeout      time.Duration
+		wantDeadline bool
+	}{
+		{name: "no timeout", cmdName: "configmap", timeout: 0, wantDeadline: false},
+		{name: "timeout on one-shot command", cmdName: "configmap", timeout: time.Minute, wantDeadline: true},
+		{name: "exporter keeps command context", cmdName: exporterCmd.Name(), timeout: time.Minute, wantDeadline: false},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			prevTimeout, prevCancel := opts.Timeout, cancelRunTimeout
+			t.Cleanup(func() {
+				cancelRunTimeout()
+				opts.Timeout, cancelRunTimeout = prevTimeout, prevCancel
+			})
+			opts.Timeout = c.timeout
+
+			cmd := &cobra.Command{Use: c.cmdName}
+			cmd.SetContext(context.Background())
+
+			ctx := runContext(cmd)
+			deadline, ok := ctx.Deadline()
+			if ok != c.wantDeadline {
+				t.Fatalf("Expected deadline %v, got %v", c.wantDeadline, ok)
+			}
+			if ok && time.Until(deadline) > c.timeout {
+				t.Errorf("Expected deadline within %s, got %s", c.timeout, time.Until(deadline))
+			}
+		})
 	}
 }

@@ -1,8 +1,10 @@
 package kor
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	dto "github.com/prometheus/client_model/go"
 
@@ -94,5 +96,40 @@ func TestGetUnusedResourcesSpecific(t *testing.T) {
 	}
 	if !strings.Contains(output, "configmap-1") {
 		t.Errorf("Expected configmap-1 in output, got %s", output)
+	}
+}
+
+func TestCollectCycleTimeoutIsPerCycle(t *testing.T) {
+	clientset := createTestMultiResources(t)
+	filterOpts := &filters.Options{}
+	opts := common.Opts{GroupBy: "namespace", Timeout: time.Minute}
+
+	for cycle := 1; cycle <= 2; cycle++ {
+		output, err := collectCycle(context.Background(), filterOpts, clientset, nil, nil, "json", opts, []string{"configmap"})
+		if err != nil {
+			t.Fatalf("cycle %d: expected no error, got %v", cycle, err)
+		}
+		if !strings.Contains(output, "configmap-1") {
+			t.Errorf("cycle %d: expected configmap-1 in output, got %s", cycle, output)
+		}
+		if _, ok := filterOpts.Context.Deadline(); !ok {
+			t.Errorf("cycle %d: expected a deadline on the cycle context", cycle)
+		}
+		if filterOpts.Context.Err() == nil {
+			t.Errorf("cycle %d: expected the cycle context to be released after the cycle", cycle)
+		}
+	}
+}
+
+func TestCollectCycleWithoutTimeout(t *testing.T) {
+	clientset := createTestMultiResources(t)
+	filterOpts := &filters.Options{}
+	base := context.Background()
+
+	if _, err := collectCycle(base, filterOpts, clientset, nil, nil, "json", common.Opts{GroupBy: "namespace"}, []string{"configmap"}); err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+	if filterOpts.Context != base {
+		t.Errorf("Expected the base context to be used unchanged when no timeout is set")
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -33,7 +32,10 @@ var rootCmd = &cobra.Command{
 	kor can currently discover unused configmaps and secrets`,
 	Args: cobra.MinimumNArgs(1),
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-		filterOptions.Context = cmd.Context()
+		if opts.Timeout < 0 {
+			return fmt.Errorf("--timeout must not be negative, got %s", opts.Timeout)
+		}
+		filterOptions.Context = runContext(cmd)
 		if shouldSkipKubeInitialization(cmd) {
 			return nil
 		}
@@ -93,6 +95,7 @@ func initFlags() {
 	rootCmd.PersistentFlags().BoolVar(&opts.NoInteractive, "no-interactive", false, "Do not prompt for confirmation when deleting resources. Be careful when using this flag!")
 	rootCmd.PersistentFlags().BoolVarP(&opts.Verbose, "verbose", "v", false, "Verbose output (print empty namespaces)")
 	rootCmd.PersistentFlags().StringVar(&opts.GroupBy, "group-by", "namespace", "Group output by (namespace, resource)")
+	rootCmd.PersistentFlags().DurationVar(&opts.Timeout, "timeout", 0, "Maximum time for Kubernetes API calls, e.g. 30s or 5m (0 means no limit). Applies to the whole run, including waiting for --delete confirmation; for the exporter, to each collection cycle")
 	rootCmd.PersistentFlags().BoolVar(&opts.ShowReason, "show-reason", false, "Print reason resource is considered unused")
 }
 
@@ -135,12 +138,30 @@ func ExecuteContext(parent context.Context) {
 		os.Exit(1)
 	}
 	filterOptions.Modify()
-	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
-	defer cancel()
-	if err := rootCmd.ExecuteContext(ctx); err != nil {
+	defer cancelRunTimeout()
+	if err := rootCmd.ExecuteContext(parent); err != nil {
 		fmt.Fprintf(os.Stderr, "Error while executing your CLI '%s'", err)
 		os.Exit(1)
 	}
+}
+
+// cancelRunTimeout releases the deadline set by runContext; a no-op until then.
+var cancelRunTimeout context.CancelFunc = func() {}
+
+// runContext returns the context for Kubernetes API calls of cmd. With
+// --timeout set, one-shot commands get a deadline for the whole run; the
+// exporter is long-running and applies the timeout to each collection cycle
+// itself, so it keeps the undeadlined command context.
+func runContext(cmd *cobra.Command) context.Context {
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if opts.Timeout <= 0 || cmd.Name() == exporterCmd.Name() {
+		return ctx
+	}
+	ctx, cancelRunTimeout = context.WithTimeout(ctx, opts.Timeout)
+	return ctx
 }
 
 func addFilterOptionsFlag(cmd *cobra.Command, opts *filters.Options) {
