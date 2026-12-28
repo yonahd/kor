@@ -257,6 +257,10 @@ func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernet
 		pendingDeletion := stuckObj != nil
 
 		if !noInteractive {
+			// Interrupted: ask nothing more, leave the remaining entries as reported.
+			if err := ctx.Err(); err != nil {
+				return append(deletedDiff, diff[i:]...), err
+			}
 			if pendingDeletion {
 				fmt.Printf("Do you want to remove the finalizers of %s %s in namespace %s so its pending deletion can complete? (Y/N): ", resourceType, resource.Name, namespace)
 			} else {
@@ -275,6 +279,9 @@ func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernet
 			if strings.ToLower(confirmation) != "y" && strings.ToLower(confirmation) != "yes" {
 				deletedDiff = append(deletedDiff, resource)
 
+				if err := ctx.Err(); err != nil {
+					return append(deletedDiff, diff[i+1:]...), err
+				}
 				fmt.Printf("Do you want flag the resource %s %s in namespace %s as In Use? (Y/N): ", resourceType, resource.Name, namespace)
 				inUse, err := readAnswer(ctx)
 				if err != nil {

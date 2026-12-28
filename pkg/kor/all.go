@@ -2,6 +2,7 @@ package kor
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -335,6 +336,15 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 	pvSecrets := persistentVolumeSecretsOnce(filterOpts.RequestContext(), clientset)
 	clusterRoleNames := existingClusterRoleNamesOnce(filterOpts.RequestContext(), clientset)
 
+	// The collectors run in parallel, so letting them delete on their own would
+	// open several confirmation prompts at once, all reading the same stdin.
+	// Interactive deletion waits for the scan and then goes one resource at a time.
+	deleteAfterScan := opts.DeleteFlag && !opts.NoInteractive
+	collectOpts := opts
+	if deleteAfterScan {
+		collectOpts.DeleteFlag = false
+	}
+
 	type namespaceResult struct {
 		namespace string
 		diffs     []ResourceDiff
@@ -345,23 +355,25 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 		ns := namespace
 		namespaceJobs = append(namespaceJobs, func() namespaceResult {
 			resourceDiffs := utils.RunJobs([]func() ResourceDiff{
-				func() ResourceDiff { return getUnusedCMs(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedSVCs(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedSecrets(clientset, ns, pvSecrets, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedServiceAccounts(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedDeployments(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedStatefulSets(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedRoles(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedHpas(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedPvcs(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedPods(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedIngresses(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedPdbs(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedJobs(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedReplicaSets(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedDaemonSets(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedNetworkPolicies(clientset, ns, filterOpts, opts) },
-				func() ResourceDiff { return getUnusedRoleBindings(clientset, ns, clusterRoleNames, filterOpts, opts) },
+				func() ResourceDiff { return getUnusedCMs(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedSVCs(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedSecrets(clientset, ns, pvSecrets, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedServiceAccounts(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedDeployments(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedStatefulSets(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedRoles(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedHpas(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedPvcs(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedPods(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedIngresses(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedPdbs(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedJobs(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedReplicaSets(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedDaemonSets(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedNetworkPolicies(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff {
+					return getUnusedRoleBindings(clientset, ns, clusterRoleNames, filterOpts, collectOpts)
+				},
 			}, maxWorkers, resourceDiffJobPanicHandler)
 
 			return namespaceResult{namespace: ns, diffs: resourceDiffs}
@@ -370,6 +382,9 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 
 	namespaceResults := utils.RunJobs(namespaceJobs, maxWorkers, resourceDiffJobPanicHandler)
 	for _, result := range namespaceResults {
+		if deleteAfterScan {
+			deleteNamespaceDiffs(filterOpts.RequestContext(), clientset, result.namespace, result.diffs, opts)
+		}
 		switch opts.GroupBy {
 		case "namespace":
 			resources[result.namespace] = make(map[string][]ResourceInfo)
@@ -401,6 +416,29 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 	}
 
 	return unusedAllNamespaced, nil
+}
+
+// deleteNamespaceDiffs deletes the resources of one namespace, one kind at a
+// time, and replaces each diff with the outcome. Once ctx ends, the remaining
+// diffs are left as reported.
+func deleteNamespaceDiffs(ctx context.Context, clientset kubernetes.Interface, namespace string, diffs []ResourceDiff, opts common.Opts) {
+	for i, diff := range diffs {
+		if ctx.Err() != nil {
+			return
+		}
+		if len(diff.diff) == 0 {
+			continue
+		}
+		deleteType, deletable := deleteResourceType(ctx, diff.resourceType)
+		if !deletable {
+			fmt.Fprintf(os.Stderr, "Deleting %s is not supported, leaving the entries as reported\n", diff.resourceType)
+			continue
+		}
+		var err error
+		if diffs[i].diff, err = DeleteResource(ctx, diff.diff, clientset, namespace, deleteType, opts.NoInteractive); err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", diff.resourceType, diffs[i].diff, namespace, err)
+		}
+	}
 }
 
 func GetUnusedAllNonNamespaced(filterOpts *filters.Options, clientset kubernetes.Interface, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
