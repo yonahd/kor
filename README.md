@@ -166,6 +166,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
       --slack-auth-token string      Slack auth token to send notifications to, requires --slack-channel to be set
       --slack-channel string         Slack channel to send notifications to, requires --slack-auth-token to be set
       --slack-webhook-url string     Slack webhook URL to send notifications to
+      --timeout duration             Maximum time for Kubernetes API calls, e.g. 30s or 5m (0 means no limit). Applies to the whole run, including waiting for --delete confirmation; for the exporter, to each collection cycle
   -v, --verbose                      Verbose output (print empty namespaces)
 ```
 
