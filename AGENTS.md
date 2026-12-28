@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Go CLI (cobra) that finds unused Kubernetes resources. Module: `github.com/yonahd/kor`. Go directive in `go.mod` pins a specific toolchain (`go 1.26.8`); `GOTOOLCHAIN=auto` picks it up.
+Go CLI (cobra) that finds unused Kubernetes resources. Module: `github.com/yonahd/kor`. The `go` directive in `go.mod` pins the Go version (read it there rather than assuming one); `GOTOOLCHAIN=auto` picks it up.
 
 ## Commands
 
