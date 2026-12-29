@@ -65,8 +65,15 @@ func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filt
 		selector := pdb.Spec.Selector
 		var hasMatchingTemplates, hasMatchingWorkloads bool
 
+		// In policy/v1 a nil selector matches no pods, while an empty one matches all of them
+		if selector == nil {
+			reason := "Pdb has no selector, so it matches no pods"
+			unusedPdbs = append(unusedPdbs, ResourceInfo{Name: pdb.Name, Reason: reason})
+			continue
+		}
+
 		// Validate empty selector
-		if selector == nil || (len(selector.MatchLabels) == 0 && len(selector.MatchExpressions) == 0) {
+		if len(selector.MatchLabels) == 0 && len(selector.MatchExpressions) == 0 {
 			hasRunningPods, err := validateRunningPods(filterOpts.RequestContext(), clientset, namespace)
 			if err != nil {
 				return nil, err

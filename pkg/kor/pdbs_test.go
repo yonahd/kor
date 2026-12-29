@@ -179,6 +179,39 @@ func TestProcessNamespacePdbsMatchExpressions(t *testing.T) {
 	}
 }
 
+func TestProcessNamespacePdbsNilSelector(t *testing.T) {
+	for _, withRunningPod := range []bool{false, true} {
+		t.Run(fmt.Sprintf("running pod %t", withRunningPod), func(t *testing.T) {
+			clientset := fake.NewClientset()
+
+			if withRunningPod {
+				pod := CreateTestPod(testNamespace, "test-pod", "", nil, AppLabels)
+				_, err := clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod, v1.CreateOptions{})
+				if err != nil {
+					t.Fatalf("Error creating fake pod: %v", err)
+				}
+			}
+
+			pdb := CreateTestPdb(testNamespace, "test-pdb", nil, AppLabels)
+			pdb.Spec.Selector = nil
+			_, err := clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb, v1.CreateOptions{})
+			if err != nil {
+				t.Fatalf("Error creating fake pdb: %v", err)
+			}
+
+			unusedPdbs, err := processNamespacePdbs(clientset, testNamespace, &filters.Options{}, common.Opts{})
+			if err != nil {
+				t.Fatalf("Expected no error, got %v", err)
+			}
+
+			expected := []ResourceInfo{{Name: "test-pdb", Reason: "Pdb has no selector, so it matches no pods"}}
+			if !reflect.DeepEqual(unusedPdbs, expected) {
+				t.Errorf("Expected %v, got %v", expected, unusedPdbs)
+			}
+		})
+	}
+}
+
 func TestGetUnusedPdbsStructured(t *testing.T) {
 	clientset := createTestPdbs(t)
 
