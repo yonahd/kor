@@ -80,7 +80,7 @@ func processNamespaceRoles(clientset kubernetes.Interface, namespace string, fil
 		return nil, err
 	}
 
-	diff := unreferenced(usedRoles, roleInfos, "ServiceAccount is not in use")
+	diff := unreferenced(usedRoles, roleInfos, "Role is not in use")
 	diff = append(diff, unusedRoleNames...)
 
 	return deleteUnused("Role", diff, clientset, namespace, filterOpts, opts), nil
