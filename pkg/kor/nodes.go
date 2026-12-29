@@ -1,8 +1,6 @@
 package kor
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -47,36 +45,24 @@ func processNodes(clientset kubernetes.Interface, filterOpts *filters.Options, o
 	}
 
 	now := time.Now()
-	var unusedNodes []ResourceInfo
-	for _, node := range nodes.Items {
-		if filterOpts.IgnoreOwnerReferences && len(node.OwnerReferences) > 0 {
-			continue
-		}
-		if pass, _ := filter.SetObject(&node).Run(filterOpts); pass {
-			continue
-		}
-		if node.Labels["kor/used"] == "false" {
-			unusedNodes = append(unusedNodes, ResourceInfo{Name: node.Name, Reason: "Marked with unused label"})
-			continue
-		}
-
+	checks := commonChecks{filterOpts: filterOpts, ignoreFinalizers: true}
+	return findUnused(nodes.Items, checks, func(node *corev1.Node) (string, bool, error) {
 		_, controlPlane := node.Labels["node-role.kubernetes.io/control-plane"]
 		_, master := node.Labels["node-role.kubernetes.io/master"]
 		_, etcd := node.Labels["node-role.kubernetes.io/etcd"]
 		_, legacyControlPlane := node.Labels["node-role.kubernetes.io/controlplane"]
 		if controlPlane || master || etcd || legacyControlPlane || occupiedNodes.Has(node.Name) {
-			continue
+			return "", false, nil
 		}
-		reason := nodeReadinessReason(node, now, opts.NotReadyThreshold)
+		reason := nodeReadinessReason(*node, now, opts.NotReadyThreshold)
 		if reason == "" {
-			continue
+			return "", false, nil
 		}
 		if node.Spec.Unschedulable {
 			reason += " (cordoned)"
 		}
-		unusedNodes = append(unusedNodes, ResourceInfo{Name: node.Name, Reason: reason})
-	}
-	return unusedNodes, nil
+		return reason, true, nil
+	})
 }
 
 func nodeReadinessReason(node corev1.Node, now time.Time, threshold time.Duration) string {
@@ -114,23 +100,6 @@ func GetUnusedNodes(filterOpts *filters.Options, clientset kubernetes.Interface,
 		fmt.Fprintln(os.Stderr, "Deleting Node is not supported, leaving the entries as reported")
 	}
 	resources := make(map[string]map[string][]ResourceInfo)
-	switch opts.GroupBy {
-	case "namespace":
-		resources[""] = map[string][]ResourceInfo{"Node": diff}
-	case "resource":
-		appendResources(resources, "Node", "", diff)
-	}
-
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	return unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
+	groupResources(resources, "Node", "", diff, opts)
+	return renderResources(resources, outputFormat, opts)
 }

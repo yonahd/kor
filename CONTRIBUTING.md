@@ -49,12 +49,13 @@ As adding new orphaned resources capabilities requires the addition or modificat
 │   ├── create_test_resources.go
 │   ├── delete.go
 │   ├── multi.go
+│   ├── scan.go
 │   ├── <resource>s.go
 │   └── <resource>s_test.go
 └── README.md
 ```
 
-- `pkg/kor/<resource>s.go` - add a new capability to map and manage unused objects of type \<resource>.
+- `pkg/kor/<resource>s.go` - add a new capability to map and manage unused objects of type \<resource>. Only write what is specific to the resource: listing it and deciding whether it is used. The shared functions in `pkg/kor/scan.go` do the rest (filters, exceptions, `kor/used` labels, finalizers, deletion and output), see `pkg/kor/daemonsets.go` for a short example.
 - `pkg/kor/<resource>s_test.go` - add a Go test suite to cover your new methods.
 - `pkg/kor/create_test_resources.go` - create a test resource of type \<resource>.
 - `pkg/kor/all.go` - add your new resource to `kor all` command to map all unused resources.
