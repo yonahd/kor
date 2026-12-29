@@ -1,6 +1,7 @@
 package kor
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
@@ -45,15 +46,17 @@ func TestImpersonationCLI(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var mu sync.Mutex
+			user := tc.user // identity expected by the current CLI run
 			requests := make(map[string]bool)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
 				requests[r.Method+" "+r.URL.Path] = true
+				user := user
 				mu.Unlock()
-				if got := r.Header.Get("Impersonate-User"); got != tc.user {
-					t.Errorf("%s %s: impersonated user = %q, want %q", r.Method, r.URL.Path, got, tc.user)
+				if got := r.Header.Get("Impersonate-User"); got != user {
+					t.Errorf("%s %s: impersonated user = %q, want %q", r.Method, r.URL.Path, got, user)
 				}
-				if tc.user == "" {
+				if user == "" {
 					for key, values := range r.Header {
 						if strings.HasPrefix(key, "Impersonate-") {
 							t.Errorf("%s %s: unexpected impersonation header %s: %v", r.Method, r.URL.Path, key, values)
@@ -112,6 +115,10 @@ func TestImpersonationCLI(t *testing.T) {
 			if err := clientcmd.WriteToFile(*config, path); err != nil {
 				t.Fatal(err)
 			}
+			kubeconfigBefore, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
 
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
@@ -121,22 +128,42 @@ func TestImpersonationCLI(t *testing.T) {
 				args = append(args, "-test.gocoverdir="+coverDir.Value.String())
 			}
 			args = append(args, "--", "pvc", "--kubeconfig", path, "--include-namespaces", "test", "--delete", "--no-interactive")
-			cmd := exec.CommandContext(ctx, os.Args[0], append(args, tc.args...)...)
-			cmd.Env = append(os.Environ(), "KOR_TEST_IMPERSONATION_HELPER=1", "SLACK_WEBHOOK_URL=", "SLACK_AUTH_TOKEN=", "SLACK_CHANNEL=")
-			if output, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("CLI failed: %v\n%s", err, output)
+			run := func(wantUser string, extraArgs ...string) {
+				t.Helper()
+				mu.Lock()
+				user = wantUser
+				clear(requests)
+				mu.Unlock()
+
+				cmd := exec.CommandContext(ctx, os.Args[0], slices.Concat(args, extraArgs)...)
+				cmd.Env = append(os.Environ(), "KOR_TEST_IMPERSONATION_HELPER=1", "SLACK_WEBHOOK_URL=", "SLACK_AUTH_TOKEN=", "SLACK_CHANNEL=")
+				if output, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("CLI failed: %v\n%s", err, output)
+				}
+
+				mu.Lock()
+				defer mu.Unlock()
+				for _, request := range []string{
+					"GET /api", "GET /apis", "GET /api/v1",
+					"GET /api/v1/namespaces/test/persistentvolumeclaims",
+					"DELETE /api/v1/namespaces/test/persistentvolumeclaims/unused",
+				} {
+					if !requests[request] {
+						t.Errorf("missing request: %s", request)
+					}
+				}
 			}
 
-			mu.Lock()
-			defer mu.Unlock()
-			for _, request := range []string{
-				"GET /api", "GET /apis", "GET /api/v1",
-				"GET /api/v1/namespaces/test/persistentvolumeclaims",
-				"DELETE /api/v1/namespaces/test/persistentvolumeclaims/unused",
-			} {
-				if !requests[request] {
-					t.Errorf("missing request: %s", request)
-				}
+			run(tc.user, tc.args...)
+
+			// Like kubectl, --as must not outlive the run it was passed to.
+			run("configured-user")
+			kubeconfigAfter, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(kubeconfigBefore, kubeconfigAfter) {
+				t.Errorf("kubeconfig was modified:\n%s", kubeconfigAfter)
 			}
 		})
 	}
