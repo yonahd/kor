@@ -14,12 +14,12 @@ Go CLI (cobra) that finds unused Kubernetes resources. Module: `github.com/yonah
 
 - `pkg/kor/<resource>s.go` — detection logic: `GetUnusedXxxs(filterOpts, clientset, outputFormat, opts)` → string, backed by `processNamespaceXxx`. Entry points read `filterOpts.Namespaces(clientset)` for ns iteration.
 - `pkg/kor/all.go` (`kor all`), `multi.go` (comma-separated resources), `delete.go`, `formatter.go` (table/json/yaml, `--group-by`).
-- `cmd/kor/<resource>s.go` — cobra command wiring flags to `filters.Options` and `common.Opts`; clients are created inside `Run` via `kor.GetKubeClient` / `GetAPIExtensionsClient` / `GetDynamicClient` (`pkg/kor/kor.go`). In-cluster mode is auto-detected via `/var/run/secrets/kubernetes.io/serviceaccount/token`.
+- `cmd/kor/<resource>s.go` — `NewXxxCmd(cfg)` returns the cobra command; add it to the list in `New` (`cmd/kor/root.go`), there are no command globals or `init()`s. Global flag values live in `Config` (`cmd/kor/config.go`), which commands may only read inside `Run`. Clients are created inside `Run` via `kor.GetKubeClient` / `GetAPIExtensionsClient` / `GetDynamicClient` (`pkg/kor/kor.go`). In-cluster mode is auto-detected via `/var/run/secrets/kubernetes.io/serviceaccount/token`.
 - `pkg/filters` — filter framework. Default registry has `label`, `age`, `korlabel` filters. All retrieve functions skip resources where `filter.SetObject(&obj).Run(filterOpts)` returns true (the global `filter` lives in `pkg/kor/init.go`).
 
 ## Adding a new resource type
 
-An orphaned-resource addition touches many files; follow `CONTRIBUTING.md` "Repository Structure": detection in `pkg/kor/<r>s.go`, tests in `<r>s_test.go`, a `CreateTestXxx` helper in `pkg/kor/create_test_resources.go`, wiring in `pkg/kor/all.go`, `delete.go`, `multi.go`, a command in `cmd/kor/<r>s.go`, RBAC in `charts/kor/templates/role.yaml`, and README docs.
+An orphaned-resource addition touches many files; follow `CONTRIBUTING.md` "Repository Structure": detection in `pkg/kor/<r>s.go`, tests in `<r>s_test.go`, a `CreateTestXxx` helper in `pkg/kor/create_test_resources.go`, wiring in `pkg/kor/all.go`, `delete.go`, `multi.go`, a command in `cmd/kor/<r>s.go` registered in `New` (`cmd/kor/root.go`), RBAC in `charts/kor/templates/role.yaml`, and README docs.
 
 ## Exceptions JSON
 

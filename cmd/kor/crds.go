@@ -1,33 +1,24 @@
 package kor
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
 	"github.com/yonahd/kor/pkg/kor"
-	"github.com/yonahd/kor/pkg/utils"
 )
 
-var crdCmd = &cobra.Command{
-	Use:     "customresourcedefinition",
-	Aliases: []string{"crd", "crds", "customresourcedefinitions"},
-	Short:   "Gets unused crds",
-	Args:    cobra.NoArgs,
-	Run: func(cmd *cobra.Command, args []string) {
-		apiExtClient := kor.GetAPIExtensionsClient(kubeconfig)
-		dynamicClient := kor.GetDynamicClient(kubeconfig)
+// NewCrdCmd returns the command that finds unused crds.
+func NewCrdCmd(cfg *Config) *cobra.Command {
+	return &cobra.Command{
+		Use:     "customresourcedefinition",
+		Aliases: []string{"crd", "crds", "customresourcedefinitions"},
+		Short:   "Gets unused crds",
+		Args:    cobra.NoArgs,
+		Run: func(cmd *cobra.Command, args []string) {
+			apiExtClient := kor.GetAPIExtensionsClient(cfg.Kubeconfig)
+			dynamicClient := kor.GetDynamicClient(cfg.Kubeconfig)
 
-		if response, err := kor.GetUnusedCrds(filterOptions, apiExtClient, dynamicClient, outputFormat, opts); err != nil {
-			fmt.Println(err)
-		} else {
-			utils.PrintLogo(outputFormat, opts.ClusterName)
-			fmt.Println(response)
-		}
-
-	},
-}
-
-func init() {
-	rootCmd.AddCommand(crdCmd)
+			response, err := kor.GetUnusedCrds(&cfg.FilterOptions, apiExtClient, dynamicClient, cfg.OutputFormat, cfg.Opts)
+			cfg.printResponse(response, err)
+		},
+	}
 }

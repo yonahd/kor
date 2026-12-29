@@ -7,26 +7,24 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/yonahd/kor/pkg/kor"
-	"github.com/yonahd/kor/pkg/utils"
 )
 
-var nodeCmd = &cobra.Command{
-	Use:     "node",
-	Aliases: []string{"nodes"},
-	Short:   "Gets unused nodes",
-	Args:    cobra.NoArgs,
-	Run: func(cmd *cobra.Command, args []string) {
-		clientset := kor.GetKubeClient(kubeconfig)
+// NewNodeCmd returns the command that finds unused nodes.
+func NewNodeCmd(cfg *Config) *cobra.Command {
+	return &cobra.Command{
+		Use:     "node",
+		Aliases: []string{"nodes"},
+		Short:   "Gets unused nodes",
+		Args:    cobra.NoArgs,
+		Run: func(cmd *cobra.Command, args []string) {
+			clientset := kor.GetKubeClient(cfg.Kubeconfig)
 
-		if response, err := kor.GetUnusedNodes(filterOptions, clientset, outputFormat, opts); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		} else {
-			utils.PrintLogo(outputFormat, opts.ClusterName)
-			fmt.Println(response)
-		}
-	},
-}
-
-func init() {
-	rootCmd.AddCommand(nodeCmd)
+			response, err := kor.GetUnusedNodes(&cfg.FilterOptions, clientset, cfg.OutputFormat, cfg.Opts)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return
+			}
+			cfg.printResponse(response, nil)
+		},
+	}
 }

@@ -39,7 +39,8 @@ As adding new orphaned resources capabilities requires the addition or modificat
 ├── charts/kor/templates
 │   └── role.yaml
 ├── cmd/kor
-│   └── <resource>s.go
+│   ├── <resource>s.go
+│   └── root.go
 ├── pkg/kor
 │   ├── exceptions
 │   │   └── <resource>s
@@ -60,7 +61,7 @@ As adding new orphaned resources capabilities requires the addition or modificat
 - `pkg/kor/delete.go` - add a deletion functionality to apply on unused instances of type \<resource>.
 - `pkg/kor/multi.go` - allow finding your new resource in a comma-separated query along other resources.
 - `pkg/kor/exceptions/<resource>s/<resource>s.json` - list default unused instances of type \<resource> to avoid false-positive results.
-- `cmd/kor/<resource>s.go` - add your new functionanilities to `kor` command-line.
+- `cmd/kor/<resource>s.go` - add a `New<Resource>Cmd` function that returns the command for your new functionalities, and add it to the list in `New` in `cmd/kor/root.go`.
 - `charts/kor/templates/role.yaml` - grant get/list/watch permissions to the new resource in a namespaces/cluster-scoped level.
 - `README.md` - introduce your added capabilities to `kor`.
 
