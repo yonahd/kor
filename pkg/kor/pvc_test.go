@@ -74,7 +74,7 @@ func createTestPvcs(t *testing.T) *fake.Clientset {
 
 func TestRetrieveUsedPvcs(t *testing.T) {
 	clientset := createTestPvcs(t)
-	usedPvcs, err := retrieveUsedPvcs(clientset, testNamespace)
+	usedPvcs, err := retrieveUsedPvcs(context.Background(), clientset, testNamespace)
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}

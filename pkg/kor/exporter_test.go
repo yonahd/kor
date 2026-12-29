@@ -1,10 +1,19 @@
 package kor
 
 import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
+	"k8s.io/apimachinery/pkg/runtime"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
@@ -94,5 +103,135 @@ func TestGetUnusedResourcesSpecific(t *testing.T) {
 	}
 	if !strings.Contains(output, "configmap-1") {
 		t.Errorf("Expected configmap-1 in output, got %s", output)
+	}
+}
+
+func TestCollectCycleTimeoutIsPerCycle(t *testing.T) {
+	clientset := createTestMultiResources(t)
+	filterOpts := &filters.Options{}
+	opts := common.Opts{GroupBy: "namespace", Timeout: time.Minute}
+
+	for cycle := 1; cycle <= 2; cycle++ {
+		output, err := collectCycle(context.Background(), filterOpts, clientset, nil, nil, "json", opts, []string{"configmap"})
+		if err != nil {
+			t.Fatalf("cycle %d: expected no error, got %v", cycle, err)
+		}
+		if !strings.Contains(output, "configmap-1") {
+			t.Errorf("cycle %d: expected configmap-1 in output, got %s", cycle, output)
+		}
+		if _, ok := filterOpts.Context.Deadline(); !ok {
+			t.Errorf("cycle %d: expected a deadline on the cycle context", cycle)
+		}
+		if filterOpts.Context.Err() == nil {
+			t.Errorf("cycle %d: expected the cycle context to be released after the cycle", cycle)
+		}
+	}
+}
+
+func TestCollectCycleWithoutTimeout(t *testing.T) {
+	clientset := createTestMultiResources(t)
+	filterOpts := &filters.Options{}
+	base := context.Background()
+
+	if _, err := collectCycle(base, filterOpts, clientset, nil, nil, "json", common.Opts{GroupBy: "namespace"}, []string{"configmap"}); err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+	if filterOpts.Context != base {
+		t.Errorf("Expected the base context to be used unchanged when no timeout is set")
+	}
+}
+
+func TestExportCycleKeepsMetricsWhenCycleTimesOut(t *testing.T) {
+	clientset := createTestMultiResources(t)
+	opts := common.Opts{GroupBy: "namespace", Timeout: 50 * time.Millisecond}
+	resources := []string{"configmap"}
+
+	orphanedResourcesGauge.Reset()
+	t.Cleanup(orphanedResourcesGauge.Reset)
+
+	if err := exportCycle(context.Background(), &filters.Options{}, clientset, nil, nil, "json", opts, resources); err != nil {
+		t.Fatalf("first cycle: expected no error, got %v", err)
+	}
+	before := countSeries(orphanedResourcesGauge)
+	if before == 0 {
+		t.Fatal("first cycle: expected exported metrics")
+	}
+
+	// Make the API slower than the cycle timeout, as a slow API server would.
+	clientset.PrependReactor("list", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
+		time.Sleep(4 * opts.Timeout)
+		return false, nil, nil
+	})
+
+	err := exportCycle(context.Background(), &filters.Options{}, clientset, nil, nil, "json", opts, resources)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("timed-out cycle: expected context.DeadlineExceeded, got %v", err)
+	}
+	if after := countSeries(orphanedResourcesGauge); after != before {
+		t.Fatalf("timed-out cycle: expected the previous %d metrics to be kept, got %d", before, after)
+	}
+}
+
+func countSeries(c prometheus.Collector) int {
+	ch := make(chan prometheus.Metric)
+	go func() {
+		c.Collect(ch)
+		close(ch)
+	}()
+	n := 0
+	for range ch {
+		n++
+	}
+	return n
+}
+
+func TestServeMetricsStopsWhenContextCancelled(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- serveMetrics(ctx, ln) }()
+
+	resp, err := http.Get("http://" + ln.Addr().String() + "/metrics")
+	if err != nil {
+		t.Fatalf("GET /metrics: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /metrics: status %d", resp.StatusCode)
+	}
+	if !strings.Contains(string(body), "go_goroutines") {
+		t.Fatalf("GET /metrics: unexpected body %q", body)
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("serveMetrics returned error after cancel: %v", err)
+		}
+	case <-time.After(exporterShutdownTimeout + time.Second):
+		t.Fatal("serveMetrics did not return after its context was cancelled")
+	}
+
+	if _, err := net.DialTimeout("tcp", ln.Addr().String(), time.Second); err == nil {
+		t.Fatal("metrics listener still accepts connections after shutdown")
+	}
+}
+
+func TestServeMetricsReturnsServeError(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	_ = ln.Close()
+
+	if err := serveMetrics(context.Background(), ln); err == nil {
+		t.Fatal("expected an error when serving on a closed listener")
 	}
 }

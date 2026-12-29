@@ -142,7 +142,6 @@ Kor provides various subcommands to identify and list unused resources. The avai
 - `daemonset`- Gets unused DaemonSets for the specified namespace or all namespaces.
 - `volumeattachment` - Gets unused VolumeAttachments in the cluster (non-namespaced resource).
 - `priorityclass` - Gets unused PriorityClasses in the cluster (non-namespaced resource).
-- `finalizer` - Gets unused pending deletion resources for the specified namespace or all namespaces.
 - `networkpolicy` - Gets unused NetworkPolicies for the specified namespace or all namespaces.
 - `exporter` - Export Prometheus metrics.
 - `version` - Print kor version information.
@@ -167,6 +166,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
       --slack-auth-token string      Slack auth token to send notifications to, requires --slack-channel to be set
       --slack-channel string         Slack channel to send notifications to, requires --slack-auth-token to be set
       --slack-webhook-url string     Slack webhook URL to send notifications to
+      --timeout duration             Maximum time for Kubernetes API calls, e.g. 30s or 5m (0 means no limit). Applies to the whole run, including waiting for --delete confirmation; for the exporter, to each collection cycle
   -v, --verbose                      Verbose output (print empty namespaces)
 ```
 
@@ -196,7 +196,7 @@ kor [subcommand] --help
 | Ingresses       | Ingresses not pointing at any Service                                                                                                                                                                                             |                                                                                                                                                                       |
 | Jobs            | Jobs status is completed<br/> Jobs status is suspended<br/> Jobs failed with backoff limit exceeded (including indexed jobs) <br/> Jobs failed with dedaline exceeded                                                             |                                                                                                                                                                       |
 | NetworkPolicies | NetworkPolicies with no Pods selected by podSelector or Ingress / Egress rules                                                                                                                                                    |
-| PDBs            | PDBs not used in Deployments / StatefulSets (templates) or in arbitrary Pods<br/>PDBs with empty selectors (match every pod) but no running pods in namespace                                                                     |                                                                                                                                                                       |
+| PDBs            | PDBs not used in Deployments / StatefulSets (templates) or in arbitrary Pods<br/>PDBs with empty selectors (match every pod) but no running pods in namespace<br/>PDBs with no selector (match no pods)                           |                                                                                                                                                                       |
 | Pods            | Pods in `Failed` phase with reason `Evicted` (i.e., evicted pods)<br/> Pods in Crashloopbackoff                                                                                                                                   |                                                                                                   |
 | PVs             | PVs not bound to a PVC                                                                                                                                                                                                            |                                                                                                                                                                       |
 | PVCs            | PVCs not used in Pods                                                                                                                                                                                                             |                                                                                                                                                                       |
@@ -204,12 +204,14 @@ kor [subcommand] --help
 | ReplicaSets     | ReplicaSets that specify replicas to 0 and has already completed it's work                                                                                                                                                        |                                                                                                                                                                       |
 | RoleBindings    | RoleBindings referencing invalid Role, ClusterRole, or ServiceAccounts                                                                                                                                                            |                                                                                                                                                                       |
 | Roles           | Roles not used in RoleBinding                                                                                                                                                                                                     |                                                                                                                                                                       |
-| Secrets         | Secrets not used in the following places:<br/>- Pods<br/>- Containers<br/>- Secrets used through volumes<br/>- Secrets used through environment variables<br/>- Secrets used by Ingress TLS<br/>- Secrets used by ServiceAccounts | Secrets used by resources which don't explicitly state them in the config e.g. secrets used by CRDs                                                                   |
+| Secrets         | Secrets not used in the following places:<br/>- Pods<br/>- Containers<br/>- Secrets used through volumes<br/>- Secrets used through environment variables<br/>- Secrets used by Ingress TLS<br/>- Secrets used by ServiceAccounts<br/>- Secrets referenced by CSI PersistentVolumes | Secrets referenced by custom resources or controller-specific Ingress annotations such as `nginx.ingress.kubernetes.io/auth-secret`. |
 | ServiceAccounts | ServiceAccounts unused by Pods<br/>ServiceAccounts unused by RoleBinding or ClusterRoleBinding                                                                                                                                    |                                                                                                                                                                       |
 | Services        | Services with no endpoints                                                                                                                                                                                                        |                                                                                                                                                                       |
 | StatefulSets    | StatefulSets with no replicas                                                                                                                                                                                                     |                                                                                                                                                                       |
 | StorageClasses  | StorageClasses not used by any PVs / PVCs                                                                                                                                                                                         |                                                                                                                                                                       |
 | VolumeAttachments | VolumeAttachments referencing a non-existent Node, PV, or CSIDriver                                                                                                                                                               |
+
+Resources of these types that are stuck in deletion on finalizers are also reported, with the reason `Pending deletion waiting for finalizers`.
 
 ### Deleting Unused resources
 
@@ -229,6 +231,12 @@ To delete with no prompt (⚠️ use with caution):
 
 ```sh
 kor configmap --include-namespaces my-namespace --delete --no-interactive
+```
+
+Resources that are stuck in deletion on finalizers (reported with the reason `Pending deletion waiting for finalizers`) are already being deleted, so deleting them again does nothing. For these, `--delete` removes their finalizers instead, so the deletion can complete. This applies wherever `--delete` deletes resources: the per-resource commands, multi-resource queries (`kor <resource>,<resource> --delete`) and `kor all`. You are prompted with:
+
+```sh
+Do you want to remove the finalizers of ConfigMap test-configmap in namespace my-namespace so its pending deletion can complete? (Y/N):
 ```
 
 ### Ignore Resources

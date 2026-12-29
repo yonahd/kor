@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"sync"
 
 	v1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
@@ -24,7 +26,7 @@ var clusterRolesConfig []byte
 func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, error) {
 
 	//Get a list of all namespaces
-	namespaceList, err := clientset.CoreV1().Namespaces().List(context.TODO(), metav1.ListOptions{})
+	namespaceList, err := clientset.CoreV1().Namespaces().List(filterOpts.RequestContext(), metav1.ListOptions{})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to retrieve namespaces: %v\n", err)
 		os.Exit(1)
@@ -33,7 +35,7 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 
 	for _, ns := range namespaceList.Items {
 		// Get a list of all role bindings in the specified namespace
-		roleBindings, err := clientset.RbacV1().RoleBindings(ns.Name).List(context.TODO(), metav1.ListOptions{})
+		roleBindings, err := clientset.RbacV1().RoleBindings(ns.Name).List(filterOpts.RequestContext(), metav1.ListOptions{})
 		if err != nil {
 			return nil, fmt.Errorf("failed to list role bindings in namespace %s: %v", ns.Name, err)
 		}
@@ -51,7 +53,7 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	}
 
 	// Get a list of all cluster role bindings in the specified namespace
-	clusterRoleBindings, err := clientset.RbacV1().ClusterRoleBindings().List(context.TODO(), metav1.ListOptions{})
+	clusterRoleBindings, err := clientset.RbacV1().ClusterRoleBindings().List(filterOpts.RequestContext(), metav1.ListOptions{})
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to list cluster role bindings %v", err)
@@ -62,7 +64,7 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	}
 
 	// Get a list of all ClusterRoles
-	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(context.TODO(), metav1.ListOptions{})
+	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(filterOpts.RequestContext(), metav1.ListOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to list cluster roles %v", err)
 	}
@@ -110,8 +112,42 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	return usedClusterRoleNames, nil
 }
 
-func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []string, error) {
-	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(context.TODO(), metav1.ListOptions{})
+// existingClusterRoles returns all ClusterRoles in the cluster. It applies no filters,
+// exceptions or kor/used labels: existingClusterRoleNames uses it to check whether a
+// ClusterRole exists, and retrieveClusterRoleNames filters its result to find the unused ones.
+func existingClusterRoles(ctx context.Context, clientset kubernetes.Interface) ([]v1.ClusterRole, error) {
+	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return clusterRoles.Items, nil
+}
+
+// existingClusterRoleNames returns the names of all ClusterRoles in the cluster, see
+// existingClusterRoles.
+func existingClusterRoleNames(ctx context.Context, clientset kubernetes.Interface) (sets.Set[string], error) {
+	clusterRoles, err := existingClusterRoles(ctx, clientset)
+	if err != nil {
+		return nil, err
+	}
+
+	names := sets.New[string]()
+	for _, clusterRole := range clusterRoles {
+		names.Insert(clusterRole.Name)
+	}
+	return names, nil
+}
+
+// existingClusterRoleNamesOnce lists the ClusterRoles on the first call of the returned
+// function only, so that the RoleBinding checks of all namespaces share one List.
+func existingClusterRoleNamesOnce(ctx context.Context, clientset kubernetes.Interface) func() (sets.Set[string], error) {
+	return sync.OnceValues(func() (sets.Set[string], error) {
+		return existingClusterRoleNames(ctx, clientset)
+	})
+}
+
+func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
+	clusterRoles, err := existingClusterRoles(filterOpts.RequestContext(), clientset)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -121,10 +157,10 @@ func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filter
 		return nil, nil, err
 	}
 
-	var unusedClusterRoles []string
-	names := make([]string, 0, len(clusterRoles.Items))
+	var unusedClusterRoles []ResourceInfo
+	names := make([]string, 0, len(clusterRoles))
 
-	for _, clusterRole := range clusterRoles.Items {
+	for _, clusterRole := range clusterRoles {
 		if filterOpts.IgnoreOwnerReferences && len(clusterRole.OwnerReferences) > 0 {
 			continue
 		}
@@ -132,8 +168,13 @@ func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filter
 			continue
 		}
 
+		if CheckFinalizers(clusterRole.Finalizers, clusterRole.DeletionTimestamp) {
+			unusedClusterRoles = append(unusedClusterRoles, ResourceInfo{Name: clusterRole.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if clusterRole.Labels["kor/used"] == "false" {
-			unusedClusterRoles = append(unusedClusterRoles, clusterRole.Name)
+			unusedClusterRoles = append(unusedClusterRoles, ResourceInfo{Name: clusterRole.Name, Reason: "Marked with unused label"})
 			continue
 		}
 
@@ -171,10 +212,7 @@ func processClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Opt
 		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedClusterRoles {
-		reason := "Marked with unused label"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
+	diff = append(diff, unusedClusterRoles...)
 
 	return diff, nil
 
@@ -187,7 +225,7 @@ func GetUnusedClusterRoles(filterOpts *filters.Options, clientset kubernetes.Int
 		fmt.Fprintf(os.Stderr, "Failed to process cluster role : %v\n", err)
 	}
 	if opts.DeleteFlag {
-		if diff, err = DeleteResource(diff, clientset, "", "ClusterRole", opts.NoInteractive); err != nil {
+		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, "", "ClusterRole", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete clusterRole %s : %v\n", diff, err)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"os"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
@@ -18,9 +19,9 @@ import (
 //go:embed exceptions/serviceaccounts/serviceaccounts.json
 var serviceAccountsConfig []byte
 
-func getServiceAccountsFromClusterRoleBindings(clientset kubernetes.Interface, namespace string) ([]string, error) {
+func getServiceAccountsFromClusterRoleBindings(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
 	// Get a list of all role bindings in the specified namespace
-	roleBindings, err := clientset.RbacV1().ClusterRoleBindings().List(context.TODO(), metav1.ListOptions{})
+	roleBindings, err := clientset.RbacV1().ClusterRoleBindings().List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to list role bindings in namespace %s: %v", namespace, err)
 	}
@@ -45,9 +46,9 @@ func getServiceAccountsFromClusterRoleBindings(clientset kubernetes.Interface, n
 	return serviceAccounts, nil
 }
 
-func getServiceAccountsFromRoleBindings(clientset kubernetes.Interface, namespace string) ([]string, error) {
+func getServiceAccountsFromRoleBindings(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
 	// Get a list of all role bindings in the specified namespace
-	roleBindings, err := clientset.RbacV1().RoleBindings(namespace).List(context.TODO(), metav1.ListOptions{})
+	roleBindings, err := clientset.RbacV1().RoleBindings(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to list role bindings in namespace %s: %v", namespace, err)
 	}
@@ -71,11 +72,11 @@ func getServiceAccountsFromRoleBindings(clientset kubernetes.Interface, namespac
 	return serviceAccounts, nil
 }
 
-func retrieveUsedSA(clientset kubernetes.Interface, namespace string) ([]string, []string, []string, error) {
+func retrieveUsedSA(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, []string, []string, error) {
 
 	var podServiceAccounts []string
 
-	pods, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{})
+	pods, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -87,24 +88,40 @@ func retrieveUsedSA(clientset kubernetes.Interface, namespace string) ([]string,
 		}
 	}
 
-	roleServiceAccounts, err := getServiceAccountsFromRoleBindings(clientset, namespace)
+	roleServiceAccounts, err := getServiceAccountsFromRoleBindings(ctx, clientset, namespace)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	clusterRoleServiceAccounts, err := getServiceAccountsFromClusterRoleBindings(clientset, namespace)
+	clusterRoleServiceAccounts, err := getServiceAccountsFromClusterRoleBindings(ctx, clientset, namespace)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	return podServiceAccounts, roleServiceAccounts, clusterRoleServiceAccounts, nil
 }
 
-func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []string, error) {
-	serviceaccounts, err := clientset.CoreV1().ServiceAccounts(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+// existingServiceAccountNames returns the names of all ServiceAccounts in the namespace. It
+// applies no filters or kor/used labels: use it to check whether a ServiceAccount exists, and
+// retrieveServiceAccountNames to find the unused ones.
+func existingServiceAccountNames(ctx context.Context, clientset kubernetes.Interface, namespace string) (sets.Set[string], error) {
+	serviceAccounts, err := clientset.CoreV1().ServiceAccounts(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+
+	names := sets.New[string]()
+	for _, serviceAccount := range serviceAccounts.Items {
+		names.Insert(serviceAccount.Name)
+	}
+	return names, nil
+}
+
+func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
+	serviceaccounts, err := clientset.CoreV1().ServiceAccounts(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
 	names := make([]string, 0, len(serviceaccounts.Items))
-	var unusedServiceAccountNames []string
+	var unusedServiceAccountNames []ResourceInfo
 
 	for _, serviceaccount := range serviceaccounts.Items {
 		if pass, _ := filter.SetObject(&serviceaccount).Run(filterOpts); pass {
@@ -116,8 +133,13 @@ func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace strin
 			continue
 		}
 
+		if CheckFinalizers(serviceaccount.Finalizers, serviceaccount.DeletionTimestamp) {
+			unusedServiceAccountNames = append(unusedServiceAccountNames, ResourceInfo{Name: serviceaccount.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if serviceaccount.Labels["kor/used"] == "false" {
-			unusedServiceAccountNames = append(unusedServiceAccountNames, serviceaccount.Name)
+			unusedServiceAccountNames = append(unusedServiceAccountNames, ResourceInfo{Name: serviceaccount.Name, Reason: "Marked with unused label"})
 			continue
 		}
 
@@ -127,7 +149,7 @@ func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace strin
 }
 
 func processNamespaceSA(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	usedServiceAccounts, roleServiceAccounts, clusterRoleServiceAccounts, err := retrieveUsedSA(clientset, namespace)
+	usedServiceAccounts, roleServiceAccounts, clusterRoleServiceAccounts, err := retrieveUsedSA(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
@@ -162,12 +184,9 @@ func processNamespaceSA(clientset kubernetes.Interface, namespace string, filter
 		unusedServiceAccounts = append(unusedServiceAccounts, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedServiceAccountNames {
-		reason := "Marked with unused label"
-		unusedServiceAccounts = append(unusedServiceAccounts, ResourceInfo{Name: name, Reason: reason})
-	}
+	unusedServiceAccounts = append(unusedServiceAccounts, unusedServiceAccountNames...)
 	if opts.DeleteFlag {
-		if unusedServiceAccounts, err = DeleteResource(unusedServiceAccounts, clientset, namespace, "ServiceAccount", opts.NoInteractive); err != nil {
+		if unusedServiceAccounts, err = DeleteResource(filterOpts.RequestContext(), unusedServiceAccounts, clientset, namespace, "ServiceAccount", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete Serviceaccount %s in namespace %s: %v\n", unusedServiceAccounts, namespace, err)
 		}
 	}

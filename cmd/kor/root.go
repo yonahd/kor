@@ -1,6 +1,8 @@
 package kor
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -31,6 +33,10 @@ var rootCmd = &cobra.Command{
 	kor can currently discover unused configmaps and secrets`,
 	Args: cobra.MinimumNArgs(1),
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		if opts.Timeout < 0 {
+			return fmt.Errorf("--timeout must not be negative, got %s", opts.Timeout)
+		}
+		filterOptions.Context = runContext(cmd)
 		if shouldSkipKubeInitialization(cmd) {
 			return nil
 		}
@@ -39,7 +45,7 @@ var rootCmd = &cobra.Command{
 			opts.ClusterName = kor.GetClusterName(kubeconfig)
 		}
 
-		initKindsList()
+		initKindsList(filterOptions.Context)
 		return nil
 	},
 	Run: func(cmd *cobra.Command, args []string) {
@@ -71,11 +77,25 @@ func init() {
 	addFilterOptionsFlag(rootCmd, filterOptions)
 }
 
-func initKindsList() {
+// initKindsList discovers the cluster's resource kinds. The discovery client
+// takes no context, so the call runs in the background and is abandoned when
+// ctx ends; otherwise an unresponsive API server would hang kor regardless of
+// --timeout.
+func initKindsList(ctx context.Context) {
 	// Only initialize if not already done
-	if kor.ResourceKindList == nil {
-		clientset := kor.GetKubeClient(kubeconfig)
-		kor.ResourceKindList, _ = kor.GetResourceKinds(clientset)
+	if kor.ResourceKindList != nil {
+		return
+	}
+	clientset := kor.GetKubeClient(kubeconfig)
+	done := make(chan map[string]kor.ResourceKind, 1)
+	go func() {
+		kinds, _ := kor.GetResourceKinds(clientset)
+		done <- kinds
+	}()
+	select {
+	case kor.ResourceKindList = <-done:
+	case <-ctx.Done():
+		fmt.Fprintf(os.Stderr, "Failed to discover resource kinds: %v\n", ctx.Err())
 	}
 }
 
@@ -90,6 +110,7 @@ func initFlags() {
 	rootCmd.PersistentFlags().BoolVar(&opts.NoInteractive, "no-interactive", false, "Do not prompt for confirmation when deleting resources. Be careful when using this flag!")
 	rootCmd.PersistentFlags().BoolVarP(&opts.Verbose, "verbose", "v", false, "Verbose output (print empty namespaces)")
 	rootCmd.PersistentFlags().StringVar(&opts.GroupBy, "group-by", "namespace", "Group output by (namespace, resource)")
+	rootCmd.PersistentFlags().DurationVar(&opts.Timeout, "timeout", 0, "Maximum time for Kubernetes API calls, e.g. 30s or 5m (0 means no limit). Applies to the whole run, including waiting for --delete confirmation; for the exporter, to each collection cycle")
 	rootCmd.PersistentFlags().BoolVar(&opts.ShowReason, "show-reason", false, "Print reason resource is considered unused")
 }
 
@@ -119,16 +140,72 @@ func initViper() {
 }
 
 func Execute() {
+	ExecuteContext(context.Background())
+}
+
+func ExecuteContext(parent context.Context) {
+	if parent == nil {
+		parent = context.Background()
+	}
 	_ = rootCmd.ParseFlags(os.Args)
 	if err := filterOptions.Validate(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error while validating filter options '%s'", err)
 		os.Exit(1)
 	}
 	filterOptions.Modify()
-	if err := rootCmd.Execute(); err != nil {
+	defer cancelRunTimeout()
+	if err := rootCmd.ExecuteContext(parent); err != nil {
 		fmt.Fprintf(os.Stderr, "Error while executing your CLI '%s'", err)
 		os.Exit(1)
 	}
+	// Scanners report API errors on stderr and carry on, so a run whose
+	// context ended still prints a result. Exit non-zero so that partial
+	// result is not mistaken for "nothing unused".
+	if err := incompleteRunError(); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %s\n", err)
+		cancelRunTimeout()
+		os.Exit(1)
+	}
+}
+
+var (
+	// runCtx is the context runContext returned for the current run.
+	runCtx context.Context
+	// cancelRunTimeout releases the deadline set by runContext; a no-op until then.
+	cancelRunTimeout context.CancelFunc = func() {}
+)
+
+// incompleteRunError reports whether the run's context ended before the
+// command returned, which means its output may be missing resources.
+func incompleteRunError() error {
+	if runCtx == nil {
+		return nil
+	}
+	err := runCtx.Err()
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("timed out after %s (--timeout), the results may be incomplete", opts.Timeout)
+	default:
+		return fmt.Errorf("interrupted, the results may be incomplete: %w", err)
+	}
+}
+
+// runContext returns the context for Kubernetes API calls of cmd. With
+// --timeout set, one-shot commands get a deadline for the whole run; the
+// exporter is long-running and applies the timeout to each collection cycle
+// itself, so it keeps the undeadlined command context.
+func runContext(cmd *cobra.Command) context.Context {
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if opts.Timeout > 0 && cmd.Name() != exporterCmd.Name() {
+		ctx, cancelRunTimeout = context.WithTimeout(ctx, opts.Timeout)
+	}
+	runCtx = ctx
+	return ctx
 }
 
 func addFilterOptionsFlag(cmd *cobra.Command, opts *filters.Options) {

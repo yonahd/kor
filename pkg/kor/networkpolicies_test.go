@@ -165,7 +165,7 @@ func TestRetrievePodsForSelector(t *testing.T) {
 			"app.kubernetes.io/version": "v1",
 		},
 	}
-	pods, err := retrievePodsForSelector(clientset, testNamespace, selector)
+	pods, err := retrievePodsForSelector(context.Background(), clientset, testNamespace, selector)
 	if err != nil {
 		t.Errorf("Error retrieving pods for selector %v: %v", selector, err)
 	}
@@ -198,7 +198,7 @@ func TestIsAnyPodMatchedInSources(t *testing.T) {
 		},
 	}
 
-	matched, err := isAnyPodMatchedInSources(clientset, sources)
+	matched, err := isAnyPodMatchedInSources(context.Background(), clientset, sources)
 	if err != nil {
 		t.Errorf("Error checking if sources match any pods: %v", err)
 	}
@@ -213,7 +213,7 @@ func TestIsAnyIngressRuleUsed(t *testing.T) {
 
 	netpol := CreateTestNetworkPolicy("netpol-0", testNamespace, AppLabels, v1.LabelSelector{}, nil, nil)
 
-	used, err := isAnyIngressRuleUsed(clientset, *netpol)
+	used, err := isAnyIngressRuleUsed(context.Background(), clientset, *netpol)
 	if err != nil {
 		t.Errorf("Error checking if any ingress rule is used: %v", err)
 	}
@@ -228,7 +228,7 @@ func TestIsAnyEgressRuleUsed(t *testing.T) {
 
 	netpol := CreateTestNetworkPolicy("netpol-0", testNamespace, AppLabels, v1.LabelSelector{}, nil, nil)
 
-	used, err := isAnyEgressRuleUsed(clientset, *netpol)
+	used, err := isAnyEgressRuleUsed(context.Background(), clientset, *netpol)
 	if err != nil {
 		t.Errorf("Error checking if any egress rule is used: %v", err)
 	}

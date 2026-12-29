@@ -3,10 +3,13 @@ package kor
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 
@@ -194,6 +197,57 @@ func TestGetUnusedAllNonNamespaced(t *testing.T) {
 	}
 }
 
+func TestGetUnusedAllNonNamespacedDelete(t *testing.T) {
+	clientset := createTestNonNamespacedResources(t)
+	apiExtClient, dynamicClient := createTestCRDs(t)
+
+	opts := common.Opts{GroupBy: "namespace", DeleteFlag: true, NoInteractive: true}
+	output, err := GetUnusedAllNonNamespaced(&filters.Options{}, clientset, apiExtClient, dynamicClient, "json", opts)
+	if err != nil {
+		t.Fatalf("Error calling GetUnusedAllNonNamespaced: %v", err)
+	}
+
+	var actual map[string]map[string][]string
+	if err := json.Unmarshal([]byte(output), &actual); err != nil {
+		t.Fatalf("Error unmarshaling output: %v", err)
+	}
+
+	nonNamespaced := actual[""]
+	for resourceType, name := range map[string]string{
+		"Pv":            "test-pv",
+		"ClusterRole":   "test-cluster-role",
+		"StorageClass":  "test-sc",
+		"PriorityClass": "test-pc",
+	} {
+		if !contains(nonNamespaced[resourceType], name+"-DELETED") {
+			t.Errorf("Expected %s-DELETED in %s output, got %v", name, resourceType, nonNamespaced[resourceType])
+		}
+	}
+
+	if _, err := clientset.CoreV1().PersistentVolumes().Get(context.TODO(), "test-pv", metav1.GetOptions{}); !errors.IsNotFound(err) {
+		t.Errorf("Expected test-pv to be deleted, got %v", err)
+	}
+	if _, err := clientset.RbacV1().ClusterRoles().Get(context.TODO(), "test-cluster-role", metav1.GetOptions{}); !errors.IsNotFound(err) {
+		t.Errorf("Expected test-cluster-role to be deleted, got %v", err)
+	}
+	if _, err := clientset.StorageV1().StorageClasses().Get(context.TODO(), "test-sc", metav1.GetOptions{}); !errors.IsNotFound(err) {
+		t.Errorf("Expected test-sc to be deleted, got %v", err)
+	}
+	if _, err := clientset.SchedulingV1().PriorityClasses().Get(context.TODO(), "test-pc", metav1.GetOptions{}); !errors.IsNotFound(err) {
+		t.Errorf("Expected test-pc to be deleted, got %v", err)
+	}
+
+	// CRDs cannot be deleted, so they are reported as they were found
+	if len(nonNamespaced["Crd"]) != 2 {
+		t.Errorf("Expected 2 unused CRDs, got %v", nonNamespaced["Crd"])
+	}
+	for _, name := range nonNamespaced["Crd"] {
+		if strings.HasSuffix(name, "-DELETED") {
+			t.Errorf("Expected CRD %s not to be marked deleted", name)
+		}
+	}
+}
+
 func TestGetUnusedAllNonNamespacedGroupByResource(t *testing.T) {
 	clientset := createTestNonNamespacedResources(t)
 	apiExtClient, dynamicClient := createTestCRDs(t)
@@ -352,5 +406,42 @@ func TestSetNamespacedFlagState(t *testing.T) {
 	SetNamespacedFlagState(false)
 	if NamespacedFlagUsed {
 		t.Errorf("Expected NamespacedFlagUsed to be false")
+	}
+}
+
+func TestGetUnusedAllNamespacedReportsPendingDeletionOnce(t *testing.T) {
+	clientset := createLonelyTestNamespace(t)
+
+	configMap := CreateTestConfigmap(testNamespace, "stuck-configmap", AppLabels)
+	configMap.Finalizers = []string{"example.com/finalizer"}
+	configMap.DeletionTimestamp = &metav1.Time{Time: time.Now()}
+	if _, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configMap, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
+	}
+
+	service := createTestPendingDeletionService("stuck-service", map[string]string{})
+	if _, err := clientset.CoreV1().Services(testNamespace).Create(context.TODO(), service, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("Error creating fake Service: %v", err)
+	}
+	createTestServiceEndpoints(t, clientset, "stuck-service", 0)
+
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, "json", common.Opts{GroupBy: "namespace", ShowReason: true})
+	if err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+
+	var actual map[string]map[string][]ResourceInfo
+	if err := json.Unmarshal([]byte(output), &actual); err != nil {
+		t.Fatalf("Error unmarshaling output: %v", err)
+	}
+
+	for resourceType, name := range map[string]string{"ConfigMap": "stuck-configmap", "Service": "stuck-service"} {
+		expected := []ResourceInfo{{Name: name, Reason: pendingDeletionReason}}
+		if !slices.Equal(actual[testNamespace][resourceType], expected) {
+			t.Errorf("Expected %s results %v, got %v", resourceType, expected, actual[testNamespace][resourceType])
+		}
+	}
+	if got := strings.Count(output, "stuck-"); got != 2 {
+		t.Errorf("Expected each stuck resource exactly once in the output, got %d matches:\n%s", got, output)
 	}
 }
