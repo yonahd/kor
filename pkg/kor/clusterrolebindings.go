@@ -1,10 +1,8 @@
 package kor
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
-	"encoding/json"
 	"fmt"
 	"os"
 
@@ -65,89 +63,27 @@ func processClusterRoleBindings(clientset kubernetes.Interface, filterOpts *filt
 		return nil, err
 	}
 
-	var unusedClusterRoleBindingNames []ResourceInfo
-
-	for _, crb := range clusterRoleBindingsList.Items {
-		// Skip resources with ownerReferences if the general flag is set
-		if filterOpts.IgnoreOwnerReferences && len(crb.OwnerReferences) > 0 {
-			continue
-		}
-
-		if pass, _ := filter.SetObject(&crb).Run(filterOpts); pass {
-			continue
-		}
-
-		if CheckFinalizers(crb.Finalizers, crb.DeletionTimestamp) {
-			unusedClusterRoleBindingNames = append(unusedClusterRoleBindingNames, ResourceInfo{Name: crb.Name, Reason: pendingDeletionReason})
-			continue
-		}
-
-		if crb.Labels["kor/used"] == "false" {
-			reason := "Marked with unused label"
-			unusedClusterRoleBindingNames = append(unusedClusterRoleBindingNames, ResourceInfo{Name: crb.Name, Reason: reason})
-			continue
-		}
-
-		if exceptionFound, err := isResourceException(crb.Name, "", config.ExceptionClusterRoleBindings); err != nil {
-			return nil, err
-		} else if exceptionFound {
-			continue
-		}
-
-		clusterRoleReferenceIssue := validateClusterRoleReference(crb, clusterRoleNames)
-		if clusterRoleReferenceIssue != nil {
-			unusedClusterRoleBindingNames = append(unusedClusterRoleBindingNames, *clusterRoleReferenceIssue)
-			continue
+	unused, err := findUnused(clusterRoleBindingsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionClusterRoleBindings}, func(crb *v1.ClusterRoleBinding) (string, bool, error) {
+		if clusterRoleReferenceIssue := validateClusterRoleReference(*crb, clusterRoleNames); clusterRoleReferenceIssue != nil {
+			return clusterRoleReferenceIssue.Reason, true, nil
 		}
 
 		if len(crb.Subjects) == 0 {
-			unusedClusterRoleBindingNames = append(unusedClusterRoleBindingNames, ResourceInfo{Name: crb.Name, Reason: "ClusterRoleBinding has no subjects"})
-			continue
+			return "ClusterRoleBinding has no subjects", true, nil
 		}
 
 		// Check if ClusterRoleBinding uses valid subjects (ServiceAccounts and/or Users/Groups)
-		if !isUsingValidServiceAccountClusterScoped(filterOpts.RequestContext(), crb.Subjects, clientset) {
-			unusedClusterRoleBindingNames = append(unusedClusterRoleBindingNames, ResourceInfo{Name: crb.Name, Reason: "ClusterRoleBinding references a non-existing ServiceAccount"})
-		}
+		valid := isUsingValidServiceAccountClusterScoped(filterOpts.RequestContext(), crb.Subjects, clientset)
+		return "ClusterRoleBinding references a non-existing ServiceAccount", !valid, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	if opts.DeleteFlag {
-		if unusedClusterRoleBindingNames, err = DeleteResource(filterOpts.RequestContext(), unusedClusterRoleBindingNames, clientset, "", "ClusterRoleBinding", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete ClusterRoleBinding %s: %v\n", unusedClusterRoleBindingNames, err)
-		}
-	}
-	return unusedClusterRoleBindingNames, nil
+
+	return deleteUnused("ClusterRoleBinding", unused, clientset, "", filterOpts, opts), nil
 }
 
 func GetUnusedClusterRoleBindings(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
-	diff, err := processClusterRoleBindings(clientset, filterOpts, opts)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to process clusterrolebindings: %v\n", err)
-	}
-	switch opts.GroupBy {
-	case "namespace":
-		resources[""] = make(map[string][]ResourceInfo)
-		resources[""]["ClusterRoleBinding"] = diff
-	case "resource":
-		appendResources(resources, "ClusterRoleBinding", "", diff)
-	}
-
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedClusterRoleBindings, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedClusterRoleBindings, nil
+	unused, err := processClusterRoleBindings(clientset, filterOpts, opts)
+	return formatClusterScoped("ClusterRoleBinding", unused, err, outputFormat, opts)
 }
