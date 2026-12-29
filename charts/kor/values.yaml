@@ -112,7 +112,7 @@ rbac:
   # -- Create Role and/or ClusterRole (true, false, "clusterrole" or "role")
   create: true
   # -- RBAC rules with proper API group to resource mappings
-  # -- Verbs default to [get, list, watch] if not specified
+  # -- Verbs default to [get, list, watch] if not specified. Set resourceNames to limit a rule to specific objects
   rules:
     - apiGroups: [""]
       resources: ["pods", "configmaps", "secrets", "services", "serviceaccounts", "persistentvolumeclaims", "endpoints", "namespaces", "persistentvolumes", "nodes"]

@@ -106,6 +106,10 @@ Generate resource rules
 {{- end }}
   resources:
     {{- toYaml .resources | nindent 4 }}
+  {{- with .resourceNames }}
+  resourceNames:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   verbs:
   {{- if .verbs }}
     {{- toYaml .verbs | nindent 4 }}
