@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -35,6 +36,9 @@ var rootCmd = &cobra.Command{
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		if opts.Timeout < 0 {
 			return fmt.Errorf("--timeout must not be negative, got %s", opts.Timeout)
+		}
+		if opts.NotReadyThreshold < 0 {
+			return fmt.Errorf("--not-ready-threshold must not be negative, got %s", opts.NotReadyThreshold)
 		}
 		filterOptions.Context = runContext(cmd)
 		if shouldSkipKubeInitialization(cmd) {
@@ -118,6 +122,7 @@ func initFlags() {
 	rootCmd.PersistentFlags().BoolVarP(&opts.Verbose, "verbose", "v", false, "Verbose output (print empty namespaces)")
 	rootCmd.PersistentFlags().StringVar(&opts.GroupBy, "group-by", "namespace", "Group output by (namespace, resource)")
 	rootCmd.PersistentFlags().DurationVar(&opts.Timeout, "timeout", 0, "Maximum time for Kubernetes API calls, e.g. 30s or 5m (0 means no limit). Applies to the whole run, including waiting for --delete confirmation; for the exporter, to each collection cycle")
+	rootCmd.PersistentFlags().DurationVar(&opts.NotReadyThreshold, "not-ready-threshold", 15*time.Minute, "How long a node must be NotReady before it can be reported as unused")
 	rootCmd.PersistentFlags().BoolVar(&opts.ShowReason, "show-reason", false, "Print reason resource is considered unused")
 }
 
