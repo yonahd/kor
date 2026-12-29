@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
@@ -25,6 +26,8 @@ import (
 //   - It does not have any labels that match the ExcludeLabels flag. The ExcludeLabels flag supports '=', '==', and '!=' operators,
 //     and multiple label pairs can be separated by commas. For example, -l key1=value1,key2!=value2.
 type Options struct {
+	// Context is propagated to Kubernetes API requests.
+	Context context.Context
 	// OlderThan is the minimum age of the resources to be considered unused
 	OlderThan string
 	// NewerThan is the maximum age of the resources to be considered unused
@@ -46,7 +49,16 @@ type Options struct {
 	SkipNamespaceValidation bool
 
 	namespace []string
-	once      sync.Once
+	// nsMu guards namespace and nsLoaded.
+	nsMu     sync.Mutex
+	nsLoaded bool
+}
+
+func (o *Options) RequestContext() context.Context {
+	if o.Context != nil {
+		return o.Context
+	}
+	return context.Background()
 }
 
 // NewFilterOptions returns a new FilterOptions instance with default values
@@ -75,6 +87,9 @@ func parseLabels(labelsStr string) (labels.Set, error) {
 
 // Validate makes sure provided values for FilterOptions are valid
 func (o *Options) Validate() error {
+	if o.OlderThan != "" && o.NewerThan != "" {
+		return errors.New("invalid flags: older-than and newer-than cannot be used together")
+	}
 
 	// Parse and validate the labels
 	for _, labelStr := range o.ExcludeLabels {
@@ -113,64 +128,81 @@ func (o *Options) Modify() {
 	o.modifyLabels()
 }
 
-// Namespaces returns the namespaces, only called once
+// Namespaces returns the namespaces to scan. The result is cached, except when
+// the request context ended (timeout or cancellation) while resolving them, so
+// a later call with a fresh context, such as the exporter's next cycle, retries.
 func (o *Options) Namespaces(clientset kubernetes.Interface) []string {
-	o.once.Do(func() {
-		namespaces := make([]string, 0)
-		namespacesMap := make(map[string]bool)
-		if len(o.IncludeNamespaces) > 0 && len(o.ExcludeNamespaces) > 0 {
-			fmt.Fprintf(os.Stderr, "Exclude namespaces can't be used together with include namespaces. Ignoring --exclude-namespaces (-e) flag\n")
-			o.ExcludeNamespaces = nil
-		}
-		includeNamespaces := o.IncludeNamespaces
-		excludeNamespaces := o.ExcludeNamespaces
+	o.nsMu.Lock()
+	defer o.nsMu.Unlock()
+	if o.nsLoaded {
+		return o.namespace
+	}
+	namespaces := o.resolveNamespaces(clientset)
+	if o.RequestContext().Err() != nil {
+		return namespaces
+	}
+	o.namespace = namespaces
+	o.nsLoaded = true
+	return namespaces
+}
 
-		if len(o.IncludeNamespaces) > 0 {
-			slices.Sort(includeNamespaces)
-			includeNamespaces = slices.Compact(includeNamespaces)
+func (o *Options) resolveNamespaces(clientset kubernetes.Interface) []string {
+	namespaces := make([]string, 0)
+	namespacesMap := make(map[string]bool)
+	if len(o.IncludeNamespaces) > 0 && len(o.ExcludeNamespaces) > 0 {
+		fmt.Fprintf(os.Stderr, "Exclude namespaces can't be used together with include namespaces. Ignoring --exclude-namespaces (-e) flag\n")
+		o.ExcludeNamespaces = nil
+	}
+	includeNamespaces := o.IncludeNamespaces
+	excludeNamespaces := o.ExcludeNamespaces
 
-			if o.SkipNamespaceValidation {
-				fmt.Fprintf(os.Stderr, "Warning: skipping namespace validation for %s; nonexistent namespaces will surface as \"not found\" errors\n", strings.Join(includeNamespaces, ", "))
-				for _, ns := range includeNamespaces {
-					namespacesMap[ns] = true
-				}
-			} else {
-				for _, ns := range includeNamespaces {
-					_, err := clientset.CoreV1().Namespaces().Get(context.TODO(), ns, metav1.GetOptions{})
-					if err == nil {
-						namespacesMap[ns] = true
-					} else {
-						fmt.Fprintf(os.Stderr, "namespace [%s] not found\n", ns)
-					}
-				}
+	if len(o.IncludeNamespaces) > 0 {
+		slices.Sort(includeNamespaces)
+		includeNamespaces = slices.Compact(includeNamespaces)
+
+		if o.SkipNamespaceValidation {
+			fmt.Fprintf(os.Stderr, "Warning: skipping namespace validation for %s; nonexistent namespaces will surface as \"not found\" errors\n", strings.Join(includeNamespaces, ", "))
+			for _, ns := range includeNamespaces {
+				namespacesMap[ns] = true
 			}
-		} else if o.SkipNamespaceValidation {
-			fmt.Fprintf(os.Stderr, "--skip-namespace-validation requires --include-namespaces to be set\n")
-			return
 		} else {
-			namespaceList, err := clientset.CoreV1().Namespaces().List(context.TODO(), metav1.ListOptions{})
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Failed to retrieve namespaces: %v\n", err)
-				return
-			}
-
-			for _, ns := range namespaceList.Items {
-				namespacesMap[ns.Name] = true
-			}
-			for _, ns := range excludeNamespaces {
-				if _, exists := namespacesMap[ns]; exists {
-					namespacesMap[ns] = false
+			for _, ns := range includeNamespaces {
+				_, err := clientset.CoreV1().Namespaces().Get(o.RequestContext(), ns, metav1.GetOptions{})
+				switch {
+				case err == nil:
+					namespacesMap[ns] = true
+				case apierrors.IsNotFound(err):
+					fmt.Fprintf(os.Stderr, "namespace [%s] not found\n", ns)
+				default:
+					fmt.Fprintf(os.Stderr, "Failed to get namespace [%s]: %v\n", ns, err)
 				}
 			}
 		}
-		for ns := range namespacesMap {
-			if namespacesMap[ns] {
-				namespaces = append(namespaces, ns)
+	} else if o.SkipNamespaceValidation {
+		fmt.Fprintf(os.Stderr, "--skip-namespace-validation requires --include-namespaces to be set\n")
+		return nil
+	} else {
+		namespaceList, err := clientset.CoreV1().Namespaces().List(o.RequestContext(), metav1.ListOptions{})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to retrieve namespaces: %v\n", err)
+			return nil
+		}
+
+		for _, ns := range namespaceList.Items {
+			namespacesMap[ns.Name] = true
+		}
+		for _, ns := range excludeNamespaces {
+			if _, exists := namespacesMap[ns]; exists {
+				namespacesMap[ns] = false
 			}
 		}
-		o.namespace = namespaces
-	})
-	return o.namespace
+	}
+	for ns := range namespacesMap {
+		if namespacesMap[ns] {
+			namespaces = append(namespaces, ns)
+		}
+	}
+	return namespaces
 }
 
 func (o *Options) modifyLabels() {

@@ -2,13 +2,19 @@ package filters
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/rest"
 )
 
 func TestNewFilterOptions(t *testing.T) {
@@ -82,9 +88,16 @@ func TestOptionsValidate(t *testing.T) {
 			name: "valid options",
 			opts: &Options{
 				OlderThan:     "1h",
-				NewerThan:     "30m",
 				ExcludeLabels: []string{"app=test"},
 			},
+		},
+		{
+			name: "older-than and newer-than together",
+			opts: &Options{
+				OlderThan: "1h",
+				NewerThan: "30m",
+			},
+			wantErr: true,
 		},
 		{
 			name:    "invalid exclude label",
@@ -171,6 +184,7 @@ func TestOptionsNamespaces(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to create namespace %s: %v", name, err)
 		}
+
 	}
 
 	tests := []struct {
@@ -223,5 +237,76 @@ func TestOptionsNamespaces(t *testing.T) {
 				t.Errorf("Namespaces() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestNamespacesPropagatesCancellation(t *testing.T) {
+	requestStarted := make(chan struct{})
+	requestCanceled := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(requestStarted)
+		<-r.Context().Done()
+		close(requestCanceled)
+	}))
+	defer server.Close()
+
+	clientset, err := kubernetes.NewForConfig(&rest.Config{Host: server.URL})
+	if err != nil {
+		t.Fatalf("failed to create clientset: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	opts := &Options{Context: ctx}
+	done := make(chan struct{})
+	go func() {
+		opts.Namespaces(clientset)
+		close(done)
+	}()
+
+	select {
+	case <-requestStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("namespace list request did not start")
+	}
+	cancel()
+
+	select {
+	case <-requestCanceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("namespace list request did not receive cancellation")
+	}
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("namespace listing did not return after cancellation")
+	}
+}
+
+func TestOptionsNamespacesNotCachedAfterContextEnds(t *testing.T) {
+	clientset := fake.NewSimpleClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns1"}})
+
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	opts := &Options{Context: expired}
+	opts.Namespaces(clientset)
+
+	if _, err := clientset.CoreV1().Namespaces().Create(context.Background(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns2"}}, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("failed to create namespace: %v", err)
+	}
+
+	opts.Context = context.Background()
+	got := opts.Namespaces(clientset)
+	slices.Sort(got)
+	if want := []string{"ns1", "ns2"}; !slices.Equal(got, want) {
+		t.Fatalf("Namespaces() after a timed-out call = %v, want %v (result of the timed-out call must not be cached)", got, want)
+	}
+
+	if _, err := clientset.CoreV1().Namespaces().Create(context.Background(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns3"}}, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("failed to create namespace: %v", err)
+	}
+	if got := opts.Namespaces(clientset); len(got) != 2 {
+		t.Fatalf("Namespaces() = %v, want the cached two namespaces after a successful call", got)
 	}
 }

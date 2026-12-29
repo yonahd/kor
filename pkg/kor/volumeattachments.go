@@ -2,7 +2,6 @@ package kor
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,7 +15,7 @@ import (
 )
 
 func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
-	vaList, err := clientset.StorageV1().VolumeAttachments().List(context.TODO(), metav1.ListOptions{
+	vaList, err := clientset.StorageV1().VolumeAttachments().List(filterOpts.RequestContext(), metav1.ListOptions{
 		LabelSelector: filterOpts.IncludeLabels,
 	})
 	if err != nil {
@@ -35,6 +34,11 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			continue
 		}
 
+		if CheckFinalizers(va.Finalizers, va.DeletionTimestamp) {
+			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if va.Labels["kor/used"] == "false" {
 			reason := "Marked with unused label"
 			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
@@ -47,10 +51,13 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
 			continue
 		}
-		if _, err := clientset.CoreV1().PersistentVolumes().Get(context.TODO(), *pvName, metav1.GetOptions{}); err != nil {
-			reason := fmt.Sprintf("PersistentVolume %s does not exist", *pvName)
-			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
-			continue
+		if _, err := clientset.CoreV1().PersistentVolumes().Get(filterOpts.RequestContext(), *pvName, metav1.GetOptions{}); err != nil {
+			if isMissing(err) {
+				reason := fmt.Sprintf("PersistentVolume %s does not exist", *pvName)
+				unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
+				continue
+			}
+			fmt.Fprintf(os.Stderr, "Warning: failed to get PersistentVolume %s, assuming it exists: %v\n", *pvName, err)
 		}
 
 		nodeName := va.Spec.NodeName
@@ -59,10 +66,13 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
 			continue
 		}
-		if _, err := clientset.CoreV1().Nodes().Get(context.TODO(), nodeName, metav1.GetOptions{}); err != nil {
-			reason := fmt.Sprintf("Node %s does not exist", nodeName)
-			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
-			continue
+		if _, err := clientset.CoreV1().Nodes().Get(filterOpts.RequestContext(), nodeName, metav1.GetOptions{}); err != nil {
+			if isMissing(err) {
+				reason := fmt.Sprintf("Node %s does not exist", nodeName)
+				unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
+				continue
+			}
+			fmt.Fprintf(os.Stderr, "Warning: failed to get Node %s, assuming it exists: %v\n", nodeName, err)
 		}
 
 		attacher := va.Spec.Attacher
@@ -71,10 +81,13 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
 			continue
 		}
-		if _, err := clientset.StorageV1().CSIDrivers().Get(context.TODO(), attacher, metav1.GetOptions{}); err != nil {
-			reason := fmt.Sprintf("CSIDriver %s does not exist", attacher)
-			unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
-			continue
+		if _, err := clientset.StorageV1().CSIDrivers().Get(filterOpts.RequestContext(), attacher, metav1.GetOptions{}); err != nil {
+			if isMissing(err) {
+				reason := fmt.Sprintf("CSIDriver %s does not exist", attacher)
+				unusedVAtts = append(unusedVAtts, ResourceInfo{Name: va.Name, Reason: reason})
+				continue
+			}
+			fmt.Fprintf(os.Stderr, "Warning: failed to get CSIDriver %s, assuming it exists: %v\n", attacher, err)
 		}
 
 	}
@@ -89,7 +102,7 @@ func GetUnusedVolumeAttachments(filterOpts *filters.Options, clientset kubernete
 		fmt.Fprintf(os.Stderr, "Failed to process volume attachments: %v\n", err)
 	}
 	if opts.DeleteFlag {
-		if diff, err = DeleteResource(diff, clientset, "", "VolumeAttachment", opts.NoInteractive); err != nil {
+		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, "", "VolumeAttachment", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete VolumeAttachments: %v\n", err)
 		}
 	}

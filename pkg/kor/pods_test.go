@@ -3,14 +3,19 @@ package kor
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes"
 	fake "k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/rest"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
@@ -228,4 +233,49 @@ func TestFilterOwnerReferencedPods(t *testing.T) {
 func init() {
 	scheme.Scheme = runtime.NewScheme()
 	_ = corev1.AddToScheme(scheme.Scheme)
+}
+
+func TestProcessNamespacePodsPropagatesCancellation(t *testing.T) {
+	requestStarted := make(chan struct{})
+	requestCanceled := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(requestStarted)
+		<-r.Context().Done()
+		close(requestCanceled)
+	}))
+	defer server.Close()
+
+	clientset, err := kubernetes.NewForConfig(&rest.Config{Host: server.URL})
+	if err != nil {
+		t.Fatalf("failed to create clientset: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := processNamespacePods(clientset, testNamespace, &filters.Options{Context: ctx}, common.Opts{})
+		done <- err
+	}()
+
+	select {
+	case <-requestStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("pod list request did not start")
+	}
+	cancel()
+
+	select {
+	case <-requestCanceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("pod list request did not receive cancellation")
+	}
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("expected canceled pod list to return an error")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("pod listing did not return after cancellation")
+	}
 }

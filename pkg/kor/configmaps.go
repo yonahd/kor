@@ -19,16 +19,15 @@ import (
 //go:embed exceptions/configmaps/configmaps.json
 var configMapsConfig []byte
 
-func retrieveUsedCM(clientset kubernetes.Interface, namespace string) ([]string, []string, []string, []string, []string, error) {
+func retrieveUsedCM(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, []string, []string, []string, error) {
 	var volumesCM []string
 	var envCM []string
 	var envFromCM []string
-	var envFromContainerCM []string
 	var envFromInitContainerCM []string
 
-	pods, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{})
+	pods, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	for _, pod := range pods.Items {
@@ -55,11 +54,6 @@ func retrieveUsedCM(clientset kubernetes.Interface, namespace string) ([]string,
 					envFromCM = append(envFromCM, envFrom.ConfigMapRef.Name)
 				}
 			}
-			for _, envFrom := range container.EnvFrom {
-				if envFrom.ConfigMapRef != nil {
-					envFromContainerCM = append(envFromContainerCM, envFrom.ConfigMapRef.Name)
-				}
-			}
 		}
 		for _, initContainer := range pod.Spec.InitContainers {
 			for _, env := range initContainer.Env {
@@ -73,18 +67,30 @@ func retrieveUsedCM(clientset kubernetes.Interface, namespace string) ([]string,
 				}
 			}
 		}
+		for _, container := range pod.Spec.EphemeralContainers {
+			for _, env := range container.Env {
+				if env.ValueFrom != nil && env.ValueFrom.ConfigMapKeyRef != nil {
+					envCM = append(envCM, env.ValueFrom.ConfigMapKeyRef.Name)
+				}
+			}
+			for _, envFrom := range container.EnvFrom {
+				if envFrom.ConfigMapRef != nil {
+					envFromCM = append(envFromCM, envFrom.ConfigMapRef.Name)
+				}
+			}
+		}
 	}
 
-	return volumesCM, envCM, envFromCM, envFromContainerCM, envFromInitContainerCM, nil
+	return volumesCM, envCM, envFromCM, envFromInitContainerCM, nil
 }
 
-func retrieveConfigMapNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []string, error) {
-	configmaps, err := clientset.CoreV1().ConfigMaps(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+func retrieveConfigMapNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
+	configmaps, err := clientset.CoreV1().ConfigMaps(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
 
-	var unusedConfigmapNames []string
+	var unusedConfigmapNames []ResourceInfo
 	names := make([]string, 0, len(configmaps.Items))
 
 	for _, configmap := range configmaps.Items {
@@ -97,8 +103,13 @@ func retrieveConfigMapNames(clientset kubernetes.Interface, namespace string, fi
 			continue
 		}
 
+		if CheckFinalizers(configmap.Finalizers, configmap.DeletionTimestamp) {
+			unusedConfigmapNames = append(unusedConfigmapNames, ResourceInfo{Name: configmap.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if configmap.Labels["kor/used"] == "false" {
-			unusedConfigmapNames = append(unusedConfigmapNames, configmap.Name)
+			unusedConfigmapNames = append(unusedConfigmapNames, ResourceInfo{Name: configmap.Name, Reason: "Marked with unused label"})
 			continue
 		}
 
@@ -108,7 +119,7 @@ func retrieveConfigMapNames(clientset kubernetes.Interface, namespace string, fi
 }
 
 func processNamespaceCM(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	volumesCM, envCM, envFromCM, envFromContainerCM, envFromInitContainerCM, err := retrieveUsedCM(clientset, namespace)
+	volumesCM, envCM, envFromCM, envFromInitContainerCM, err := retrieveUsedCM(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +131,6 @@ func processNamespaceCM(clientset kubernetes.Interface, namespace string, filter
 	volumesCM = RemoveDuplicatesAndSort(volumesCM)
 	envCM = RemoveDuplicatesAndSort(envCM)
 	envFromCM = RemoveDuplicatesAndSort(envFromCM)
-	envFromContainerCM = RemoveDuplicatesAndSort(envFromContainerCM)
 	envFromInitContainerCM = RemoveDuplicatesAndSort(envFromInitContainerCM)
 
 	configMapNames, unusedConfigmapNames, err := retrieveConfigMapNames(clientset, namespace, filterOpts)
@@ -133,7 +143,6 @@ func processNamespaceCM(clientset kubernetes.Interface, namespace string, filter
 		volumesCM,
 		envCM,
 		envFromCM,
-		envFromContainerCM,
 		envFromInitContainerCM,
 	}
 
@@ -156,13 +165,10 @@ func processNamespaceCM(clientset kubernetes.Interface, namespace string, filter
 		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedConfigmapNames {
-		reason := "Marked with unused label"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
+	diff = append(diff, unusedConfigmapNames...)
 
 	if opts.DeleteFlag {
-		if diff, err = DeleteResource(diff, clientset, namespace, "ConfigMap", opts.NoInteractive); err != nil {
+		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, namespace, "ConfigMap", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete ConfigMap %s in namespace %s: %v\n", diff, namespace, err)
 		}
 	}

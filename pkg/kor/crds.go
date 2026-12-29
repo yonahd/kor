@@ -2,13 +2,12 @@ package kor
 
 import (
 	"bytes"
-	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
 
-	apiextensionsclientset "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset"
+	apiextensionsclientset "k8s.io/apiextensions-api/pkg/client/clientset/clientset"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
@@ -24,7 +23,7 @@ var crdsConfig []byte
 func processCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
 	var unusedCRDs []ResourceInfo
 
-	crds, err := apiExtClient.ApiextensionsV1().CustomResourceDefinitions().List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	crds, err := apiExtClient.ApiextensionsV1().CustomResourceDefinitions().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -41,6 +40,11 @@ func processCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dy
 		}
 
 		if pass, _ := filter.SetObject(&crd).Run(filterOpts); pass {
+			continue
+		}
+
+		if CheckFinalizers(crd.Finalizers, crd.DeletionTimestamp) {
+			unusedCRDs = append(unusedCRDs, ResourceInfo{Name: crd.Name, Reason: pendingDeletionReason})
 			continue
 		}
 
@@ -80,7 +84,7 @@ func processCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dy
 				Version:  version,
 				Resource: crd.Spec.Names.Plural,
 			}
-			instances, err := dynamicClient.Resource(gvr).Namespace("").List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+			instances, err := dynamicClient.Resource(gvr).Namespace("").List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 			if err != nil {
 				// If we get an error querying the resource, skip this version
 				continue

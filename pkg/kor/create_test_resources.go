@@ -2,6 +2,7 @@ package kor
 
 import (
 	"fmt"
+	"maps"
 
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
@@ -15,7 +16,6 @@ import (
 	storagev1 "k8s.io/api/storage/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 var testNamespace = "test-namespace"
@@ -200,6 +200,8 @@ func CreateTestEndpoint(namespace, name string, endpointCount int, labels map[st
 			},
 		}
 	}
+	// Callers share label maps such as AppLabels
+	labels = maps.Clone(labels)
 	labels["kubernetes.io/service-name"] = name
 
 	return &discoveryv1.EndpointSlice{
@@ -444,20 +446,6 @@ func CreateTestDaemonSet(namespace, name string, labels map[string]string, statu
 			Labels:    labels,
 		},
 		Status: *status,
-	}
-}
-
-func CreateTestUnstructered(kind, apiVersion, namespace, name string) *unstructured.Unstructured {
-	return &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"kind":       kind,
-			"apiVersion": apiVersion,
-			"metadata": map[string]interface{}{
-				"name":      name,
-				"namespace": namespace,
-			},
-			"spec": map[string]interface{}{},
-		},
 	}
 }
 

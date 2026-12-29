@@ -15,8 +15,8 @@ import (
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-func retrieveUsedPvcs(clientset kubernetes.Interface, namespace string) ([]string, error) {
-	pods, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{})
+func retrieveUsedPvcs(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
+	pods, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		fmt.Printf("Failed to list Pods: %v\n", err)
 		os.Exit(1)
@@ -39,12 +39,12 @@ func retrieveUsedPvcs(clientset kubernetes.Interface, namespace string) ([]strin
 }
 
 func processNamespacePvcs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	pvcs, err := clientset.CoreV1().PersistentVolumeClaims(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	pvcs, err := clientset.CoreV1().PersistentVolumeClaims(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	var unusedPvcNames []string
+	var unusedPvcNames []ResourceInfo
 	pvcNames := make([]string, 0, len(pvcs.Items))
 	for _, pvc := range pvcs.Items {
 		// Skip resources with ownerReferences if the general flag is set
@@ -56,15 +56,20 @@ func processNamespacePvcs(clientset kubernetes.Interface, namespace string, filt
 			continue
 		}
 
+		if CheckFinalizers(pvc.Finalizers, pvc.DeletionTimestamp) {
+			unusedPvcNames = append(unusedPvcNames, ResourceInfo{Name: pvc.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if pvc.Labels["kor/used"] == "false" {
-			unusedPvcNames = append(unusedPvcNames, pvc.Name)
+			unusedPvcNames = append(unusedPvcNames, ResourceInfo{Name: pvc.Name, Reason: "Marked with unused label"})
 			continue
 		}
 
 		pvcNames = append(pvcNames, pvc.Name)
 	}
 
-	usedPvcs, err := retrieveUsedPvcs(clientset, namespace)
+	usedPvcs, err := retrieveUsedPvcs(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
@@ -75,13 +80,10 @@ func processNamespacePvcs(clientset kubernetes.Interface, namespace string, filt
 		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range unusedPvcNames {
-		reason := "Marked with unused label"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
+	diff = append(diff, unusedPvcNames...)
 
 	if opts.DeleteFlag {
-		if diff, err = DeleteResource(diff, clientset, namespace, "PVC", opts.NoInteractive); err != nil {
+		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, namespace, "PVC", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete PVC %s in namespace %s: %v\n", diff, namespace, err)
 		}
 	}

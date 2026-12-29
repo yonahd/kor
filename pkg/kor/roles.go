@@ -9,6 +9,7 @@ import (
 	"os"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
@@ -19,9 +20,9 @@ import (
 //go:embed exceptions/roles/roles.json
 var rolesConfig []byte
 
-func retrieveUsedRoles(clientset kubernetes.Interface, namespace string) ([]string, error) {
+func retrieveUsedRoles(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
 	// Get a list of all role bindings in the specified namespace
-	roleBindings, err := clientset.RbacV1().RoleBindings(namespace).List(context.TODO(), metav1.ListOptions{})
+	roleBindings, err := clientset.RbacV1().RoleBindings(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to list role bindings in namespace %s: %v", namespace, err)
 	}
@@ -39,8 +40,24 @@ func retrieveUsedRoles(clientset kubernetes.Interface, namespace string) ([]stri
 	return usedRoleNames, nil
 }
 
-func retrieveRoleNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []string, error) {
-	roles, err := clientset.RbacV1().Roles(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+// existingRoleNames returns the names of all Roles in the namespace. It applies no filters,
+// exceptions or kor/used labels: use it to check whether a Role exists, and
+// retrieveRoleNames to find the unused ones.
+func existingRoleNames(ctx context.Context, clientset kubernetes.Interface, namespace string) (sets.Set[string], error) {
+	roles, err := clientset.RbacV1().Roles(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+
+	names := sets.New[string]()
+	for _, role := range roles.Items {
+		names.Insert(role.Name)
+	}
+	return names, nil
+}
+
+func retrieveRoleNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
+	roles, err := clientset.RbacV1().Roles(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -50,7 +67,7 @@ func retrieveRoleNames(clientset kubernetes.Interface, namespace string, filterO
 		return nil, nil, err
 	}
 
-	var unusedRoleNames []string
+	var unusedRoleNames []ResourceInfo
 	names := make([]string, 0, len(roles.Items))
 	for _, role := range roles.Items {
 		if filterOpts.IgnoreOwnerReferences && len(role.OwnerReferences) > 0 {
@@ -60,8 +77,13 @@ func retrieveRoleNames(clientset kubernetes.Interface, namespace string, filterO
 			continue
 		}
 
+		if CheckFinalizers(role.Finalizers, role.DeletionTimestamp) {
+			unusedRoleNames = append(unusedRoleNames, ResourceInfo{Name: role.Name, Reason: pendingDeletionReason})
+			continue
+		}
+
 		if role.Labels["kor/used"] == "false" {
-			unusedRoleNames = append(unusedRoleNames, role.Name)
+			unusedRoleNames = append(unusedRoleNames, ResourceInfo{Name: role.Name, Reason: "Marked with unused label"})
 			continue
 		}
 
@@ -79,14 +101,14 @@ func retrieveRoleNames(clientset kubernetes.Interface, namespace string, filterO
 }
 
 func processNamespaceRoles(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	usedRoles, err := retrieveUsedRoles(clientset, namespace)
+	usedRoles, err := retrieveUsedRoles(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
 
 	usedRoles = RemoveDuplicatesAndSort(usedRoles)
 
-	roleInfos, rolesUnusedFromLabel, err := retrieveRoleNames(clientset, namespace, filterOpts)
+	roleInfos, unusedRoleNames, err := retrieveRoleNames(clientset, namespace, filterOpts)
 	if err != nil {
 		return nil, err
 	}
@@ -98,12 +120,9 @@ func processNamespaceRoles(clientset kubernetes.Interface, namespace string, fil
 		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
 	}
 
-	for _, name := range rolesUnusedFromLabel {
-		reason := "Marked with unused label"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
+	diff = append(diff, unusedRoleNames...)
 	if opts.DeleteFlag {
-		if diff, err = DeleteResource(diff, clientset, namespace, "Role", opts.NoInteractive); err != nil {
+		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, namespace, "Role", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete Role %s in namespace %s: %v\n", diff, namespace, err)
 		}
 	}

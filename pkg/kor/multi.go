@@ -2,12 +2,14 @@ package kor
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
 
-	apiextensionsclientset "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset"
+	apiextensionsclientset "k8s.io/apiextensions-api/pkg/client/clientset/clientset"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 
@@ -108,7 +110,7 @@ func retrieveNoNamespaceDiff(clientset kubernetes.Interface, apiExtClient apiext
 	return noNamespaceDiff, clearedResourceList
 }
 
-func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, resourceList []string, filterOpts *filters.Options, opts common.Opts) []ResourceDiff {
+func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, resourceList []string, pvSecrets func() (map[string][]string, error), clusterRoleNames func() (sets.Set[string], error), filterOpts *filters.Options, opts common.Opts) []ResourceDiff {
 	return retrieveResourceDiffs(resourceList, func(resource string) ResourceDiff {
 		canonicalType := getCanonicalResourceType(resource)
 		switch canonicalType {
@@ -117,7 +119,7 @@ func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, re
 		case "service":
 			return getUnusedSVCs(clientset, namespace, filterOpts, opts)
 		case "secret":
-			return getUnusedSecrets(clientset, namespace, filterOpts, opts)
+			return getUnusedSecrets(clientset, namespace, pvSecrets, filterOpts, opts)
 		case "serviceaccount":
 			return getUnusedServiceAccounts(clientset, namespace, filterOpts, opts)
 		case "deployment":
@@ -145,7 +147,7 @@ func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, re
 		case "networkpolicy":
 			return getUnusedNetworkPolicies(clientset, namespace, filterOpts, opts)
 		case "rolebinding":
-			return getUnusedRoleBindings(clientset, namespace, filterOpts, opts)
+			return getUnusedRoleBindings(clientset, namespace, clusterRoleNames, filterOpts, opts)
 		default:
 			fmt.Printf("resource type %q is not supported\n", resource)
 			return ResourceDiff{}
@@ -153,8 +155,37 @@ func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, re
 	})
 }
 
+// deleteResourceType maps the type name used in the results (for example "Pvc")
+// to the key DeleteResource knows (for example "PVC"). It reports false for
+// types that cannot be deleted, such as "Crd".
+func deleteResourceType(ctx context.Context, resourceType string) (string, bool) {
+	for deletable := range DeleteResourceCmd(ctx) {
+		if strings.EqualFold(deletable, resourceType) {
+			return deletable, true
+		}
+	}
+	return resourceType, false
+}
+
+// uniqueResourceKinds drops requested kinds that name the same resource as an
+// earlier one (for example "cm,configmaps"), so each kind is collected and
+// deleted once.
+func uniqueResourceKinds(resourceList []string) []string {
+	seen := make(map[string]bool, len(resourceList))
+	unique := make([]string, 0, len(resourceList))
+	for _, resource := range resourceList {
+		canonicalType := getCanonicalResourceType(resource)
+		if seen[canonicalType] {
+			continue
+		}
+		seen[canonicalType] = true
+		unique = append(unique, resource)
+	}
+	return unique
+}
+
 func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset kubernetes.Interface, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resourceList := strings.Split(resourceNames, ",")
+	resourceList := uniqueResourceKinds(strings.Split(resourceNames, ","))
 	namespaces := filterOpts.Namespaces(clientset)
 	resources := make(map[string]map[string][]ResourceInfo)
 	var err error
@@ -163,14 +194,22 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 		resources[""] = make(map[string][]ResourceInfo)
 	}
 
-	noNamespaceDiff, resourceList := retrieveNoNamespaceDiff(clientset, apiExtClient, dynamicClient, resourceList, filterOpts, opts)
+	// The collectors delete on their own when the delete flag is set, but their
+	// results are deleted below, so keep them from doing it a second time on the
+	// names of the objects they already deleted (which carry the -DELETED suffix).
+	collectOpts := opts
+	collectOpts.DeleteFlag = false
+
+	noNamespaceDiff, resourceList := retrieveNoNamespaceDiff(clientset, apiExtClient, dynamicClient, resourceList, filterOpts, collectOpts)
 	if len(noNamespaceDiff) != 0 {
 		for _, diff := range noNamespaceDiff {
 			if len(diff.diff) != 0 {
-				if opts.DeleteFlag {
-					if diff.diff, err = DeleteResource(diff.diff, clientset, "", diff.resourceType, opts.NoInteractive); err != nil {
+				if deleteType, deletable := deleteResourceType(filterOpts.RequestContext(), diff.resourceType); opts.DeleteFlag && deletable {
+					if diff.diff, err = DeleteResource(filterOpts.RequestContext(), diff.diff, clientset, "", deleteType, opts.NoInteractive); err != nil {
 						fmt.Fprintf(os.Stderr, "Failed to delete %s %s: %v\n", diff.resourceType, diff.diff, err)
 					}
+				} else if opts.DeleteFlag {
+					fmt.Fprintf(os.Stderr, "Deleting %s is not supported, leaving the entries as reported\n", diff.resourceType)
 				}
 				switch opts.GroupBy {
 				case "namespace":
@@ -187,13 +226,15 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 		diffs     []ResourceDiff
 	}
 
+	pvSecrets := persistentVolumeSecretsOnce(filterOpts.RequestContext(), clientset)
+	clusterRoleNames := existingClusterRoleNamesOnce(filterOpts.RequestContext(), clientset)
 	namespaceJobs := make([]func() namespaceResult, 0, len(namespaces))
 	for _, namespace := range namespaces {
 		ns := namespace
 		namespaceJobs = append(namespaceJobs, func() namespaceResult {
 			return namespaceResult{
 				namespace: ns,
-				diffs:     retrieveNamespaceDiffs(clientset, ns, resourceList, filterOpts, opts),
+				diffs:     retrieveNamespaceDiffs(clientset, ns, resourceList, pvSecrets, clusterRoleNames, filterOpts, collectOpts),
 			}
 		})
 	}
@@ -204,8 +245,8 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 		}
 
 		for _, diff := range result.diffs {
-			if opts.DeleteFlag {
-				if diff.diff, err = DeleteResource(diff.diff, clientset, result.namespace, diff.resourceType, opts.NoInteractive); err != nil {
+			if deleteType, deletable := deleteResourceType(filterOpts.RequestContext(), diff.resourceType); opts.DeleteFlag && deletable {
+				if diff.diff, err = DeleteResource(filterOpts.RequestContext(), diff.diff, clientset, result.namespace, deleteType, opts.NoInteractive); err != nil {
 					fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", diff.resourceType, diff.diff, result.namespace, err)
 				}
 			}

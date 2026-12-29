@@ -2,7 +2,6 @@ package kor
 
 import (
 	"bytes"
-	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -10,6 +9,7 @@ import (
 	"slices"
 
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 
@@ -21,7 +21,7 @@ import (
 var jobsConfig []byte
 
 func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	jobsList, err := clientset.BatchV1().Jobs(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	jobsList, err := clientset.BatchV1().Jobs(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -35,6 +35,11 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 
 	for _, job := range jobsList.Items {
 		if pass, _ := filter.SetObject(&job).Run(filterOpts); pass {
+			continue
+		}
+
+		if CheckFinalizers(job.Finalizers, job.DeletionTimestamp) {
+			unusedJobNames = append(unusedJobNames, ResourceInfo{Name: job.Name, Reason: pendingDeletionReason})
 			continue
 		}
 
@@ -72,7 +77,7 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 					unusedJobNames = append(unusedJobNames, ResourceInfo{Name: job.Name, Reason: condition.Message})
 					break
 				}
-				if condition.Type == batchv1.JobSuspended {
+				if condition.Type == batchv1.JobSuspended && condition.Status == corev1.ConditionTrue {
 					unusedJobNames = append(unusedJobNames, ResourceInfo{Name: job.Name, Reason: condition.Message})
 					break
 				}
@@ -81,7 +86,7 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 	}
 
 	if opts.DeleteFlag {
-		if unusedJobNames, err = DeleteResource(unusedJobNames, clientset, namespace, "Job", opts.NoInteractive); err != nil {
+		if unusedJobNames, err = DeleteResource(filterOpts.RequestContext(), unusedJobNames, clientset, namespace, "Job", opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete Job %s in namespace %s: %v\n", unusedJobNames, namespace, err)
 		}
 	}

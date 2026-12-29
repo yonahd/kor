@@ -64,7 +64,7 @@ func TestGetServiceAccountsFromClusterRoleBindings(t *testing.T) {
 		t.Fatalf("Error creating fake %s: %v", "clusterRoleBinding", err)
 	}
 
-	serviceAccountWithCRB, err := getServiceAccountsFromClusterRoleBindings(clientset, testNamespace)
+	serviceAccountWithCRB, err := getServiceAccountsFromClusterRoleBindings(context.Background(), clientset, testNamespace)
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -89,7 +89,7 @@ func TestGetServiceAccountsFromRoleBindings(t *testing.T) {
 		t.Fatalf("Error creating fake %s: %v", "roleBinding", err)
 	}
 
-	serviceAccountWithRB, err := getServiceAccountsFromRoleBindings(clientset, testNamespace)
+	serviceAccountWithRB, err := getServiceAccountsFromRoleBindings(context.Background(), clientset, testNamespace)
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -115,7 +115,7 @@ func TestRetrieveUsedSA(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pod", err)
 	}
-	serviceAccountUsedByPod, _, _, err := retrieveUsedSA(clientset, testNamespace)
+	serviceAccountUsedByPod, _, _, err := retrieveUsedSA(context.Background(), clientset, testNamespace)
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}

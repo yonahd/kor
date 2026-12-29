@@ -9,7 +9,8 @@ import (
 	"sort"
 	"sync/atomic"
 
-	apiextensionsclientset "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset"
+	apiextensionsclientset "k8s.io/apiextensions-api/pkg/client/clientset/clientset"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -258,20 +259,6 @@ func resourceInfoContains(slice []ResourceInfo, item string) bool {
 	return false
 }
 
-// Convert a slice of names into a map for fast lookup
-func convertNamesToPresenseMap(names []string, _ []string, err error) (map[string]bool, error) {
-	if err != nil {
-		return nil, err
-	}
-
-	namesMap := make(map[string]bool)
-	for _, n := range names {
-		namesMap[n] = true
-	}
-
-	return namesMap, nil
-}
-
 func GetResourceKinds(clientset kubernetes.Interface) (map[string]ResourceKind, error) {
 	resourceTypes, err := clientset.Discovery().ServerPreferredResources()
 	if err != nil {
@@ -301,4 +288,10 @@ func GetResourceKinds(clientset kubernetes.Interface) (map[string]ResourceKind, 
 	}
 
 	return kinds, nil
+}
+
+// isMissing reports whether a lookup error proves the object is gone. Only NotFound does;
+// callers treat any other error (Forbidden, timeouts, ...) as the object being present.
+func isMissing(err error) bool {
+	return apierrors.IsNotFound(err)
 }
