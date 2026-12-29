@@ -25,7 +25,7 @@ func processNamespaceStatefulSets(clientset kubernetes.Interface, namespace stri
 		return nil, err
 	}
 
-	unused, err := findUnused(statefulSetsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionConfigMaps, exceptionsFirst: true}, func(statefulSet *appsv1.StatefulSet) (string, bool, error) {
+	unused, err := findUnused(statefulSetsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionStatefulSets, exceptionsFirst: true}, func(statefulSet *appsv1.StatefulSet) (string, bool, error) {
 		return "StatefulSet has no replicas", *statefulSet.Spec.Replicas == 0, nil
 	})
 	if err != nil {

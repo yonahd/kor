@@ -25,7 +25,7 @@ func processNamespaceDeployments(clientset kubernetes.Interface, namespace strin
 		return nil, err
 	}
 
-	unused, err := findUnused(deploymentsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionConfigMaps}, func(deployment *appsv1.Deployment) (string, bool, error) {
+	unused, err := findUnused(deploymentsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionDeployments}, func(deployment *appsv1.Deployment) (string, bool, error) {
 		return "Deployment has no replicas", *deployment.Spec.Replicas == 0, nil
 	})
 	if err != nil {
