@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 
@@ -76,7 +77,7 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 					unusedJobNames = append(unusedJobNames, ResourceInfo{Name: job.Name, Reason: condition.Message})
 					break
 				}
-				if condition.Type == batchv1.JobSuspended {
+				if condition.Type == batchv1.JobSuspended && condition.Status == corev1.ConditionTrue {
 					unusedJobNames = append(unusedJobNames, ResourceInfo{Name: job.Name, Reason: condition.Message})
 					break
 				}

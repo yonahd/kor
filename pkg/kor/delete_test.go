@@ -881,7 +881,7 @@ func TestDeleteResourceFallsBackToDeleteWhenNotTerminating(t *testing.T) {
 func TestProcessNamespaceJobsWithPendingDeletionReasonButNotTerminating(t *testing.T) {
 	// A suspended Job reports its condition message as the reason.
 	job := CreateTestJob(testNamespace, "suspended-job", &batchv1.JobStatus{
-		Conditions: []batchv1.JobCondition{{Type: batchv1.JobSuspended, Message: pendingDeletionReason}},
+		Conditions: []batchv1.JobCondition{{Type: batchv1.JobSuspended, Status: corev1.ConditionTrue, Message: pendingDeletionReason}},
 	}, AppLabels)
 	job.Finalizers = []string{"example.com/finalizer"}
 	clientset := fake.NewClientset(job)
