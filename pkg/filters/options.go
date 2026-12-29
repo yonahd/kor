@@ -87,6 +87,9 @@ func parseLabels(labelsStr string) (labels.Set, error) {
 
 // Validate makes sure provided values for FilterOptions are valid
 func (o *Options) Validate() error {
+	if o.OlderThan != "" && o.NewerThan != "" {
+		return errors.New("invalid flags: older-than and newer-than cannot be used together")
+	}
 
 	// Parse and validate the labels
 	for _, labelStr := range o.ExcludeLabels {

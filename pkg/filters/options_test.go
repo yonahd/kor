@@ -88,9 +88,16 @@ func TestOptionsValidate(t *testing.T) {
 			name: "valid options",
 			opts: &Options{
 				OlderThan:     "1h",
-				NewerThan:     "30m",
 				ExcludeLabels: []string{"app=test"},
 			},
+		},
+		{
+			name: "older-than and newer-than together",
+			opts: &Options{
+				OlderThan: "1h",
+				NewerThan: "30m",
+			},
+			wantErr: true,
 		},
 		{
 			name:    "invalid exclude label",

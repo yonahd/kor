@@ -182,7 +182,13 @@ func TestFilterOwnerReferencedServices(t *testing.T) {
 		t.Errorf("Expected 0 unused Service objects without filter (both have endpoints), got %d", len(unusedWithoutFilter))
 	}
 
-	// Create EndpointSlices without endpoints to make them unused
+	// Remove the EndpointSlices that have endpoints, so only empty ones are left and both services are unused
+	for _, name := range []string{"owned-service-endpoints", "standalone-service-endpoints"} {
+		if err := clientset.DiscoveryV1().EndpointSlices(testNamespace).Delete(context.TODO(), name, v1.DeleteOptions{}); err != nil {
+			t.Fatalf("Error deleting fake endpoint slice: %v", err)
+		}
+	}
+
 	// EndpointSlice for owned service (without endpoints)
 	ownedEndpointSliceNoEndpoints := CreateTestEndpoint(testNamespace, "owned-service-endpoints-empty", 0, AppLabels)
 	ownedEndpointSliceNoEndpoints.Labels["kubernetes.io/service-name"] = "owned-service"
@@ -483,6 +489,61 @@ func TestEndpointSlicesWithoutServiceNameAreSkipped(t *testing.T) {
 
 	if len(unused) != 0 {
 		t.Errorf("Expected no unused services, got %v", unused)
+	}
+}
+
+func TestServicesWithSeveralEndpointSlices(t *testing.T) {
+	// The EndpointSlice controller makes one slice per IP family, sets the Service as its owner,
+	// and keeps an empty slice for a family that no Pod has an address in.
+	addSlice := func(t *testing.T, clientset *fake.Clientset, service, suffix string, endpointCount int, labels map[string]string) {
+		t.Helper()
+		slice := CreateTestEndpoint(testNamespace, service, endpointCount, labels)
+		slice.Name = service + "-" + suffix
+		slice.OwnerReferences = []v1.OwnerReference{{APIVersion: "v1", Kind: "Service", Name: service}}
+		if _, err := clientset.DiscoveryV1().EndpointSlices(testNamespace).Create(context.TODO(), slice, v1.CreateOptions{}); err != nil {
+			t.Fatalf("Error creating fake endpoint slice: %v", err)
+		}
+	}
+
+	clientset := fake.NewClientset()
+	for _, name := range []string{"empty-svc", "ipv4-only-svc", "marked-svc", "owned-svc"} {
+		service := CreateTestService(testNamespace, name)
+		if name == "owned-svc" {
+			service.OwnerReferences = []v1.OwnerReference{{Kind: "Deployment", Name: "test-deployment"}}
+		}
+		createTestServiceObject(t, clientset, service)
+	}
+	addSlice(t, clientset, "empty-svc", "ipv4", 0, map[string]string{})
+	addSlice(t, clientset, "empty-svc", "ipv6", 0, map[string]string{})
+	addSlice(t, clientset, "ipv4-only-svc", "ipv4", 1, map[string]string{})
+	addSlice(t, clientset, "ipv4-only-svc", "ipv6", 0, map[string]string{})
+	addSlice(t, clientset, "marked-svc", "ipv4", 1, map[string]string{"kor/used": "false"})
+	addSlice(t, clientset, "marked-svc", "ipv6", 0, map[string]string{"kor/used": "false"})
+	addSlice(t, clientset, "owned-svc", "ipv4", 0, map[string]string{})
+
+	empty := ResourceInfo{Name: "empty-svc", Reason: "Service has no endpointslices"}
+	marked := ResourceInfo{Name: "marked-svc", Reason: "Marked with unused label"}
+	owned := ResourceInfo{Name: "owned-svc", Reason: "Service has no endpointslices"}
+
+	tests := []struct {
+		name       string
+		filterOpts *filters.Options
+		expected   []ResourceInfo
+	}{
+		{"each unused service is reported once", &filters.Options{}, []ResourceInfo{empty, marked, owned}},
+		{"only the owner of the service counts when ignoring owned resources", &filters.Options{IgnoreOwnerReferences: true}, []ResourceInfo{empty, marked}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			unused, err := processNamespaceServices(clientset, testNamespace, tt.filterOpts, common.Opts{})
+			if err != nil {
+				t.Fatalf("Error retrieving unused services: %v", err)
+			}
+
+			if !slices.Equal(unused, tt.expected) {
+				t.Errorf("Expected %v, got %v", tt.expected, unused)
+			}
+		})
 	}
 }
 

@@ -278,6 +278,53 @@ func TestFilterCronJobOwnedJobs(t *testing.T) {
 	}
 }
 
+func TestResumedJobsAreNotReportedAsSuspended(t *testing.T) {
+	// The Job controller keeps the Suspended condition of a resumed Job and sets it to False.
+	resumed := batchv1.JobCondition{
+		Type:    batchv1.JobSuspended,
+		Status:  corev1.ConditionFalse,
+		Reason:  "JobResumed",
+		Message: "Job resumed",
+	}
+
+	tests := []struct {
+		name     string
+		status   batchv1.JobStatus
+		expected []ResourceInfo
+	}{
+		{
+			name:     "running job that was resumed is in use",
+			status:   batchv1.JobStatus{Active: 1, Conditions: []batchv1.JobCondition{resumed}},
+			expected: nil,
+		},
+		{
+			name: "resumed job that failed keeps the failure reason",
+			status: batchv1.JobStatus{Failed: 1, Conditions: []batchv1.JobCondition{resumed, {
+				Type:    batchv1.JobFailed,
+				Status:  corev1.ConditionTrue,
+				Reason:  "BackoffLimitExceeded",
+				Message: "Job has reached the specified backoff limit",
+			}}},
+			expected: []ResourceInfo{{Name: "job", Reason: "Job has reached the specified backoff limit"}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clientset := fake.NewClientset(CreateTestJob(testNamespace, "job", &tt.status, AppLabels))
+
+			unused, err := processNamespaceJobs(clientset, testNamespace, &filters.Options{}, common.Opts{})
+			if err != nil {
+				t.Fatalf("Error retrieving unused jobs: %v", err)
+			}
+
+			if !reflect.DeepEqual(unused, tt.expected) {
+				t.Errorf("Expected %v, got %v", tt.expected, unused)
+			}
+		})
+	}
+}
+
 func init() {
 	scheme.Scheme = runtime.NewScheme()
 	_ = appsv1.AddToScheme(scheme.Scheme)

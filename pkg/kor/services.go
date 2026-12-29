@@ -37,11 +37,13 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 	}
 
 	var endpointsWithoutSubsets []ResourceInfo
-	pendingDeletion := make(map[string]struct{})
+	// Services that need no further look: owned ones that are skipped, and those already reported
+	done := make(map[string]struct{})
 
 	for _, service := range services.Items {
 		// Skip resources with ownerReferences if the general flag is set
 		if filterOpts.IgnoreOwnerReferences && len(service.OwnerReferences) > 0 {
+			done[service.Name] = struct{}{}
 			continue
 		}
 
@@ -59,17 +61,21 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 		}
 
 		if CheckFinalizers(service.Finalizers, service.DeletionTimestamp) {
-			pendingDeletion[service.Name] = struct{}{}
+			done[service.Name] = struct{}{}
 			endpointsWithoutSubsets = append(endpointsWithoutSubsets, ResourceInfo{Name: service.Name, Reason: pendingDeletionReason})
 		}
 	}
 
-	for _, endpoints := range endpointSlices.Items {
-		// Skip resources with ownerReferences if the general flag is set
-		if filterOpts.IgnoreOwnerReferences && len(endpoints.OwnerReferences) > 0 {
-			continue
-		}
+	// A Service can have several EndpointSlices, e.g. one per IP family, and is in use if any of them has endpoints
+	hasEndpoints := make(map[string]bool)
 
+	for _, endpoints := range endpointSlices.Items {
+		if len(endpoints.Endpoints) > 0 {
+			hasEndpoints[endpoints.Labels[discoveryv1.LabelServiceName]] = true
+		}
+	}
+
+	for _, endpoints := range endpointSlices.Items {
 		if pass, _ := filter.SetObject(&endpoints).Run(filterOpts); pass {
 			continue
 		}
@@ -91,19 +97,20 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 
 		status := ResourceInfo{Name: serviceName}
 
-		// Already reported as pending deletion, so don't report it a second time for its usage
-		if _, found := pendingDeletion[status.Name]; found {
+		if _, found := done[status.Name]; found {
 			continue
 		}
 
 		if endpoints.Labels["kor/used"] == "false" {
 			status.Reason = "Marked with unused label"
-			endpointsWithoutSubsets = append(endpointsWithoutSubsets, status)
-			continue
-		} else if len(endpoints.Endpoints) == 0 {
+		} else if !hasEndpoints[status.Name] {
 			status.Reason = "Service has no endpointslices"
-			endpointsWithoutSubsets = append(endpointsWithoutSubsets, status)
+		} else {
+			continue
 		}
+
+		done[status.Name] = struct{}{}
+		endpointsWithoutSubsets = append(endpointsWithoutSubsets, status)
 	}
 
 	if opts.DeleteFlag {

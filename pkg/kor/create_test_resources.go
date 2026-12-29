@@ -2,6 +2,7 @@ package kor
 
 import (
 	"fmt"
+	"maps"
 
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
@@ -199,6 +200,8 @@ func CreateTestEndpoint(namespace, name string, endpointCount int, labels map[st
 			},
 		}
 	}
+	// Callers share label maps such as AppLabels
+	labels = maps.Clone(labels)
 	labels["kubernetes.io/service-name"] = name
 
 	return &discoveryv1.EndpointSlice{

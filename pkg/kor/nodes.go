@@ -62,7 +62,9 @@ func processNodes(clientset kubernetes.Interface, filterOpts *filters.Options, o
 
 		_, controlPlane := node.Labels["node-role.kubernetes.io/control-plane"]
 		_, master := node.Labels["node-role.kubernetes.io/master"]
-		if controlPlane || master || occupiedNodes.Has(node.Name) {
+		_, etcd := node.Labels["node-role.kubernetes.io/etcd"]
+		_, legacyControlPlane := node.Labels["node-role.kubernetes.io/controlplane"]
+		if controlPlane || master || etcd || legacyControlPlane || occupiedNodes.Has(node.Name) {
 			continue
 		}
 		reason := nodeReadinessReason(node, now, opts.NotReadyThreshold)

@@ -89,6 +89,8 @@ func TestProcessNodes(t *testing.T) {
 		{name: "Workload outside included namespace", status: corev1.ConditionTrue, pods: []runtime.Object{excluded}, filters: filters.Options{IncludeNamespaces: []string{testNamespace}}},
 		{name: "Control plane", status: corev1.ConditionTrue, labels: map[string]string{"node-role.kubernetes.io/control-plane": ""}},
 		{name: "Legacy master", status: corev1.ConditionTrue, labels: map[string]string{"node-role.kubernetes.io/master": ""}},
+		{name: "Dedicated etcd", status: corev1.ConditionTrue, labels: map[string]string{"node-role.kubernetes.io/etcd": ""}},
+		{name: "RKE1 control plane", status: corev1.ConditionTrue, labels: map[string]string{"node-role.kubernetes.io/controlplane": ""}},
 		{name: "Cordoned", status: corev1.ConditionTrue, cordoned: true, reason: readyReason + " (cordoned)"},
 		{name: "Marked used", status: corev1.ConditionTrue, labels: UsedLabels},
 		{
