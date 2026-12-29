@@ -174,6 +174,47 @@ func TestProcessClusterRoles(t *testing.T) {
 	}
 }
 
+func TestClusterRolesWithIncludeLabels(t *testing.T) {
+	labels := map[string]string{"app": "selected"}
+	clientset := fake.NewClientset(
+		CreateTestClusterRole("matching-unused", labels),
+		CreateTestClusterRole("non-matching-unused", nil),
+		CreateTestClusterRole("non-matching-marked", UnusedLabels),
+		CreateTestClusterRole("matching-used", labels),
+		CreateTestClusterRole("matching-aggregated", map[string]string{"app": "selected", "aggregate": "true"}),
+		CreateTestClusterRole("non-matching-aggregator", nil, v1.LabelSelector{MatchLabels: map[string]string{"aggregate": "true"}}),
+		CreateTestClusterRoleBindingRoleRef(testNamespace, "direct-binding", "test-sa", CreateTestRoleRefForClusterRole("matching-used")),
+		CreateTestClusterRoleBindingRoleRef(testNamespace, "aggregator-binding", "test-sa", CreateTestRoleRefForClusterRole("non-matching-aggregator")),
+	)
+	filterOpts := &filters.Options{IncludeLabels: "app=selected"}
+
+	unused, err := processClusterRoles(clientset, filterOpts)
+	if err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+	if len(unused) != 1 || unused[0].Name != "matching-unused" {
+		t.Errorf("Expected only matching-unused to be reported, got %v", unused)
+	}
+
+	opts := common.Opts{DeleteFlag: true, NoInteractive: true, GroupBy: "namespace"}
+	if _, err := GetUnusedClusterRoles(filterOpts, clientset, "json", opts); err != nil {
+		t.Fatalf("Error calling GetUnusedClusterRoles: %v", err)
+	}
+	remaining, err := clientset.RbacV1().ClusterRoles().List(context.TODO(), v1.ListOptions{})
+	if err != nil {
+		t.Fatalf("Error listing remaining ClusterRoles: %v", err)
+	}
+	var names []string
+	for _, role := range remaining.Items {
+		names = append(names, role.Name)
+	}
+	sort.Strings(names)
+	expected := []string{"matching-aggregated", "matching-used", "non-matching-aggregator", "non-matching-marked", "non-matching-unused"}
+	if !slices.Equal(names, expected) {
+		t.Errorf("Expected remaining ClusterRoles %v, got %v", expected, names)
+	}
+}
+
 func TestProcessClusterRolesWithOwnerReferences(t *testing.T) {
 	clientset := createTestClusterRolesWithOwnerReferences(t)
 
