@@ -33,6 +33,11 @@ func retrieveResourceDiffs(resourceList []string, diffRetriever func(resource st
 func getCanonicalResourceType(resourceName string) string {
 	resourceName = strings.ToLower(resourceName)
 
+	// metrics.k8s.io also serves "nodes", without a singular name.
+	if resourceName == "nodes" {
+		return "node"
+	}
+
 	if _, exists := ResourceKindList[resourceName]; exists {
 		return resourceName
 	}
@@ -92,6 +97,11 @@ func retrieveNoNamespaceDiff(clientset kubernetes.Interface, apiExtClient apiext
 		case "priorityclass":
 			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
 				return getUnusedPriorityClasses(clientset, filterOpts)
+			})
+			markedForRemoval[counter] = true
+		case "node":
+			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
+				return getUnusedNodes(clientset, filterOpts, opts)
 			})
 			markedForRemoval[counter] = true
 		}

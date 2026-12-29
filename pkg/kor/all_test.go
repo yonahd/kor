@@ -18,7 +18,7 @@ import (
 )
 
 func createTestNonNamespacedResources(t *testing.T) *fake.Clientset {
-	clientset := fake.NewClientset()
+	clientset := fake.NewClientset(createTestReadyNode("test-node"))
 
 	pv := CreateTestPv("test-pv", "Available", AppLabels, "test-sc1")
 	_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv, metav1.CreateOptions{})
@@ -223,6 +223,12 @@ func TestGetUnusedAllNonNamespacedDelete(t *testing.T) {
 			t.Errorf("Expected %s-DELETED in %s output, got %v", name, resourceType, nonNamespaced[resourceType])
 		}
 	}
+	if !contains(nonNamespaced["Node"], "test-node") {
+		t.Errorf("Expected test-node in output, got %v", nonNamespaced["Node"])
+	}
+	if _, err := clientset.CoreV1().Nodes().Get(context.TODO(), "test-node", metav1.GetOptions{}); err != nil {
+		t.Errorf("Expected test-node to remain, got %v", err)
+	}
 
 	if _, err := clientset.CoreV1().PersistentVolumes().Get(context.TODO(), "test-pv", metav1.GetOptions{}); !errors.IsNotFound(err) {
 		t.Errorf("Expected test-pv to be deleted, got %v", err)
@@ -274,6 +280,10 @@ func TestGetUnusedAllNonNamespacedGroupByResource(t *testing.T) {
 func createTestAllClientset(t *testing.T) *fake.Clientset {
 	clientset := createTestMultiResources(t)
 
+	if _, err := clientset.CoreV1().Nodes().Create(context.TODO(), createTestReadyNode("test-node"), metav1.CreateOptions{}); err != nil {
+		t.Fatalf("Error creating fake Node: %v", err)
+	}
+
 	_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("test-pv", "Available", AppLabels, "test-sc1"), metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PV: %v", err)
@@ -317,6 +327,9 @@ func TestGetUnusedAll(t *testing.T) {
 	}
 	if !contains(actual[""]["ClusterRole"], "test-cluster-role") {
 		t.Errorf("Expected test-cluster-role in output, got %v", actual)
+	}
+	if !contains(actual[""]["Node"], "test-node") {
+		t.Errorf("Expected test-node in output, got %v", actual)
 	}
 }
 

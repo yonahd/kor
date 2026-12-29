@@ -300,6 +300,14 @@ func getUnusedPriorityClasses(clientset kubernetes.Interface, filterOpts *filter
 	return allPcDiff
 }
 
+func getUnusedNodes(clientset kubernetes.Interface, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
+	nodeDiff, err := processNodes(clientset, filterOpts, opts)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to get Nodes: %v\n", err)
+	}
+	return ResourceDiff{"Node", nodeDiff}
+}
+
 func getUnusedNetworkPolicies(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	netpolDiff, err := processNamespaceNetworkPolicies(clientset, namespace, filterOpts, opts)
 	if err != nil {
@@ -457,6 +465,7 @@ func GetUnusedAllNonNamespaced(filterOpts *filters.Options, clientset kubernetes
 		func() ResourceDiff { return getUnusedStorageClasses(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedVolumeAttachments(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedPriorityClasses(clientset, filterOpts) },
+		func() ResourceDiff { return getUnusedNodes(clientset, filterOpts, collectOpts) },
 	}, utils.MaxParallelWorkers(), resourceDiffJobPanicHandler)
 	if opts.DeleteFlag {
 		for i, diff := range resourceDiffs {

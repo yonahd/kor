@@ -38,6 +38,7 @@ Kor is a tool to discover unused Kubernetes resources. Currently, Kor can identi
 - RoleBindings
 - VolumeAttachments
 - PriorityClasses
+- Nodes
 
 > **Looking for cost analysis and multi-cluster management?** Check out [KorPro](#korpro), our cloud-based platform built on top of Kor.
 
@@ -142,6 +143,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
 - `daemonset`- Gets unused DaemonSets for the specified namespace or all namespaces.
 - `volumeattachment` - Gets unused VolumeAttachments in the cluster (non-namespaced resource).
 - `priorityclass` - Gets unused PriorityClasses in the cluster (non-namespaced resource).
+- `node` (alias `nodes`) - Gets unused Nodes in the cluster (non-namespaced resource).
 - `networkpolicy` - Gets unused NetworkPolicies for the specified namespace or all namespaces.
 - `exporter` - Export Prometheus metrics.
 - `version` - Print kor version information.
@@ -159,6 +161,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
   -k, --kubeconfig string            Path to kubeconfig file (optional)
       --newer-than string            The maximum age of the resources to be considered unused. This flag cannot be used together with older-than flag. Example: --newer-than=1h2m
       --no-interactive               Do not prompt for confirmation when deleting resources. Be careful when using this flag!
+      --not-ready-threshold duration How long a node must be NotReady before it can be reported as unused (default 15m0s)
       --older-than string            The minimum age of the resources to be considered unused. This flag cannot be used together with newer-than flag. Example: --older-than=1h2m
   -o, --output string                Output format (table, json or yaml) (default "table")
       --show-reason                  Print reason resource is considered unused
@@ -196,6 +199,7 @@ kor [subcommand] --help
 | Ingresses       | Ingresses not pointing at any Service                                                                                                                                                                                             |                                                                                                                                                                       |
 | Jobs            | Jobs status is completed<br/> Jobs status is suspended<br/> Jobs failed with backoff limit exceeded (including indexed jobs) <br/> Jobs failed with dedaline exceeded                                                             |                                                                                                                                                                       |
 | NetworkPolicies | NetworkPolicies with no Pods selected by podSelector or Ingress / Egress rules                                                                                                                                                    |
+| Nodes           | Nodes with neither control-plane nor master labels and no workload Pods in any namespace. The Node must be Ready or have been NotReady longer than `--not-ready-threshold` (since creation if Ready is missing). DaemonSet, mirror, Succeeded, and Failed Pods are excluded. |
 | PDBs            | PDBs not used in Deployments / StatefulSets (templates) or in arbitrary Pods<br/>PDBs with empty selectors (match every pod) but no running pods in namespace                                                                     |                                                                                                                                                                       |
 | Pods            | Pods in `Failed` phase with reason `Evicted` (i.e., evicted pods)<br/> Pods in Crashloopbackoff                                                                                                                                   |                                                                                                   |
 | PVs             | PVs not bound to a PVC                                                                                                                                                                                                            |                                                                                                                                                                       |
@@ -211,7 +215,11 @@ kor [subcommand] --help
 | StorageClasses  | StorageClasses not used by any PVs / PVCs                                                                                                                                                                                         |                                                                                                                                                                       |
 | VolumeAttachments | VolumeAttachments referencing a non-existent Node, PV, or CSIDriver                                                                                                                                                               |
 
-Resources of these types that are stuck in deletion on finalizers are also reported, with the reason `Pending deletion waiting for finalizers`.
+Resources of these types other than Nodes that are stuck in deletion on finalizers are also reported, with the reason `Pending deletion waiting for finalizers`.
+
+Node detection is a point-in-time check. `--older-than` filters by Node age instead of idle time. A dead Node with workload Pods stuck Terminating is not detected as unused. Readiness transitions reset the NotReady timer.
+
+Nodes are only reported, never deleted. This also applies to Nodes labeled `kor/used=false`, which are reported even if they are in use.
 
 ### Deleting Unused resources
 
@@ -257,7 +265,7 @@ The resources labeled with:
 kor/used=false
 ```
 
-Will be cleaned always. This is a good way to mark resources for later cleanup.
+Will be cleaned always, except for Nodes, which are only reported. This is a good way to mark resources for later cleanup.
 
 ### Output Formats
 
