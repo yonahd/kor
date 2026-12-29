@@ -37,9 +37,6 @@ type commonChecks struct {
 	// exceptionsFirst also skips the exceptions that are pending deletion or
 	// marked with kor/used=false. By default those are reported.
 	exceptionsFirst bool
-	// reportMarkedOwned reports resources that are pending deletion or marked
-	// with kor/used=false even if --ignore-owner-references would skip them.
-	reportMarkedOwned bool
 	// ignoreFinalizers treats resources that are pending deletion like any other.
 	ignoreFinalizers bool
 }
@@ -51,8 +48,7 @@ func (c commonChecks) apply(obj object) (reason string, done bool, err error) {
 		return "", true, nil
 	}
 
-	skipOwned := c.filterOpts.IgnoreOwnerReferences && len(obj.GetOwnerReferences()) > 0
-	if skipOwned && !c.reportMarkedOwned {
+	if c.filterOpts.IgnoreOwnerReferences && len(obj.GetOwnerReferences()) > 0 {
 		return "", true, nil
 	}
 
@@ -73,7 +69,7 @@ func (c commonChecks) apply(obj object) (reason string, done bool, err error) {
 		return unusedLabelReason, true, nil
 	}
 
-	return "", skipOwned || exceptionFound, nil
+	return "", exceptionFound, nil
 }
 
 // findUnused returns the unused resources among items, in order. The ones the
