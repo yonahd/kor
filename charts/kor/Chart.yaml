@@ -2,8 +2,8 @@ apiVersion: v2
 name: kor
 description: A Kubernetes Helm Chart to discover orphaned resources using kor
 type: application
-version: 0.3.2
-appVersion: "0.8.1"
+version: 0.3.3
+appVersion: "0.8.2"
 maintainers:
   - name: "yonahd"
     url: "https://github.com/yonahd/kor"
