@@ -40,6 +40,10 @@ Kor is a tool to discover unused Kubernetes resources. Currently, Kor can identi
 - PriorityClasses
 - Nodes
 
+It can also find unused resources of these CRDs (opt-in, see [Supported CRDs](#supported-crds)):
+
+- ServiceMonitors (Prometheus Operator)
+
 > **Looking for cost analysis and multi-cluster management?** Check out [KorPro](#korpro), our cloud-based platform built on top of Kor.
 
 ![Kor Screenshot](/images/show_reason_screenshot.png)
@@ -145,6 +149,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
 - `priorityclass` - Gets unused PriorityClasses in the cluster (non-namespaced resource).
 - `node` (alias `nodes`) - Gets unused Nodes in the cluster (non-namespaced resource).
 - `networkpolicy` - Gets unused NetworkPolicies for the specified namespace or all namespaces.
+- `servicemonitor` - Gets unused Prometheus Operator ServiceMonitors for the specified namespace or all namespaces.
 - `exporter` - Export Prometheus metrics.
 - `version` - Print kor version information.
 
@@ -190,7 +195,7 @@ kor [subcommand] --help
 
 | Resource        | What it looks for                                                                                                                                                                                                                 | Known False Positives ⚠️                                                                                                                                              |
 | --------------- |-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ConfigMaps      | ConfigMaps not used in the following places:<br/>- Pods<br/>- Containers<br/>- ConfigMaps used through Volumes<br/>- ConfigMaps used through environment variables                                                                | ConfigMaps used by resources which don't explicitly state them in the config.<br/> e.g Grafana dashboards loaded dynamically OPA policies fluentd configs CRD configs |
+| ConfigMaps      | ConfigMaps not used in the following places:<br/>- Pods<br/>- Containers<br/>- ConfigMaps used through Volumes<br/>- ConfigMaps used through environment variables<br/>- ServiceMonitor endpoints                                                            | ConfigMaps used by resources which don't explicitly state them in the config.<br/> e.g Grafana dashboards loaded dynamically OPA policies fluentd configs CRD configs |
 | CRDs            | CRDs not used the cluster                                                                                                                                                                                                         |                                                                                                                                                                       |
 | ClusterRoleBindings | ClusterRoleBindings referencing invalid ClusterRole or ServiceAccounts                                                                                                                                                            |                                                                                                                                                                       |
 | ClusterRoles    | ClusterRoles not used in RoleBinding or ClusterRoleBinding<br/>ClusterRoles not used in ClusterRole aggregation                                                                                                                   |                                                                                                                                                                       |
@@ -209,7 +214,7 @@ kor [subcommand] --help
 | ReplicaSets     | ReplicaSets that specify replicas to 0 and has already completed it's work                                                                                                                                                        |                                                                                                                                                                       |
 | RoleBindings    | RoleBindings referencing invalid Role, ClusterRole, or ServiceAccounts                                                                                                                                                            |                                                                                                                                                                       |
 | Roles           | Roles not used in RoleBinding                                                                                                                                                                                                     |                                                                                                                                                                       |
-| Secrets         | Secrets not used in the following places:<br/>- Pods<br/>- Containers<br/>- Secrets used through volumes<br/>- Secrets used through environment variables<br/>- Secrets used by Ingress TLS<br/>- Secrets used by ServiceAccounts<br/>- Secrets referenced by CSI PersistentVolumes | Secrets referenced by custom resources or controller-specific Ingress annotations such as `nginx.ingress.kubernetes.io/auth-secret`. |
+| Secrets         | Secrets not used in the following places:<br/>- Pods<br/>- Containers<br/>- Secrets used through volumes<br/>- Secrets used through environment variables<br/>- Secrets used by Ingress TLS<br/>- Secrets used by ServiceAccounts<br/>- Secrets referenced by CSI PersistentVolumes<br/>- ServiceMonitor endpoints | Secrets referenced by custom resources other than ServiceMonitors, or by controller-specific Ingress annotations such as `nginx.ingress.kubernetes.io/auth-secret`. |
 | ServiceAccounts | ServiceAccounts unused by Pods<br/>ServiceAccounts unused by RoleBinding or ClusterRoleBinding                                                                                                                                    |                                                                                                                                                                       |
 | Services        | Services with no endpoints                                                                                                                                                                                                        |                                                                                                                                                                       |
 | StatefulSets    | StatefulSets with no replicas                                                                                                                                                                                                     |                                                                                                                                                                       |
@@ -221,6 +226,26 @@ Resources of these types other than Nodes that are stuck in deletion on finalize
 Node detection is a point-in-time check. `--older-than` filters by Node age instead of idle time. A dead Node with workload Pods stuck Terminating is not detected as unused. Readiness transitions reset the NotReady timer.
 
 Nodes are only reported, never deleted. This also applies to Nodes labeled `kor/used=false`, which are reported even if they are in use.
+
+### Supported CRDs
+
+Kor also finds unused resources that are defined by CRDs:
+
+| Resource        | CRD                                   | What it looks for | Known False Positives ⚠️ |
+| --------------- | ------------------------------------- | ----------------- | ------------------------ |
+| ServiceMonitors | `servicemonitors.monitoring.coreos.com` (Prometheus Operator) | ServiceMonitors that do not select any Service<br/>ServiceMonitors whose endpoint ports do not exist on any selected Service | |
+
+As with built-in resources, those stuck in deletion on finalizers are also reported.
+
+These resources are not part of `kor all` and `kor exporter` by default. Use `--include-crds` to add them:
+
+```sh
+kor all --include-crds
+```
+
+The flag only decides what is reported. Secrets and ConfigMaps that a ServiceMonitor uses always count as used. Nothing changes if the CRD is not installed.
+
+The flag is not needed when you name the resource, for example `kor servicemonitor` or `kor configmap,servicemonitor`. CRDs themselves (`kor crd`) are always part of `kor all`.
 
 ### Deleting Unused resources
 

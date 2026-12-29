@@ -11,4 +11,4 @@ The explanations and descriptions of these scripts are helpful for contributors.
 
 ## Key scripts
 
-- [`find_exceptions.sh`](find_exceptions.sh): This script could be used to discover false-positive default resources in different K8s distributions. The output could be later merged into `pkg/kor/exceptions` for kor to ignore it in future releases.
+- [`find_exceptions.sh`](find_exceptions.sh): This script could be used to discover false-positive default resources in different K8s distributions. The output could be later merged into `pkg/kor/resources/exceptions` (or `pkg/kor/crds/exceptions` for CRD-backed resources) for kor to ignore it in future releases.

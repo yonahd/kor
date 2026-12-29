@@ -1,31 +1,31 @@
 package kor
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"strings"
 
 	apiextensionsclientset "k8s.io/apiextensions-api/pkg/client/clientset/clientset"
-	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kor/resources"
 	"github.com/yonahd/kor/pkg/utils"
 )
 
-func retrieveResourceDiffs(resourceList []string, diffRetriever func(resource string) ResourceDiff) []ResourceDiff {
-	resourceJobs := make([]func() ResourceDiff, 0, len(resourceList))
+func retrieveResourceDiffs(resourceList []string, diffRetriever func(resource string) core.ResourceDiff) []core.ResourceDiff {
+	resourceJobs := make([]func() core.ResourceDiff, 0, len(resourceList))
 	for _, resource := range resourceList {
 		resourceName := resource
-		resourceJobs = append(resourceJobs, func() ResourceDiff {
+		resourceJobs = append(resourceJobs, func() core.ResourceDiff {
 			return diffRetriever(resourceName)
 		})
 	}
 
-	return utils.RunJobs(resourceJobs, utils.MaxParallelWorkers(), resourceDiffJobPanicHandler)
+	return utils.RunJobs(resourceJobs, utils.MaxParallelWorkers(), core.ResourceDiffJobPanicHandler)
 }
 
 func getCanonicalResourceType(resourceName string) string {
@@ -36,11 +36,11 @@ func getCanonicalResourceType(resourceName string) string {
 		return "node"
 	}
 
-	if _, exists := ResourceKindList[resourceName]; exists {
+	if _, exists := core.ResourceKindList[resourceName]; exists {
 		return resourceName
 	}
 
-	for singular, resourceKind := range ResourceKindList {
+	for singular, resourceKind := range core.ResourceKindList {
 		if resourceKind.Plural == resourceName {
 			return singular
 		}
@@ -54,125 +54,37 @@ func getCanonicalResourceType(resourceName string) string {
 	return resourceName
 }
 
-func retrieveNoNamespaceDiff(clientset kubernetes.Interface, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, resourceList []string, filterOpts *filters.Options, opts common.Opts) ([]ResourceDiff, []string) {
-	var noNamespaceJobs []func() ResourceDiff
-	markedForRemoval := make([]bool, len(resourceList))
-	updatedResourceList := resourceList
+func retrieveNoNamespaceDiff(clientset kubernetes.Interface, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, resourceList []string, filterOpts *filters.Options, opts common.Opts) ([]core.ResourceDiff, []string) {
+	collectors := make(map[string]func() core.ResourceDiff)
+	for _, collector := range resources.ClusterCollectors(clientset, apiExtClient, dynamicClient, filterOpts, opts) {
+		collectors[collector.Kind] = collector.Collect
+	}
 
-	for counter, resource := range resourceList {
-		canonicalType := getCanonicalResourceType(resource)
-		switch canonicalType {
-		case "customresourcedefinition":
-			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
-				return getUnusedCrds(apiExtClient, dynamicClient, filterOpts)
-			})
-			markedForRemoval[counter] = true
-		case "persistentvolume":
-			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
-				return getUnusedPvs(clientset, filterOpts)
-			})
-			markedForRemoval[counter] = true
-		case "clusterrole":
-			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
-				return getUnusedClusterRoles(clientset, filterOpts)
-			})
-			markedForRemoval[counter] = true
-		case "clusterrolebinding":
-			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
-				return getUnusedClusterRoleBindings(clientset, filterOpts, opts)
-			})
-			markedForRemoval[counter] = true
-		case "storageclass":
-			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
-				return getUnusedStorageClasses(clientset, filterOpts)
-			})
-			markedForRemoval[counter] = true
-		case "volumeattachment":
-			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
-				return getUnusedVolumeAttachments(clientset, filterOpts)
-			})
-			markedForRemoval[counter] = true
-		case "priorityclass":
-			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
-				return getUnusedPriorityClasses(clientset, filterOpts)
-			})
-			markedForRemoval[counter] = true
-		case "node":
-			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
-				return getUnusedNodes(clientset, filterOpts, opts)
-			})
-			markedForRemoval[counter] = true
+	var noNamespaceJobs []func() core.ResourceDiff
+	var namespacedResourceList []string
+	for _, resource := range resourceList {
+		if collect, ok := collectors[getCanonicalResourceType(resource)]; ok {
+			noNamespaceJobs = append(noNamespaceJobs, collect)
+		} else {
+			namespacedResourceList = append(namespacedResourceList, resource)
 		}
 	}
 
-	noNamespaceDiff := utils.RunJobs(noNamespaceJobs, utils.MaxParallelWorkers(), resourceDiffJobPanicHandler)
-
-	// Remove elements marked for removal
-	var clearedResourceList []string
-	for i, marked := range markedForRemoval {
-		if !marked {
-			clearedResourceList = append(clearedResourceList, updatedResourceList[i])
-		}
-	}
-
-	return noNamespaceDiff, clearedResourceList
+	noNamespaceDiff := utils.RunJobs(noNamespaceJobs, utils.MaxParallelWorkers(), core.ResourceDiffJobPanicHandler)
+	return noNamespaceDiff, namespacedResourceList
 }
 
-func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, resourceList []string, pvSecrets func() (map[string][]string, error), clusterRoleNames func() (sets.Set[string], error), filterOpts *filters.Options, opts common.Opts) []ResourceDiff {
-	return retrieveResourceDiffs(resourceList, func(resource string) ResourceDiff {
+func retrieveNamespaceDiffs(collectors []core.NamespacedCollector, namespace string, resourceList []string) []core.ResourceDiff {
+	return retrieveResourceDiffs(resourceList, func(resource string) core.ResourceDiff {
 		canonicalType := getCanonicalResourceType(resource)
-		switch canonicalType {
-		case "configmap":
-			return getUnusedCMs(clientset, namespace, filterOpts, opts)
-		case "service":
-			return getUnusedSVCs(clientset, namespace, filterOpts, opts)
-		case "secret":
-			return getUnusedSecrets(clientset, namespace, pvSecrets, filterOpts, opts)
-		case "serviceaccount":
-			return getUnusedServiceAccounts(clientset, namespace, filterOpts, opts)
-		case "deployment":
-			return getUnusedDeployments(clientset, namespace, filterOpts, opts)
-		case "statefulset":
-			return getUnusedStatefulSets(clientset, namespace, filterOpts, opts)
-		case "role":
-			return getUnusedRoles(clientset, namespace, filterOpts, opts)
-		case "horizontalpodautoscaler":
-			return getUnusedHpas(clientset, namespace, filterOpts, opts)
-		case "persistentvolumeclaim":
-			return getUnusedPvcs(clientset, namespace, filterOpts, opts)
-		case "ingress":
-			return getUnusedIngresses(clientset, namespace, filterOpts, opts)
-		case "poddisruptionbudget":
-			return getUnusedPdbs(clientset, namespace, filterOpts, opts)
-		case "pod":
-			return getUnusedPods(clientset, namespace, filterOpts, opts)
-		case "job":
-			return getUnusedJobs(clientset, namespace, filterOpts, opts)
-		case "replicaset":
-			return getUnusedReplicaSets(clientset, namespace, filterOpts, opts)
-		case "daemonset":
-			return getUnusedDaemonSets(clientset, namespace, filterOpts, opts)
-		case "networkpolicy":
-			return getUnusedNetworkPolicies(clientset, namespace, filterOpts, opts)
-		case "rolebinding":
-			return getUnusedRoleBindings(clientset, namespace, clusterRoleNames, filterOpts, opts)
-		default:
-			fmt.Printf("resource type %q is not supported\n", resource)
-			return ResourceDiff{}
+		for _, collector := range collectors {
+			if collector.Kind == canonicalType {
+				return collector.Collect(namespace)
+			}
 		}
+		fmt.Printf("resource type %q is not supported\n", resource)
+		return core.ResourceDiff{}
 	})
-}
-
-// deleteResourceType maps the type name used in the results (for example "Pvc")
-// to the key DeleteResource knows (for example "PVC"). It reports false for
-// types that cannot be deleted, such as "Crd".
-func deleteResourceType(ctx context.Context, resourceType string) (string, bool) {
-	for deletable := range DeleteResourceCmd(ctx) {
-		if strings.EqualFold(deletable, resourceType) {
-			return deletable, true
-		}
-	}
-	return resourceType, false
 }
 
 // uniqueResourceKinds drops requested kinds that name the same resource as an
@@ -195,11 +107,11 @@ func uniqueResourceKinds(resourceList []string) []string {
 func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset kubernetes.Interface, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
 	resourceList := uniqueResourceKinds(strings.Split(resourceNames, ","))
 	namespaces := filterOpts.Namespaces(clientset)
-	resources := make(map[string]map[string][]ResourceInfo)
+	resources := make(map[string]map[string][]core.ResourceInfo)
 	var err error
 
 	if opts.GroupBy == "namespace" {
-		resources[""] = make(map[string][]ResourceInfo)
+		resources[""] = make(map[string][]core.ResourceInfo)
 	}
 
 	// The collectors delete on their own when the delete flag is set, but their
@@ -211,19 +123,20 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 	noNamespaceDiff, resourceList := retrieveNoNamespaceDiff(clientset, apiExtClient, dynamicClient, resourceList, filterOpts, collectOpts)
 	if len(noNamespaceDiff) != 0 {
 		for _, diff := range noNamespaceDiff {
-			if len(diff.diff) != 0 {
-				if deleteType, deletable := deleteResourceType(filterOpts.RequestContext(), diff.resourceType); opts.DeleteFlag && deletable {
-					if diff.diff, err = DeleteResource(filterOpts.RequestContext(), diff.diff, clientset, "", deleteType, opts.NoInteractive); err != nil {
-						fmt.Fprintf(os.Stderr, "Failed to delete %s %s: %v\n", diff.resourceType, diff.diff, err)
+			if len(diff.Diff) != 0 {
+				if opts.DeleteFlag {
+					var deletable bool
+					if diff.Diff, deletable, err = deleteDiff(filterOpts.RequestContext(), clientset, dynamicClient, diff, "", opts.NoInteractive); err != nil {
+						fmt.Fprintf(os.Stderr, "Failed to delete %s %s: %v\n", diff.ResourceType, diff.Diff, err)
+					} else if !deletable {
+						fmt.Fprintf(os.Stderr, "Deleting %s is not supported, leaving the entries as reported\n", diff.ResourceType)
 					}
-				} else if opts.DeleteFlag {
-					fmt.Fprintf(os.Stderr, "Deleting %s is not supported, leaving the entries as reported\n", diff.resourceType)
 				}
 				switch opts.GroupBy {
 				case "namespace":
-					resources[""][diff.resourceType] = diff.diff
+					resources[""][diff.ResourceType] = diff.Diff
 				case "resource":
-					appendResources(resources, diff.resourceType, "", diff.diff)
+					core.AppendResources(resources, diff.ResourceType, "", diff.Diff)
 				}
 			}
 		}
@@ -231,41 +144,40 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 
 	type namespaceResult struct {
 		namespace string
-		diffs     []ResourceDiff
+		diffs     []core.ResourceDiff
 	}
 
-	pvSecrets := persistentVolumeSecretsOnce(filterOpts.RequestContext(), clientset)
-	clusterRoleNames := existingClusterRoleNamesOnce(filterOpts.RequestContext(), clientset)
+	collectors := namespacedCollectors(clientset, dynamicClient, filterOpts, collectOpts, true)
 	namespaceJobs := make([]func() namespaceResult, 0, len(namespaces))
 	for _, namespace := range namespaces {
 		ns := namespace
 		namespaceJobs = append(namespaceJobs, func() namespaceResult {
 			return namespaceResult{
 				namespace: ns,
-				diffs:     retrieveNamespaceDiffs(clientset, ns, resourceList, pvSecrets, clusterRoleNames, filterOpts, collectOpts),
+				diffs:     retrieveNamespaceDiffs(collectors, ns, resourceList),
 			}
 		})
 	}
 
-	for _, result := range utils.RunJobs(namespaceJobs, utils.MaxParallelWorkers(), resourceDiffJobPanicHandler) {
+	for _, result := range utils.RunJobs(namespaceJobs, utils.MaxParallelWorkers(), core.ResourceDiffJobPanicHandler) {
 		if opts.GroupBy == "namespace" {
-			resources[result.namespace] = make(map[string][]ResourceInfo)
+			resources[result.namespace] = make(map[string][]core.ResourceInfo)
 		}
 
 		for _, diff := range result.diffs {
-			if deleteType, deletable := deleteResourceType(filterOpts.RequestContext(), diff.resourceType); opts.DeleteFlag && deletable {
-				if diff.diff, err = DeleteResource(filterOpts.RequestContext(), diff.diff, clientset, result.namespace, deleteType, opts.NoInteractive); err != nil {
-					fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", diff.resourceType, diff.diff, result.namespace, err)
+			if opts.DeleteFlag {
+				if diff.Diff, _, err = deleteDiff(filterOpts.RequestContext(), clientset, dynamicClient, diff, result.namespace, opts.NoInteractive); err != nil {
+					fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", diff.ResourceType, diff.Diff, result.namespace, err)
 				}
 			}
 			switch opts.GroupBy {
 			case "namespace":
-				resources[result.namespace][diff.resourceType] = diff.diff
+				resources[result.namespace][diff.ResourceType] = diff.Diff
 			case "resource":
-				appendResources(resources, diff.resourceType, result.namespace, diff.diff)
+				core.AppendResources(resources, diff.ResourceType, result.namespace, diff.Diff)
 			}
 		}
 	}
 
-	return formatResources(resources, outputFormat, opts)
+	return core.FormatResources(resources, outputFormat, opts)
 }

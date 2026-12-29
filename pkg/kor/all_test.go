@@ -14,31 +14,33 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/core"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
 )
 
 func createTestNonNamespacedResources(t *testing.T) *fake.Clientset {
-	clientset := fake.NewClientset(createTestReadyNode("test-node"))
+	clientset := fake.NewClientset(testutils.CreateTestReadyNode("test-node"))
 
-	pv := CreateTestPv("test-pv", "Available", AppLabels, "test-sc1")
+	pv := testutils.CreateTestPv("test-pv", "Available", testutils.AppLabels, "test-sc1")
 	_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PV: %v", err)
 	}
 
-	clusterRole := CreateTestClusterRole("test-cluster-role", AppLabels)
+	clusterRole := testutils.CreateTestClusterRole("test-cluster-role", testutils.AppLabels)
 	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake ClusterRole: %v", err)
 	}
 
-	storageClass := CreateTestStorageClass("test-sc", "kor.com")
+	storageClass := testutils.CreateTestStorageClass("test-sc", "kor.com")
 	_, err = clientset.StorageV1().StorageClasses().Create(context.TODO(), storageClass, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake StorageClass: %v", err)
 	}
 
-	priorityClass := CreateTestPriorityClass("test-pc", 1000)
+	priorityClass := testutils.CreateTestPriorityClass("test-pc", 1000)
 	_, err = clientset.SchedulingV1().PriorityClasses().Create(context.TODO(), priorityClass, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PriorityClass: %v", err)
@@ -51,10 +53,10 @@ func createLonelyTestNamespace(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{Name: testNamespace},
+		ObjectMeta: metav1.ObjectMeta{Name: testutils.TestNamespace},
 	}, metav1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
 	}
 
 	return clientset
@@ -64,7 +66,7 @@ func TestGetUnusedAllNamespacedGroupByNamespace(t *testing.T) {
 	clientset := createTestMultiResources(t)
 
 	opts := common.Opts{GroupBy: "namespace"}
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, "json", opts)
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
@@ -74,12 +76,12 @@ func TestGetUnusedAllNamespacedGroupByNamespace(t *testing.T) {
 		t.Fatalf("Error unmarshaling output: %v", err)
 	}
 
-	configMaps := actual[testNamespace]["ConfigMap"]
-	if !contains(configMaps, "configmap-1") {
+	configMaps := actual[testutils.TestNamespace]["ConfigMap"]
+	if !core.Contains(configMaps, "configmap-1") {
 		t.Errorf("Expected configmap-1 in output, got %v", configMaps)
 	}
-	deployments := actual[testNamespace]["Deployment"]
-	if !contains(deployments, "test-deployment1") {
+	deployments := actual[testutils.TestNamespace]["Deployment"]
+	if !core.Contains(deployments, "test-deployment1") {
 		t.Errorf("Expected test-deployment1 in output, got %v", deployments)
 	}
 }
@@ -88,7 +90,7 @@ func TestGetUnusedAllNamespacedGroupByResource(t *testing.T) {
 	clientset := createTestMultiResources(t)
 
 	opts := common.Opts{GroupBy: "resource"}
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, "json", opts)
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
@@ -99,7 +101,7 @@ func TestGetUnusedAllNamespacedGroupByResource(t *testing.T) {
 	}
 
 	namespaces := actual["ConfigMap"]
-	if !contains(namespaces[testNamespace], "configmap-1") {
+	if !core.Contains(namespaces[testutils.TestNamespace], "configmap-1") {
 		t.Errorf("Expected configmap-1 in output, got %v", namespaces)
 	}
 }
@@ -108,7 +110,7 @@ func TestGetUnusedAllNamespacedTable(t *testing.T) {
 	clientset := createTestMultiResources(t)
 
 	opts := common.Opts{GroupBy: "namespace"}
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, "table", opts)
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "table", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
@@ -124,7 +126,7 @@ func TestGetUnusedAllNamespacedTableGroupByResource(t *testing.T) {
 	clientset := createTestMultiResources(t)
 
 	opts := common.Opts{GroupBy: "resource"}
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, "table", opts)
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "table", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
@@ -140,7 +142,7 @@ func TestGetUnusedAllNamespacedYAML(t *testing.T) {
 	clientset := createTestMultiResources(t)
 
 	opts := common.Opts{GroupBy: "namespace"}
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, "yaml", opts)
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "yaml", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
@@ -154,7 +156,7 @@ func TestGetUnusedAllNamespacedEmptyNamespace(t *testing.T) {
 	clientset := createLonelyTestNamespace(t)
 
 	opts := common.Opts{GroupBy: "namespace", Verbose: true}
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, "table", opts)
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "table", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
@@ -166,7 +168,7 @@ func TestGetUnusedAllNamespacedEmptyNamespace(t *testing.T) {
 
 func TestGetUnusedAllNonNamespaced(t *testing.T) {
 	clientset := createTestNonNamespacedResources(t)
-	apiExtClient, dynamicClient := createTestCRDs(t)
+	apiExtClient, dynamicClient := testutils.CreateTestCRDs(t)
 
 	opts := common.Opts{GroupBy: "namespace"}
 	output, err := GetUnusedAllNonNamespaced(&filters.Options{}, clientset, apiExtClient, dynamicClient, "json", opts)
@@ -180,16 +182,16 @@ func TestGetUnusedAllNonNamespaced(t *testing.T) {
 	}
 
 	nonNamespaced := actual[""]
-	if !contains(nonNamespaced["Pv"], "test-pv") {
+	if !core.Contains(nonNamespaced["Pv"], "test-pv") {
 		t.Errorf("Expected test-pv in output, got %v", nonNamespaced["Pv"])
 	}
-	if !contains(nonNamespaced["ClusterRole"], "test-cluster-role") {
+	if !core.Contains(nonNamespaced["ClusterRole"], "test-cluster-role") {
 		t.Errorf("Expected test-cluster-role in output, got %v", nonNamespaced["ClusterRole"])
 	}
-	if !contains(nonNamespaced["StorageClass"], "test-sc") {
+	if !core.Contains(nonNamespaced["StorageClass"], "test-sc") {
 		t.Errorf("Expected test-sc in output, got %v", nonNamespaced["StorageClass"])
 	}
-	if !contains(nonNamespaced["PriorityClass"], "test-pc") {
+	if !core.Contains(nonNamespaced["PriorityClass"], "test-pc") {
 		t.Errorf("Expected test-pc in output, got %v", nonNamespaced["PriorityClass"])
 	}
 	if len(nonNamespaced["Crd"]) != 2 {
@@ -199,7 +201,7 @@ func TestGetUnusedAllNonNamespaced(t *testing.T) {
 
 func TestGetUnusedAllNonNamespacedDelete(t *testing.T) {
 	clientset := createTestNonNamespacedResources(t)
-	apiExtClient, dynamicClient := createTestCRDs(t)
+	apiExtClient, dynamicClient := testutils.CreateTestCRDs(t)
 
 	opts := common.Opts{GroupBy: "namespace", DeleteFlag: true, NoInteractive: true}
 	output, err := GetUnusedAllNonNamespaced(&filters.Options{}, clientset, apiExtClient, dynamicClient, "json", opts)
@@ -219,11 +221,11 @@ func TestGetUnusedAllNonNamespacedDelete(t *testing.T) {
 		"StorageClass":  "test-sc",
 		"PriorityClass": "test-pc",
 	} {
-		if !contains(nonNamespaced[resourceType], name+"-DELETED") {
+		if !core.Contains(nonNamespaced[resourceType], name+"-DELETED") {
 			t.Errorf("Expected %s-DELETED in %s output, got %v", name, resourceType, nonNamespaced[resourceType])
 		}
 	}
-	if !contains(nonNamespaced["Node"], "test-node") {
+	if !core.Contains(nonNamespaced["Node"], "test-node") {
 		t.Errorf("Expected test-node in output, got %v", nonNamespaced["Node"])
 	}
 	if _, err := clientset.CoreV1().Nodes().Get(context.TODO(), "test-node", metav1.GetOptions{}); err != nil {
@@ -256,7 +258,7 @@ func TestGetUnusedAllNonNamespacedDelete(t *testing.T) {
 
 func TestGetUnusedAllNonNamespacedGroupByResource(t *testing.T) {
 	clientset := createTestNonNamespacedResources(t)
-	apiExtClient, dynamicClient := createTestCRDs(t)
+	apiExtClient, dynamicClient := testutils.CreateTestCRDs(t)
 
 	opts := common.Opts{GroupBy: "resource"}
 	output, err := GetUnusedAllNonNamespaced(&filters.Options{}, clientset, apiExtClient, dynamicClient, "json", opts)
@@ -269,10 +271,10 @@ func TestGetUnusedAllNonNamespacedGroupByResource(t *testing.T) {
 		t.Fatalf("Error unmarshaling output: %v", err)
 	}
 
-	if !contains(actual["Pv"][""], "test-pv") {
+	if !core.Contains(actual["Pv"][""], "test-pv") {
 		t.Errorf("Expected test-pv in output, got %v", actual["Pv"])
 	}
-	if !contains(actual["ClusterRole"][""], "test-cluster-role") {
+	if !core.Contains(actual["ClusterRole"][""], "test-cluster-role") {
 		t.Errorf("Expected test-cluster-role in output, got %v", actual["ClusterRole"])
 	}
 }
@@ -280,26 +282,26 @@ func TestGetUnusedAllNonNamespacedGroupByResource(t *testing.T) {
 func createTestAllClientset(t *testing.T) *fake.Clientset {
 	clientset := createTestMultiResources(t)
 
-	if _, err := clientset.CoreV1().Nodes().Create(context.TODO(), createTestReadyNode("test-node"), metav1.CreateOptions{}); err != nil {
+	if _, err := clientset.CoreV1().Nodes().Create(context.TODO(), testutils.CreateTestReadyNode("test-node"), metav1.CreateOptions{}); err != nil {
 		t.Fatalf("Error creating fake Node: %v", err)
 	}
 
-	_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("test-pv", "Available", AppLabels, "test-sc1"), metav1.CreateOptions{})
+	_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), testutils.CreateTestPv("test-pv", "Available", testutils.AppLabels, "test-sc1"), metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PV: %v", err)
 	}
 
-	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), CreateTestClusterRole("test-cluster-role", AppLabels), metav1.CreateOptions{})
+	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), testutils.CreateTestClusterRole("test-cluster-role", testutils.AppLabels), metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake ClusterRole: %v", err)
 	}
 
-	_, err = clientset.StorageV1().StorageClasses().Create(context.TODO(), CreateTestStorageClass("test-sc", "kor.com"), metav1.CreateOptions{})
+	_, err = clientset.StorageV1().StorageClasses().Create(context.TODO(), testutils.CreateTestStorageClass("test-sc", "kor.com"), metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake StorageClass: %v", err)
 	}
 
-	_, err = clientset.SchedulingV1().PriorityClasses().Create(context.TODO(), CreateTestPriorityClass("test-pc", 1000), metav1.CreateOptions{})
+	_, err = clientset.SchedulingV1().PriorityClasses().Create(context.TODO(), testutils.CreateTestPriorityClass("test-pc", 1000), metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PriorityClass: %v", err)
 	}
@@ -309,7 +311,7 @@ func createTestAllClientset(t *testing.T) *fake.Clientset {
 
 func TestGetUnusedAll(t *testing.T) {
 	clientset := createTestAllClientset(t)
-	apiExtClient, dynamicClient := createTestCRDs(t)
+	apiExtClient, dynamicClient := testutils.CreateTestCRDs(t)
 
 	opts := common.Opts{GroupBy: "namespace"}
 	output, err := GetUnusedAll(&filters.Options{}, clientset, apiExtClient, dynamicClient, "json", opts)
@@ -322,20 +324,20 @@ func TestGetUnusedAll(t *testing.T) {
 		t.Fatalf("Error unmarshaling output: %v", err)
 	}
 
-	if !contains(actual[testNamespace]["ConfigMap"], "configmap-1") {
+	if !core.Contains(actual[testutils.TestNamespace]["ConfigMap"], "configmap-1") {
 		t.Errorf("Expected configmap-1 in output, got %v", actual)
 	}
-	if !contains(actual[""]["ClusterRole"], "test-cluster-role") {
+	if !core.Contains(actual[""]["ClusterRole"], "test-cluster-role") {
 		t.Errorf("Expected test-cluster-role in output, got %v", actual)
 	}
-	if !contains(actual[""]["Node"], "test-node") {
+	if !core.Contains(actual[""]["Node"], "test-node") {
 		t.Errorf("Expected test-node in output, got %v", actual)
 	}
 }
 
 func TestGetUnusedAllTable(t *testing.T) {
 	clientset := createTestAllClientset(t)
-	apiExtClient, dynamicClient := createTestCRDs(t)
+	apiExtClient, dynamicClient := testutils.CreateTestCRDs(t)
 
 	opts := common.Opts{GroupBy: "namespace"}
 	output, err := GetUnusedAll(&filters.Options{}, clientset, apiExtClient, dynamicClient, "table", opts)
@@ -352,10 +354,10 @@ func TestGetUnusedAllTable(t *testing.T) {
 
 func TestGetUnusedAllWithIncludeNamespaces(t *testing.T) {
 	clientset := createTestAllClientset(t)
-	apiExtClient, dynamicClient := createTestCRDs(t)
+	apiExtClient, dynamicClient := testutils.CreateTestCRDs(t)
 
 	filterOpts := &filters.Options{
-		IncludeNamespaces: []string{testNamespace},
+		IncludeNamespaces: []string{testutils.TestNamespace},
 	}
 	opts := common.Opts{GroupBy: "namespace"}
 	output, err := GetUnusedAll(filterOpts, clientset, apiExtClient, dynamicClient, "json", opts)
@@ -368,7 +370,7 @@ func TestGetUnusedAllWithIncludeNamespaces(t *testing.T) {
 		t.Fatalf("Error unmarshaling output: %v", err)
 	}
 
-	if !contains(actual[testNamespace]["ConfigMap"], "configmap-1") {
+	if !core.Contains(actual[testutils.TestNamespace]["ConfigMap"], "configmap-1") {
 		t.Errorf("Expected configmap-1 in output, got %v", actual)
 	}
 	if _, exists := actual[""]; exists {
@@ -381,7 +383,7 @@ func TestGetUnusedAllFlags(t *testing.T) {
 	t.Cleanup(func() { SetNamespacedFlagState(false) })
 
 	clientset := createTestAllClientset(t)
-	apiExtClient, dynamicClient := createTestCRDs(t)
+	apiExtClient, dynamicClient := testutils.CreateTestCRDs(t)
 
 	opts := common.Opts{GroupBy: "namespace", Namespaced: true}
 	output, err := GetUnusedAll(&filters.Options{}, clientset, apiExtClient, dynamicClient, "json", opts)
@@ -406,7 +408,7 @@ func TestGetUnusedAllFlags(t *testing.T) {
 	if err := json.Unmarshal([]byte(output), &actual); err != nil {
 		t.Fatalf("Error unmarshaling output: %v", err)
 	}
-	if _, exists := actual[testNamespace]; exists {
+	if _, exists := actual[testutils.TestNamespace]; exists {
 		t.Errorf("Expected non-namespaced-only output when Namespaced flag unset, got %v", actual)
 	}
 }
@@ -425,36 +427,65 @@ func TestSetNamespacedFlagState(t *testing.T) {
 func TestGetUnusedAllNamespacedReportsPendingDeletionOnce(t *testing.T) {
 	clientset := createLonelyTestNamespace(t)
 
-	configMap := CreateTestConfigmap(testNamespace, "stuck-configmap", AppLabels)
+	configMap := testutils.CreateTestConfigmap(testutils.TestNamespace, "stuck-configmap", testutils.AppLabels)
 	configMap.Finalizers = []string{"example.com/finalizer"}
 	configMap.DeletionTimestamp = &metav1.Time{Time: time.Now()}
-	if _, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configMap, metav1.CreateOptions{}); err != nil {
+	if _, err := clientset.CoreV1().ConfigMaps(testutils.TestNamespace).Create(context.TODO(), configMap, metav1.CreateOptions{}); err != nil {
 		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
 
-	service := createTestPendingDeletionService("stuck-service", map[string]string{})
-	if _, err := clientset.CoreV1().Services(testNamespace).Create(context.TODO(), service, metav1.CreateOptions{}); err != nil {
+	service := testutils.CreateTestPendingDeletionService("stuck-service", map[string]string{})
+	if _, err := clientset.CoreV1().Services(testutils.TestNamespace).Create(context.TODO(), service, metav1.CreateOptions{}); err != nil {
 		t.Fatalf("Error creating fake Service: %v", err)
 	}
-	createTestServiceEndpoints(t, clientset, "stuck-service", 0)
+	testutils.CreateTestServiceEndpoints(t, clientset, "stuck-service", 0)
 
-	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, "json", common.Opts{GroupBy: "namespace", ShowReason: true})
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", common.Opts{GroupBy: "namespace", ShowReason: true})
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
 
-	var actual map[string]map[string][]ResourceInfo
+	var actual map[string]map[string][]core.ResourceInfo
 	if err := json.Unmarshal([]byte(output), &actual); err != nil {
 		t.Fatalf("Error unmarshaling output: %v", err)
 	}
 
 	for resourceType, name := range map[string]string{"ConfigMap": "stuck-configmap", "Service": "stuck-service"} {
-		expected := []ResourceInfo{{Name: name, Reason: pendingDeletionReason}}
-		if !slices.Equal(actual[testNamespace][resourceType], expected) {
-			t.Errorf("Expected %s results %v, got %v", resourceType, expected, actual[testNamespace][resourceType])
+		expected := []core.ResourceInfo{{Name: name, Reason: core.PendingDeletionReason}}
+		if !slices.Equal(actual[testutils.TestNamespace][resourceType], expected) {
+			t.Errorf("Expected %s results %v, got %v", resourceType, expected, actual[testutils.TestNamespace][resourceType])
 		}
 	}
 	if got := strings.Count(output, "stuck-"); got != 2 {
 		t.Errorf("Expected each stuck resource exactly once in the output, got %d matches:\n%s", got, output)
+	}
+}
+
+func TestGetUnusedAllNamespacedListsPersistentVolumesOnce(t *testing.T) {
+	clientset := fake.NewClientset()
+	for _, ns := range []string{"ns-a", "ns-b", "ns-c"} {
+		if _, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
+			ObjectMeta: metav1.ObjectMeta{Name: ns},
+		}, metav1.CreateOptions{}); err != nil {
+			t.Fatalf("Error creating namespace %s: %v", ns, err)
+		}
+		if _, err := clientset.CoreV1().Secrets(ns).Create(context.TODO(), testutils.CreateTestSecret(ns, "orphan", testutils.AppLabels), metav1.CreateOptions{}); err != nil {
+			t.Fatalf("Error creating fake secret: %v", err)
+		}
+	}
+	clientset.ClearActions()
+
+	opts := common.Opts{NoInteractive: true, GroupBy: "namespace"}
+	if _, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, testutils.CreateTestServiceMonitorClient(), "json", opts); err != nil {
+		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
+	}
+	count := 0
+	for _, action := range clientset.Actions() {
+		if action.Matches("list", "persistentvolumes") {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("Expected PersistentVolumes to be listed once for 3 namespaces, got %d", count)
 	}
 }

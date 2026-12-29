@@ -1,0 +1,327 @@
+package resources
+
+import (
+	"context"
+	"encoding/json"
+	"reflect"
+	"slices"
+	"sort"
+	"testing"
+
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/kubernetes/scheme"
+
+	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/testutils"
+)
+
+func createTestClusterRoles(t *testing.T) *fake.Clientset {
+	clientset := fake.NewClientset()
+
+	var AggregatedLabels = map[string]string{"rbac.authorization.k8s.io/aggregate-to-test-clusterRole1": "true"}
+	var matchLabels = v1.LabelSelector{
+		MatchLabels: AggregatedLabels,
+	}
+	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
+	}, v1.CreateOptions{})
+
+	if err != nil {
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
+	}
+
+	clusterRole1 := testutils.CreateTestClusterRole("test-clusterRole1", testutils.AppLabels)
+	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole1, v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake %s: %v", "clusterRole", err)
+	}
+
+	clusterRole2 := testutils.CreateTestClusterRole("test-clusterRole2", testutils.AppLabels, matchLabels)
+	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole2, v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake %s: %v", "clusterRole", err)
+	}
+
+	clusterRole3 := testutils.CreateTestClusterRole("test-clusterRole3", testutils.AppLabels)
+	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole3, v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake %s: %v", "Role", err)
+	}
+
+	clusterRole4 := testutils.CreateTestClusterRole("test-clusterRole4", testutils.UsedLabels)
+	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole4, v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake %s: %v", "clusterRole", err)
+	}
+
+	clusterRole5 := testutils.CreateTestClusterRole("test-clusterRole5", testutils.UnusedLabels)
+	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole5, v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake %s: %v", "Role", err)
+	}
+
+	clusterRole6 := testutils.CreateTestClusterRole("test-clusterRole6", AggregatedLabels)
+	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole6, v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake %s: %v", "Role", err)
+	}
+
+	testRoleRef2 := testutils.CreateTestRoleRefForClusterRole("test-clusterRole2")
+	testClusterRoleBinding := testutils.CreateTestClusterRoleBindingRoleRef(testutils.TestNamespace, "test-rb2", "test-sa", testRoleRef2)
+	_, err = clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), testClusterRoleBinding, v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake %s: %v", "Role", err)
+	}
+
+	testRoleRef3 := testutils.CreateTestRoleRefForClusterRole("test-clusterRole3")
+	testRoleBinding := testutils.CreateTestRoleBinding(testutils.TestNamespace, "test-rb", "test-sa", testRoleRef3)
+	_, err = clientset.RbacV1().RoleBindings(testutils.TestNamespace).Create(context.TODO(), testRoleBinding, v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake %s: %v", "clusterRole", err)
+	}
+
+	return clientset
+}
+
+func createTestClusterRolesWithOwnerReferences(t *testing.T) *fake.Clientset {
+	clientset := fake.NewClientset()
+
+	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
+	}, v1.CreateOptions{})
+
+	if err != nil {
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
+	}
+
+	// ClusterRole with ownerReferences (should be ignored when --ignore-owner-references is true)
+	clusterRoleWithOwner := testutils.CreateTestClusterRole("test-clusterRole-with-owner", testutils.AppLabels)
+	clusterRoleWithOwner.OwnerReferences = []v1.OwnerReference{
+		{
+			APIVersion: "rbac.authorization.k8s.io/v1",
+			Kind:       "ClusterRoleBinding",
+			Name:       "test-cluster-role-binding",
+			UID:        "test-uid",
+		},
+	}
+	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRoleWithOwner, v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake ClusterRole with ownerReferences: %v", err)
+	}
+
+	// ClusterRole without ownerReferences (should be included)
+	clusterRoleWithoutOwner := testutils.CreateTestClusterRole("test-clusterRole-without-owner", testutils.AppLabels)
+	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRoleWithoutOwner, v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake ClusterRole without ownerReferences: %v", err)
+	}
+
+	return clientset
+}
+
+func TestRetrieveUsedClusterRoles(t *testing.T) {
+	clientset := createTestClusterRoles(t)
+
+	usedClusterRoles, err := retrieveUsedClusterRoles(clientset, &filters.Options{})
+	if err != nil {
+		t.Errorf("Expected no error, got %v", err)
+	}
+	if len(usedClusterRoles) != 3 {
+		t.Errorf("Expected 3 used cluster role, got %d", len(usedClusterRoles))
+	}
+
+	expectedRoles := []string{
+		"test-clusterRole2",
+		"test-clusterRole3",
+		"test-clusterRole6",
+	}
+	sort.Strings(usedClusterRoles)
+	t.Log(usedClusterRoles)
+	if !reflect.DeepEqual(usedClusterRoles, expectedRoles) {
+		t.Errorf("Expected 'test-role3', 'test-role2', 'test-role6', got %s, %s, %s", usedClusterRoles[0], usedClusterRoles[1], usedClusterRoles[2])
+	}
+}
+
+func TestRetrieveClusterRoleNames(t *testing.T) {
+	clientset := createTestClusterRoles(t)
+	allRoles, _, err := retrieveClusterRoleNames(clientset, &filters.Options{})
+	if err != nil {
+		t.Errorf("Expected no error, got %v", err)
+	}
+	if len(allRoles) != 4 {
+		t.Errorf("Expected 4 roles, got %d", len(allRoles))
+	}
+}
+
+func TestProcessClusterRoles(t *testing.T) {
+	clientset := createTestClusterRoles(t)
+
+	unusedClusterRoles, err := processClusterRoles(clientset, &filters.Options{})
+	if err != nil {
+		t.Errorf("Expected no error, got %v", err)
+	}
+
+	if len(unusedClusterRoles) != 2 {
+		t.Errorf("Expected 2 unused role, got %d", len(unusedClusterRoles))
+	}
+
+	if unusedClusterRoles[0].Name != "test-clusterRole1" && unusedClusterRoles[1].Name != "test-clusterRole5" {
+		t.Errorf("Expected 'test-clusterRole1', 'test-clusterRole5', got %s, %s", unusedClusterRoles[0], unusedClusterRoles[1])
+	}
+}
+
+func TestProcessClusterRolesWithOwnerReferences(t *testing.T) {
+	clientset := createTestClusterRolesWithOwnerReferences(t)
+
+	// Test with --ignore-owner-references=false (default behavior)
+	unusedClusterRoles, err := processClusterRoles(clientset, &filters.Options{})
+	if err != nil {
+		t.Errorf("Expected no error, got %v", err)
+	}
+
+	// Should include both ClusterRoles (with and without ownerReferences)
+	if len(unusedClusterRoles) != 2 {
+		t.Errorf("Expected 2 unused ClusterRoles, got %d", len(unusedClusterRoles))
+	}
+
+	// Test with --ignore-owner-references=true
+	unusedClusterRoles, err = processClusterRoles(clientset, &filters.Options{IgnoreOwnerReferences: true})
+	if err != nil {
+		t.Errorf("Expected no error, got %v", err)
+	}
+
+	// Should only include ClusterRole without ownerReferences
+	if len(unusedClusterRoles) != 1 {
+		t.Errorf("Expected 1 unused ClusterRole when ignoring ownerReferences, got %d", len(unusedClusterRoles))
+	}
+
+	if unusedClusterRoles[0].Name != "test-clusterRole-without-owner" {
+		t.Errorf("Expected 'test-clusterRole-without-owner', got %s", unusedClusterRoles[0].Name)
+	}
+}
+
+func TestGetUnusedClusterRolesStructured(t *testing.T) {
+	clientset := createTestClusterRoles(t)
+
+	opts := common.Opts{
+		WebhookURL:    "",
+		Channel:       "",
+		Token:         "",
+		DeleteFlag:    false,
+		NoInteractive: true,
+		GroupBy:       "namespace",
+	}
+
+	output, err := GetUnusedClusterRoles(&filters.Options{}, clientset, "json", opts)
+	if err != nil {
+		t.Fatalf("Error calling GetUnusedRolesStructured: %v", err)
+	}
+
+	expectedOutput := map[string]map[string][]string{
+		"": {
+			"ClusterRole": {
+				"test-clusterRole1",
+				"test-clusterRole5",
+			},
+		},
+	}
+
+	var actualOutput map[string]map[string][]string
+	if err := json.Unmarshal([]byte(output), &actualOutput); err != nil {
+		t.Fatalf("Error unmarshaling actual output: %v", err)
+	}
+
+	if !reflect.DeepEqual(expectedOutput, actualOutput) {
+		t.Errorf("Expected output does not match \n actualOutput:\n %s \n expectedOutput:\n %s", actualOutput, expectedOutput)
+	}
+}
+
+func TestGetUnusedClusterRolesStructuredWithOwnerReferences(t *testing.T) {
+	clientset := createTestClusterRolesWithOwnerReferences(t)
+
+	opts := common.Opts{
+		WebhookURL:    "",
+		Channel:       "",
+		Token:         "",
+		DeleteFlag:    false,
+		NoInteractive: true,
+		GroupBy:       "namespace",
+	}
+
+	// Test with --ignore-owner-references=true
+	output, err := GetUnusedClusterRoles(&filters.Options{IgnoreOwnerReferences: true}, clientset, "json", opts)
+	if err != nil {
+		t.Fatalf("Error calling GetUnusedClusterRolesStructured: %v", err)
+	}
+
+	expectedOutput := map[string]map[string][]string{
+		"": {
+			"ClusterRole": {
+				"test-clusterRole-without-owner",
+			},
+		},
+	}
+
+	var actualOutput map[string]map[string][]string
+	if err := json.Unmarshal([]byte(output), &actualOutput); err != nil {
+		t.Fatalf("Error unmarshaling actual output: %v", err)
+	}
+
+	if !reflect.DeepEqual(expectedOutput, actualOutput) {
+		t.Errorf("Expected output does not match actual output")
+	}
+}
+
+func init() {
+	scheme.Scheme = runtime.NewScheme()
+	_ = appsv1.AddToScheme(scheme.Scheme)
+}
+
+// TestRetrieveUsedClusterRoles_NonBooleanAggregationLabel is a regression test
+// for aggregated ClusterRoles whose aggregation label value is an arbitrary
+// string (e.g. Emissary's "emissary-emissary-ingress-agent") rather than a
+// boolean. Previously the scan parsed the label value as a bool and errored,
+// aborting ClusterRole detection entirely on such clusters.
+func TestRetrieveUsedClusterRoles_NonBooleanAggregationLabel(t *testing.T) {
+	clientset := fake.NewClientset()
+
+	if _, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
+		ObjectMeta: v1.ObjectMeta{Name: testutils.TestNamespace},
+	}, v1.CreateOptions{}); err != nil {
+		t.Fatalf("Error creating namespace %s: %v", testutils.TestNamespace, err)
+	}
+
+	// Aggregation label with a non-boolean value, as shipped by Emissary/Ambassador.
+	nonBoolLabel := map[string]string{"rbac.authorization.k8s.io/aggregate-to-emissary": "emissary-emissary-ingress-agent"}
+	selector := v1.LabelSelector{MatchLabels: nonBoolLabel}
+
+	// Aggregator ClusterRole selects the non-boolean label; it is "used" via a binding.
+	aggregator := testutils.CreateTestClusterRole("emissary-aggregator", testutils.AppLabels, selector)
+	if _, err := clientset.RbacV1().ClusterRoles().Create(context.TODO(), aggregator, v1.CreateOptions{}); err != nil {
+		t.Fatalf("Error creating aggregator clusterRole: %v", err)
+	}
+	// Member ClusterRole carries the matching non-boolean label.
+	member := testutils.CreateTestClusterRole("emissary-member", nonBoolLabel)
+	if _, err := clientset.RbacV1().ClusterRoles().Create(context.TODO(), member, v1.CreateOptions{}); err != nil {
+		t.Fatalf("Error creating member clusterRole: %v", err)
+	}
+	// Bind the aggregator so it lands in usedClusterRoles and the aggregation loop runs.
+	ref := testutils.CreateTestRoleRefForClusterRole("emissary-aggregator")
+	crb := testutils.CreateTestClusterRoleBindingRoleRef(testutils.TestNamespace, "emissary-rb", "test-sa", ref)
+	if _, err := clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), crb, v1.CreateOptions{}); err != nil {
+		t.Fatalf("Error creating clusterRoleBinding: %v", err)
+	}
+
+	used, err := retrieveUsedClusterRoles(clientset, &filters.Options{})
+	if err != nil {
+		t.Fatalf("non-boolean aggregation label must not error: %v", err)
+	}
+	if !slices.Contains(used, "emissary-member") {
+		t.Errorf("expected aggregated 'emissary-member' to be marked used, got %v", used)
+	}
+}

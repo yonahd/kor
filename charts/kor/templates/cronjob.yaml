@@ -42,6 +42,9 @@ spec:
               {{- if ne .Values.cronJob.namespaced nil }}
                 - --namespaced={{ .Values.cronJob.namespaced }}
               {{- end}}
+              {{- if .Values.cronJob.includeCrds }}
+                - --include-crds
+              {{- end }}
               {{- if .Values.cronJob.slackWebhookUrl }}
               env:
                 - name: SLACK_WEBHOOK_URL
