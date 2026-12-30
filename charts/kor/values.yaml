@@ -139,7 +139,7 @@ rbac:
       resources: ["endpointslices"]
 
     - apiGroups: ["storage.k8s.io"]
-      resources: ["storageclasses", "volumeattachments", "csidrivers"]
+      resources: ["storageclasses", "volumeattachments", "csidrivers", "csinodes"]
 
     - apiGroups: ["scheduling.k8s.io"]
       resources: ["priorityclasses"]
