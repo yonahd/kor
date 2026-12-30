@@ -62,11 +62,11 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	}
 
 	// Get a list of all ClusterRoles
-	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(filterOpts.RequestContext(), metav1.ListOptions{})
+	clusterRoles, err := existingClusterRoles(filterOpts.RequestContext(), clientset)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list cluster roles %v", err)
 	}
-	if err := addAggregatedClusterRoles(usedClusterRoles, clusterRoles.Items); err != nil {
+	if err := addAggregatedClusterRoles(usedClusterRoles, clusterRoles); err != nil {
 		return nil, err
 	}
 
@@ -107,7 +107,8 @@ func addAggregatedClusterRoles(used map[string]bool, clusterRoles []v1.ClusterRo
 
 // existingClusterRoles returns all ClusterRoles in the cluster. It applies no filters,
 // exceptions or kor/used labels: existingClusterRoleNames uses it to check whether a
-// ClusterRole exists, and retrieveClusterRoleNames filters its result to find the unused ones.
+// ClusterRole exists, and retrieveUsedClusterRoles to find the ones in use, also through
+// aggregation. retrieveClusterRoleNames has its own List, filtered with --include-labels.
 func existingClusterRoles(ctx context.Context, clientset kubernetes.Interface) ([]v1.ClusterRole, error) {
 	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(ctx, metav1.ListOptions{})
 	if err != nil {
@@ -140,7 +141,7 @@ func existingClusterRoleNamesOnce(ctx context.Context, clientset kubernetes.Inte
 }
 
 func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
-	clusterRoles, err := existingClusterRoles(filterOpts.RequestContext(), clientset)
+	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -150,7 +151,7 @@ func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filter
 		return nil, nil, err
 	}
 
-	return splitCandidates(clusterRoles, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionClusterRoles})
+	return splitCandidates(clusterRoles.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionClusterRoles})
 }
 
 func processClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
