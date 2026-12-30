@@ -69,7 +69,9 @@ func DeleteResourceCmd(ctx context.Context) map[string]func(clientset kubernetes
 			return clientset.CoreV1().Pods(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
 		"Job": func(clientset kubernetes.Interface, namespace, name string) error {
-			return clientset.BatchV1().Jobs(namespace).Delete(ctx, name, metav1.DeleteOptions{})
+			// By default the API keeps the Pods of a deleted Job. Delete them too, like kubectl does.
+			propagationPolicy := metav1.DeletePropagationBackground
+			return clientset.BatchV1().Jobs(namespace).Delete(ctx, name, metav1.DeleteOptions{PropagationPolicy: &propagationPolicy})
 		},
 		"ReplicaSet": func(clientset kubernetes.Interface, namespace, name string) error {
 			return clientset.AppsV1().ReplicaSets(namespace).Delete(ctx, name, metav1.DeleteOptions{})
