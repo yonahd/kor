@@ -73,13 +73,13 @@ func retrieveUsedSA(ctx context.Context, clientset kubernetes.Interface, namespa
 
 	var podServiceAccounts []string
 
-	pods, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
+	pods, err := listPodsAndCronJobPods(ctx, clientset, namespace)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 
 	// Extract service account names from pods
-	for _, pod := range pods.Items {
+	for _, pod := range pods {
 		if pod.Spec.ServiceAccountName != "" {
 			podServiceAccounts = append(podServiceAccounts, pod.Spec.ServiceAccountName)
 		}

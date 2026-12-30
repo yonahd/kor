@@ -19,7 +19,7 @@ import (
 var priorityClassesConfig []byte
 
 func retrieveUsedPriorityClasses(ctx context.Context, clientset kubernetes.Interface) ([]string, error) {
-	pods, err := clientset.CoreV1().Pods("").List(ctx, metav1.ListOptions{})
+	pods, err := listPodsAndCronJobPods(ctx, clientset, metav1.NamespaceAll)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list Pods: %v", err)
 	}
@@ -27,7 +27,7 @@ func retrieveUsedPriorityClasses(ctx context.Context, clientset kubernetes.Inter
 	var usedPriorityClasses []string
 
 	// Iterate through each Pod and check for PriorityClass usage
-	for _, pod := range pods.Items {
+	for _, pod := range pods {
 		if pod.Spec.PriorityClassName != "" {
 			usedPriorityClasses = append(usedPriorityClasses, pod.Spec.PriorityClassName)
 		}

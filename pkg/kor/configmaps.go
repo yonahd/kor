@@ -21,12 +21,12 @@ func retrieveUsedCM(ctx context.Context, clientset kubernetes.Interface, namespa
 	var envFromCM []string
 	var envFromInitContainerCM []string
 
-	pods, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
+	pods, err := listPodsAndCronJobPods(ctx, clientset, namespace)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
 
-	for _, pod := range pods.Items {
+	for _, pod := range pods {
 		for _, volume := range pod.Spec.Volumes {
 			if volume.ConfigMap != nil {
 				volumesCM = append(volumesCM, volume.ConfigMap.Name)
