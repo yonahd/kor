@@ -69,20 +69,16 @@ func NewFilterOptions() *Options {
 	}
 }
 
-func parseLabels(labelsStr string) (labels.Set, error) {
-	labelMap := map[string]string{}
-
-	labelPairs := strings.Split(labelsStr, ",")
-
-	for _, pair := range labelPairs {
-		parts := strings.SplitN(pair, "=", 2)
-		if len(parts) != 2 {
-			return nil, fmt.Errorf("invalid label format: %s", pair)
-		}
-		labelMap[parts[0]] = parts[1]
+// validateLabelSelector checks that s is a label selector in the documented
+// key=value form (the '=', '==' and '!=' operators are supported).
+func validateLabelSelector(s string) error {
+	if !strings.Contains(s, "=") {
+		return fmt.Errorf("invalid label format: %s", s)
 	}
-
-	return labels.Set(labelMap), nil
+	if _, err := labels.Parse(s); err != nil {
+		return err
+	}
+	return nil
 }
 
 // Validate makes sure provided values for FilterOptions are valid
@@ -91,9 +87,16 @@ func (o *Options) Validate() error {
 		return errors.New("invalid flags: older-than and newer-than cannot be used together")
 	}
 
-	// Parse and validate the labels
+	// Parse and validate the labels with the same parser the filter
+	// itself uses, so a selector that would fail there (and then be
+	// silently ignored) is rejected up front instead.
 	for _, labelStr := range o.ExcludeLabels {
-		if _, err := parseLabels(labelStr); err != nil {
+		if err := validateLabelSelector(labelStr); err != nil {
+			return err
+		}
+	}
+	if o.IncludeLabels != "" {
+		if err := validateLabelSelector(o.IncludeLabels); err != nil {
 			return err
 		}
 	}

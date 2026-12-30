@@ -34,46 +34,6 @@ func TestNewFilterOptions(t *testing.T) {
 	}
 }
 
-func TestParseLabels(t *testing.T) {
-	tests := []struct {
-		name    string
-		input   string
-		want    map[string]string
-		wantErr bool
-	}{
-		{
-			name:  "single label",
-			input: "app=test",
-			want:  map[string]string{"app": "test"},
-		},
-		{
-			name:  "multiple labels",
-			input: "a=1,b=2",
-			want:  map[string]string{"a": "1", "b": "2"},
-		},
-		{
-			name:    "missing equals sign",
-			input:   "app",
-			wantErr: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := parseLabels(tt.input)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("parseLabels() error = %v, wantErr %v", err, tt.wantErr)
-			}
-			if tt.wantErr {
-				return
-			}
-			if !reflect.DeepEqual(map[string]string(got), tt.want) {
-				t.Errorf("parseLabels() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestOptionsValidate(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -102,6 +62,25 @@ func TestOptionsValidate(t *testing.T) {
 		{
 			name:    "invalid exclude label",
 			opts:    &Options{ExcludeLabels: []string{"app"}},
+			wantErr: true,
+		},
+		{
+			name: "exclude label with not-equals operator",
+			opts: &Options{ExcludeLabels: []string{"app!=test"}},
+		},
+		{
+			name:    "exclude label with empty key",
+			opts:    &Options{ExcludeLabels: []string{"=test"}},
+			wantErr: true,
+		},
+		{
+			name:    "exclude label with invalid value",
+			opts:    &Options{ExcludeLabels: []string{"app=te st"}},
+			wantErr: true,
+		},
+		{
+			name:    "invalid include label",
+			opts:    &Options{IncludeLabels: "=test"},
 			wantErr: true,
 		},
 		{
