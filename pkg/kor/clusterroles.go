@@ -5,11 +5,11 @@ import (
 	_ "embed"
 	"fmt"
 	"os"
-	"slices"
 	"sync"
 
 	v1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
@@ -66,48 +66,43 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	if err != nil {
 		return nil, fmt.Errorf("failed to list cluster roles %v", err)
 	}
-	// Convert the ClusterRole list into a Map
-	clusterRolesMap := make(map[string]v1.ClusterRole)
-	for _, clusterRole := range clusterRoles.Items {
-		clusterRolesMap[clusterRole.Name] = clusterRole
+	if err := addAggregatedClusterRoles(usedClusterRoles, clusterRoles.Items); err != nil {
+		return nil, err
 	}
-	// Create a list wich holds all aggregated labels
-	aggregatedLabels := make([]string, 0)
 
-	for clusterRole := range usedClusterRoles {
-		clusterRoleManifest := clusterRolesMap[clusterRole]
-		if clusterRolesMap[clusterRole].AggregationRule == nil {
-			continue
-		}
-		for _, label := range clusterRoleManifest.AggregationRule.ClusterRoleSelectors {
-			for key, value := range label.MatchLabels {
-				aggregatedLabels = append(aggregatedLabels, fmt.Sprintf("%s: %s", key, value))
-			}
-		}
-
-		for _, clusterRole := range clusterRoles.Items {
-			for label, value := range clusterRole.Labels {
-				if slices.Contains(aggregatedLabels, label+": "+value) {
-					// Aggregated into a used ClusterRole, so it is itself used.
-					usedClusterRoles[clusterRole.Name] = true
-					if clusterRole.AggregationRule == nil {
-						continue
-					}
-					for _, label := range clusterRole.AggregationRule.ClusterRoleSelectors {
-						for key, value := range label.MatchLabels {
-							aggregatedLabels = append(aggregatedLabels, key+": "+value)
-						}
-					}
-				}
-			}
-		}
-	}
 	var usedClusterRoleNames []string
 	for role := range usedClusterRoles {
 		usedClusterRoleNames = append(usedClusterRoleNames, role)
 	}
 
 	return usedClusterRoleNames, nil
+}
+
+// addAggregatedClusterRoles adds to used the ClusterRoles that are aggregated into a used
+// ClusterRole. An aggregated ClusterRole can itself aggregate others, so it goes on until
+// a pass finds nothing new.
+func addAggregatedClusterRoles(used map[string]bool, clusterRoles []v1.ClusterRole) error {
+	for found := true; found; {
+		found = false
+		for _, aggregator := range clusterRoles {
+			if !used[aggregator.Name] || aggregator.AggregationRule == nil {
+				continue
+			}
+			for _, clusterRoleSelector := range aggregator.AggregationRule.ClusterRoleSelectors {
+				selector, err := metav1.LabelSelectorAsSelector(&clusterRoleSelector)
+				if err != nil {
+					return fmt.Errorf("invalid aggregation rule in cluster role %s: %v", aggregator.Name, err)
+				}
+				for _, clusterRole := range clusterRoles {
+					if !used[clusterRole.Name] && selector.Matches(labels.Set(clusterRole.Labels)) {
+						used[clusterRole.Name] = true
+						found = true
+					}
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // existingClusterRoles returns all ClusterRoles in the cluster. It applies no filters,
