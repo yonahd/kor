@@ -1,9 +1,7 @@
 package kor
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -32,6 +30,11 @@ func retrieveResourceDiffs(resourceList []string, diffRetriever func(resource st
 
 func getCanonicalResourceType(resourceName string) string {
 	resourceName = strings.ToLower(resourceName)
+
+	// metrics.k8s.io also serves "nodes", without a singular name.
+	if resourceName == "nodes" {
+		return "node"
+	}
 
 	if _, exists := ResourceKindList[resourceName]; exists {
 		return resourceName
@@ -92,6 +95,11 @@ func retrieveNoNamespaceDiff(clientset kubernetes.Interface, apiExtClient apiext
 		case "priorityclass":
 			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
 				return getUnusedPriorityClasses(clientset, filterOpts)
+			})
+			markedForRemoval[counter] = true
+		case "node":
+			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
+				return getUnusedNodes(clientset, filterOpts, opts)
 			})
 			markedForRemoval[counter] = true
 		}
@@ -259,22 +267,5 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 		}
 	}
 
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedMulti, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedMulti, nil
+	return formatResources(resources, outputFormat, opts)
 }

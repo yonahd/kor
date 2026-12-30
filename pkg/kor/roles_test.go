@@ -99,11 +99,15 @@ func TestProcessNamespaceRoles(t *testing.T) {
 	}
 
 	if len(unusedRoles) != 2 {
-		t.Errorf("Expected 2 unused roles, got %d", len(unusedRoles))
+		t.Fatalf("Expected 2 unused roles, got %d", len(unusedRoles))
 	}
 
 	if unusedRoles[0].Name != "test-role2" || unusedRoles[1].Name != "test-role4" {
 		t.Errorf("Expected 'test-role2', 'test-role4', got %s %s", unusedRoles[0], unusedRoles[1])
+	}
+
+	if unusedRoles[0].Reason != "Role is not in use" {
+		t.Errorf("Expected reason 'Role is not in use' for test-role2, got %q", unusedRoles[0].Reason)
 	}
 }
 

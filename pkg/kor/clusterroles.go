@@ -1,10 +1,8 @@
 package kor
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
-	"encoding/json"
 	"fmt"
 	"os"
 	"sync"
@@ -152,39 +150,7 @@ func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filter
 		return nil, nil, err
 	}
 
-	var unusedClusterRoles []ResourceInfo
-	names := make([]string, 0, len(clusterRoles))
-
-	for _, clusterRole := range clusterRoles {
-		if filterOpts.IgnoreOwnerReferences && len(clusterRole.OwnerReferences) > 0 {
-			continue
-		}
-		if pass, _ := filter.SetObject(&clusterRole).Run(filterOpts); pass {
-			continue
-		}
-
-		if CheckFinalizers(clusterRole.Finalizers, clusterRole.DeletionTimestamp) {
-			unusedClusterRoles = append(unusedClusterRoles, ResourceInfo{Name: clusterRole.Name, Reason: pendingDeletionReason})
-			continue
-		}
-
-		if clusterRole.Labels["kor/used"] == "false" {
-			unusedClusterRoles = append(unusedClusterRoles, ResourceInfo{Name: clusterRole.Name, Reason: "Marked with unused label"})
-			continue
-		}
-
-		exceptionFound, err := isResourceException(clusterRole.Name, clusterRole.Namespace, config.ExceptionClusterRoles)
-		if err != nil {
-			return nil, nil, err
-		}
-
-		if exceptionFound {
-			continue
-		}
-
-		names = append(names, clusterRole.Name)
-	}
-	return names, unusedClusterRoles, nil
+	return splitCandidates(clusterRoles, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionClusterRoles})
 }
 
 func processClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
@@ -200,54 +166,10 @@ func processClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Opt
 		return nil, err
 	}
 
-	var diff []ResourceInfo
-
-	for _, name := range CalculateResourceDifference(usedClusterRoles, clusterRoleNames) {
-		reason := "ClusterRole is not used by any RoleBinding or ClusterRoleBinding"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
-
-	diff = append(diff, unusedClusterRoles...)
-
-	return diff, nil
-
+	diff := unreferenced(usedClusterRoles, clusterRoleNames, "ClusterRole is not used by any RoleBinding or ClusterRoleBinding")
+	return append(diff, unusedClusterRoles...), nil
 }
 
 func GetUnusedClusterRoles(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
-	diff, err := processClusterRoles(clientset, filterOpts)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to process cluster role : %v\n", err)
-	}
-	if opts.DeleteFlag {
-		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, "", "ClusterRole", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete clusterRole %s : %v\n", diff, err)
-		}
-	}
-	switch opts.GroupBy {
-	case "namespace":
-		resources[""] = make(map[string][]ResourceInfo)
-		resources[""]["ClusterRole"] = diff
-	case "resource":
-		appendResources(resources, "ClusterRole", "", diff)
-	}
-
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedClusterRoles, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedClusterRoles, nil
+	return getUnusedClusterScoped("ClusterRole", processClusterRoles, filterOpts, clientset, outputFormat, opts)
 }

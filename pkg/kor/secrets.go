@@ -1,12 +1,9 @@
 package kor
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
-	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"sync"
 
@@ -188,41 +185,17 @@ func retrieveSecretNames(clientset kubernetes.Interface, namespace string, filte
 		return nil, nil, err
 	}
 
-	var unusedSecretNames []ResourceInfo
 	names := make([]string, 0, len(secrets.Items))
-	for _, secret := range secrets.Items {
-		// Skip resources with ownerReferences if the general flag is set
-		if filterOpts.IgnoreOwnerReferences && len(secret.OwnerReferences) > 0 {
-			continue
-		}
-
-		if pass, _ := filter.SetObject(&secret).Run(filterOpts); pass {
-			continue
-		}
-
-		if CheckFinalizers(secret.Finalizers, secret.DeletionTimestamp) {
-			unusedSecretNames = append(unusedSecretNames, ResourceInfo{Name: secret.Name, Reason: pendingDeletionReason})
-			continue
-		}
-
-		if secret.Labels["kor/used"] == "false" {
-			unusedSecretNames = append(unusedSecretNames, ResourceInfo{Name: secret.Name, Reason: "Marked with unused label"})
-			continue
-		}
-
-		exceptionFound, err := isResourceException(secret.Name, secret.Namespace, config.ExceptionSecrets)
-		if err != nil {
-			return nil, nil, err
-		}
-
-		if exceptionFound {
-			continue
-		}
-
-		if !slices.Contains(exceptionSecretTypes, string(secret.Type)) && !exceptionFound {
+	unusedSecretNames, err := findUnused(secrets.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionSecrets}, func(secret *corev1.Secret) (string, bool, error) {
+		if !slices.Contains(exceptionSecretTypes, string(secret.Type)) {
 			names = append(names, secret.Name)
 		}
+		return "", false, nil
+	})
+	if err != nil {
+		return nil, nil, err
 	}
+
 	return names, unusedSecretNames, nil
 }
 
@@ -262,61 +235,20 @@ func processNamespaceSecret(clientset kubernetes.Interface, namespace string, pv
 		usedSecrets = append(usedSecrets, slice...)
 	}
 
-	var diff []ResourceInfo
-
-	for _, name := range CalculateResourceDifference(usedSecrets, secretNames) {
-		reason := "Secret is not used in any pod, container, or ingress"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
-
+	diff := unreferenced(usedSecrets, secretNames, "Secret is not used in any pod, container, or ingress")
 	diff = append(diff, unusedSecretNames...)
 
-	if opts.DeleteFlag {
-		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, namespace, "Secret", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete Secret %s in namespace %s: %v\n", diff, namespace, err)
-		}
-	}
-	return diff, nil
-
+	return deleteUnused("Secret", diff, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedSecrets(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
 	pvSecrets, err := retrievePersistentVolumeSecrets(filterOpts.RequestContext(), clientset)
 	if err != nil {
 		return "", err
 	}
-	for _, namespace := range filterOpts.Namespaces(clientset) {
-		diff, err := processNamespaceSecret(clientset, namespace, pvSecrets[namespace], filterOpts, opts)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
-			continue
-		}
-		switch opts.GroupBy {
-		case "namespace":
-			resources[namespace] = make(map[string][]ResourceInfo)
-			resources[namespace]["Secret"] = diff
-		case "resource":
-			appendResources(resources, "Secret", namespace, diff)
-		}
-	}
 
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
+	scan := func(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+		return processNamespaceSecret(clientset, namespace, pvSecrets[namespace], filterOpts, opts)
 	}
-
-	unusedSecrets, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedSecrets, nil
+	return getUnusedNamespaced("Secret", scan, filterOpts, clientset, outputFormat, opts)
 }

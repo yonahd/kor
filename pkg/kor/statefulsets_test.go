@@ -72,6 +72,36 @@ func TestProcessNamespaceStatefulSets(t *testing.T) {
 	}
 }
 
+func TestProcessNamespaceStatefulSetExceptions(t *testing.T) {
+	const namespace = "gmp-system"
+	const excepted = "alertmanager"
+	const unused = "unused-statefulset"
+	clientset := fake.NewClientset(
+		CreateTestStatefulSet(namespace, excepted, 0, AppLabels),
+		CreateTestStatefulSet(namespace, unused, 0, AppLabels),
+	)
+
+	for _, tc := range []struct {
+		deleteFlag bool
+		want       string
+	}{
+		{false, unused},
+		{true, unused + "-DELETED"},
+	} {
+		opts := common.Opts{DeleteFlag: tc.deleteFlag, NoInteractive: true}
+		got, err := processNamespaceStatefulSets(clientset, namespace, &filters.Options{}, opts)
+		if err != nil {
+			t.Fatalf("Error retrieving unused statefulsets: %v", err)
+		}
+		if len(got) != 1 || got[0].Name != tc.want {
+			t.Errorf("Expected only %q, got %v", tc.want, got)
+		}
+	}
+	if _, err := clientset.AppsV1().StatefulSets(namespace).Get(t.Context(), excepted, v1.GetOptions{}); err != nil {
+		t.Errorf("Expected statefulset %q to remain: %v", excepted, err)
+	}
+}
+
 func TestGetUnusedStatefulSetsStructured(t *testing.T) {
 	clientset := createTestStatefulSets(t)
 
