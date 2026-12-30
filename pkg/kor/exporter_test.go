@@ -2,17 +2,22 @@ package kor
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
@@ -169,6 +174,46 @@ func TestExportCycleKeepsMetricsWhenCycleTimesOut(t *testing.T) {
 	}
 	if after := countSeries(orphanedResourcesGauge); after != before {
 		t.Fatalf("timed-out cycle: expected the previous %d metrics to be kept, got %d", before, after)
+	}
+}
+
+func TestCollectCycleFindsNewNamespaces(t *testing.T) {
+	clientset := fake.NewClientset(
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: testNamespace}},
+		CreateTestConfigmap(testNamespace, "configmap-1", AppLabels),
+	)
+	filterOpts := &filters.Options{}
+
+	collect := func() map[string]map[string][]string {
+		t.Helper()
+		output, err := collectCycle(context.Background(), filterOpts, clientset, nil, nil, "json", common.Opts{GroupBy: "namespace"}, []string{"configmap"})
+		if err != nil {
+			t.Fatalf("collectCycle returned error: %v", err)
+		}
+		var data map[string]map[string][]string
+		if err := json.Unmarshal([]byte(output), &data); err != nil {
+			t.Fatalf("Error unmarshaling output: %v", err)
+		}
+		return data
+	}
+
+	want := map[string]map[string][]string{testNamespace: {"ConfigMap": {"configmap-1"}}}
+	if got := collect(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("first cycle: got %v, want %v", got, want)
+	}
+
+	newNamespace := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "new-namespace"}}
+	if _, err := clientset.CoreV1().Namespaces().Create(context.Background(), newNamespace, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("Error creating namespace: %v", err)
+	}
+	newConfigmap := CreateTestConfigmap("new-namespace", "configmap-2", AppLabels)
+	if _, err := clientset.CoreV1().ConfigMaps("new-namespace").Create(context.Background(), newConfigmap, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("Error creating configmap: %v", err)
+	}
+
+	want["new-namespace"] = map[string][]string{"ConfigMap": {"configmap-2"}}
+	if got := collect(); !reflect.DeepEqual(got, want) {
+		t.Errorf("second cycle: got %v, want %v", got, want)
 	}
 }
 
