@@ -27,7 +27,7 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	unused, err := findUnused(jobsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionJobs, reportMarkedOwned: true}, func(job *batchv1.Job) (string, bool, error) {
+	unused, err := findUnused(jobsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionJobs}, func(job *batchv1.Job) (string, bool, error) {
 		// if the job has completionTime and succeeded count greater than zero, think the job is completed
 		if job.Status.CompletionTime != nil && job.Status.Succeeded > 0 {
 			return "Job has completed", true, nil
