@@ -42,10 +42,12 @@ type Config struct {
 	ExceptionConfigMaps          []ExceptionResource `json:"exceptionConfigMaps"`
 	ExceptionCrds                []ExceptionResource `json:"exceptionCrds"`
 	ExceptionDaemonSets          []ExceptionResource `json:"exceptionDaemonSets"`
+	ExceptionDeployments         []ExceptionResource `json:"exceptionDeployments"`
 	ExceptionRoles               []ExceptionResource `json:"exceptionRoles"`
 	ExceptionSecrets             []ExceptionResource `json:"exceptionSecrets"`
 	ExceptionServiceAccounts     []ExceptionResource `json:"exceptionServiceAccounts"`
 	ExceptionServices            []ExceptionResource `json:"exceptionServices"`
+	ExceptionStatefulSets        []ExceptionResource `json:"exceptionStatefulSets"`
 	ExceptionStorageClasses      []ExceptionResource `json:"exceptionStorageClasses"`
 	ExceptionJobs                []ExceptionResource `json:"exceptionJobs"`
 	ExceptionPdbs                []ExceptionResource `json:"exceptionPdbs"`

@@ -72,6 +72,36 @@ func TestProcessNamespaceDeployments(t *testing.T) {
 	}
 }
 
+func TestProcessNamespaceDeploymentExceptions(t *testing.T) {
+	const namespace = "gmp-system"
+	const excepted = "rule-evaluator"
+	const unused = "unused-deployment"
+	clientset := fake.NewClientset(
+		CreateTestDeployment(namespace, excepted, 0, AppLabels),
+		CreateTestDeployment(namespace, unused, 0, AppLabels),
+	)
+
+	for _, tc := range []struct {
+		deleteFlag bool
+		want       string
+	}{
+		{false, unused},
+		{true, unused + "-DELETED"},
+	} {
+		opts := common.Opts{DeleteFlag: tc.deleteFlag, NoInteractive: true}
+		got, err := processNamespaceDeployments(clientset, namespace, &filters.Options{}, opts)
+		if err != nil {
+			t.Fatalf("Error retrieving unused deployments: %v", err)
+		}
+		if len(got) != 1 || got[0].Name != tc.want {
+			t.Errorf("Expected only %q, got %v", tc.want, got)
+		}
+	}
+	if _, err := clientset.AppsV1().Deployments(namespace).Get(t.Context(), excepted, v1.GetOptions{}); err != nil {
+		t.Errorf("Expected deployment %q to remain: %v", excepted, err)
+	}
+}
+
 func TestGetUnusedDeploymentsStructured(t *testing.T) {
 	clientset := createTestDeployments(t)
 

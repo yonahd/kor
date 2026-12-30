@@ -150,6 +150,8 @@ func collectCycle(baseCtx context.Context, filterOptions *filters.Options, clien
 		defer cancel()
 	}
 	filterOptions.Context = ctx
+	// Namespaces can be created or deleted between cycles
+	filterOptions.ResetNamespaces()
 	output, err := getUnusedResources(filterOptions, clientset, apiExtClient, dynamicClient, outputFormat, opts, resourceList)
 	if err != nil {
 		return "", err
