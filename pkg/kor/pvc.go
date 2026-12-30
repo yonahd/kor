@@ -2,8 +2,6 @@ package kor
 
 import (
 	"context"
-	"fmt"
-	"os"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -16,8 +14,7 @@ import (
 func retrieveUsedPvcs(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
 	pods, err := listPodsAndCronJobPods(ctx, clientset, namespace)
 	if err != nil {
-		fmt.Printf("Failed to list Pods: %v\n", err)
-		os.Exit(1)
+		return nil, err
 	}
 	var usedPvcs []string
 	// Iterate through each Pod and check for PVC usage
@@ -33,7 +30,7 @@ func retrieveUsedPvcs(ctx context.Context, clientset kubernetes.Interface, names
 			}
 		}
 	}
-	return usedPvcs, err
+	return usedPvcs, nil
 }
 
 func processNamespacePvcs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
