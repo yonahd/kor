@@ -5,7 +5,9 @@ import (
 	_ "embed"
 	"fmt"
 	"os"
+	"slices"
 
+	storagev1 "k8s.io/api/storage/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
@@ -49,6 +51,11 @@ func retrieveUsedStorageClasses(ctx context.Context, clientset kubernetes.Interf
 	return usedStorageClasses, err
 }
 
+func isDefaultStorageClass(sc storagev1.StorageClass) bool {
+	return sc.Annotations["storageclass.kubernetes.io/is-default-class"] == "true" ||
+		sc.Annotations["storageclass.beta.kubernetes.io/is-default-class"] == "true"
+}
+
 func processStorageClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
 	scs, err := clientset.StorageV1().StorageClasses().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
@@ -60,7 +67,10 @@ func processStorageClasses(clientset kubernetes.Interface, filterOpts *filters.O
 		return nil, err
 	}
 
-	storageClassNames, unusedStorageClasses, err := splitCandidates(scs.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionStorageClasses})
+	// Skip default StorageClasses as they are used by PVCs without an explicit storage class
+	items := slices.DeleteFunc(scs.Items, isDefaultStorageClass)
+
+	storageClassNames, unusedStorageClasses, err := splitCandidates(items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionStorageClasses})
 	if err != nil {
 		return nil, err
 	}
