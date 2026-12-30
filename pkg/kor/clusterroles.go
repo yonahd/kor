@@ -62,13 +62,13 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	}
 
 	// Get a list of all ClusterRoles
-	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(filterOpts.RequestContext(), metav1.ListOptions{})
+	clusterRoles, err := existingClusterRoles(filterOpts.RequestContext(), clientset)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list cluster roles %v", err)
 	}
 	// Convert the ClusterRole list into a Map
 	clusterRolesMap := make(map[string]v1.ClusterRole)
-	for _, clusterRole := range clusterRoles.Items {
+	for _, clusterRole := range clusterRoles {
 		clusterRolesMap[clusterRole.Name] = clusterRole
 	}
 	// Create a list wich holds all aggregated labels
@@ -85,7 +85,7 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 			}
 		}
 
-		for _, clusterRole := range clusterRoles.Items {
+		for _, clusterRole := range clusterRoles {
 			for label, value := range clusterRole.Labels {
 				if slices.Contains(aggregatedLabels, label+": "+value) {
 					// Aggregated into a used ClusterRole, so it is itself used.
@@ -110,15 +110,28 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	return usedClusterRoleNames, nil
 }
 
-// existingClusterRoleNames returns all ClusterRole names for binding reference checks.
-func existingClusterRoleNames(ctx context.Context, clientset kubernetes.Interface) (sets.Set[string], error) {
+// existingClusterRoles returns all ClusterRoles in the cluster. It applies no filters,
+// exceptions or kor/used labels: existingClusterRoleNames uses it to check whether a
+// ClusterRole exists, and retrieveUsedClusterRoles to find the ones in use, also through
+// aggregation. retrieveClusterRoleNames has its own List, filtered with --include-labels.
+func existingClusterRoles(ctx context.Context, clientset kubernetes.Interface) ([]v1.ClusterRole, error) {
 	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return clusterRoles.Items, nil
+}
+
+// existingClusterRoleNames returns the names of all ClusterRoles in the cluster, see
+// existingClusterRoles.
+func existingClusterRoleNames(ctx context.Context, clientset kubernetes.Interface) (sets.Set[string], error) {
+	clusterRoles, err := existingClusterRoles(ctx, clientset)
 	if err != nil {
 		return nil, err
 	}
 
 	names := sets.New[string]()
-	for _, clusterRole := range clusterRoles.Items {
+	for _, clusterRole := range clusterRoles {
 		names.Insert(clusterRole.Name)
 	}
 	return names, nil
