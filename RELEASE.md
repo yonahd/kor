@@ -28,6 +28,10 @@ Application releases are triggered by pushing a tag with the format `v*` (e.g., 
    - Krew plugin update
    - **Helm chart** (if Chart.yaml version was updated)
 
+### Breaking Changes
+
+The release notes list the titles of the merged PRs. PRs with a `!` before the colon, such as `feat!: remove the finalizer command`, are repeated under "⚠️ Breaking Changes" at the top. Make sure the title of a breaking PR has it before merging.
+
 ### Workflow File
 
 See `.github/workflows/release.yml`
