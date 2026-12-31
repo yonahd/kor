@@ -7,14 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
 	"github.com/yonahd/kor/pkg/kor"
-	"github.com/yonahd/kor/pkg/utils"
 )
 
 func execName() string {
@@ -26,62 +25,93 @@ func execName() string {
 	return n
 }
 
-var rootCmd = &cobra.Command{
-	Use:   execName(),
-	Short: "kor - a CLI to discover unused Kubernetes resources",
-	Long: `kor is a CLI to discover unused Kubernetes resources
+// New returns the kor root command with all its subcommands. Their global flags are bound to cfg.
+func New(cfg *Config) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   execName(),
+		Short: "kor - a CLI to discover unused Kubernetes resources",
+		Long: `kor is a CLI to discover unused Kubernetes resources
 	kor can currently discover unused configmaps and secrets`,
-	Args: cobra.MinimumNArgs(1),
-	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-		if opts.Timeout < 0 {
-			return fmt.Errorf("--timeout must not be negative, got %s", opts.Timeout)
-		}
-		filterOptions.Context = runContext(cmd)
-		if shouldSkipKubeInitialization(cmd) {
+		Args: cobra.MinimumNArgs(1),
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if cfg.Opts.Timeout < 0 {
+				return fmt.Errorf("--timeout must not be negative, got %s", cfg.Opts.Timeout)
+			}
+			if cfg.Opts.NotReadyThreshold < 0 {
+				return fmt.Errorf("--not-ready-threshold must not be negative, got %s", cfg.Opts.NotReadyThreshold)
+			}
+			cfg.FilterOptions.Context = cfg.runContext(cmd)
+			if shouldSkipKubeInitialization(cmd) {
+				return nil
+			}
+
+			kor.ResetImpersonatedUser()
+			if cmd.Flags().Changed("as") {
+				kor.SetImpersonatedUser(cfg.ImpersonateUser)
+			}
+
+			if cfg.Opts.ClusterName == "" {
+				cfg.Opts.ClusterName = kor.GetClusterName(cfg.Kubeconfig)
+			}
+
+			initKindsList(cfg.FilterOptions.Context, cfg.Kubeconfig)
 			return nil
-		}
+		},
+		Run: func(cmd *cobra.Command, args []string) {
+			resourceNames := args[0]
 
-		if opts.ClusterName == "" {
-			opts.ClusterName = kor.GetClusterName(kubeconfig)
-		}
+			clientset := kor.GetKubeClient(cfg.Kubeconfig)
+			apiExtClient := kor.GetAPIExtensionsClient(cfg.Kubeconfig)
+			dynamicClient := kor.GetDynamicClient(cfg.Kubeconfig)
 
-		initKindsList(filterOptions.Context)
-		return nil
-	},
-	Run: func(cmd *cobra.Command, args []string) {
-		resourceNames := args[0]
+			response, err := kor.GetUnusedMulti(resourceNames, &cfg.FilterOptions, clientset, apiExtClient, dynamicClient, cfg.OutputFormat, cfg.Opts)
+			cfg.printResponse(response, err)
+		},
+	}
 
-		clientset := kor.GetKubeClient(kubeconfig)
-		apiExtClient := kor.GetAPIExtensionsClient(kubeconfig)
-		dynamicClient := kor.GetDynamicClient(kubeconfig)
+	initFlags(cmd, cfg)
+	initViper(cmd, cfg)
+	addFilterOptionsFlag(cmd, &cfg.FilterOptions)
 
-		if response, err := kor.GetUnusedMulti(resourceNames, filterOptions, clientset, apiExtClient, dynamicClient, outputFormat, opts); err != nil {
-			fmt.Println(err)
-		} else {
-			utils.PrintLogo(outputFormat, opts.ClusterName)
-			fmt.Println(response)
-		}
-	},
-}
+	cmd.AddCommand(
+		NewAllCmd(cfg),
+		NewClusterRoleBindingCmd(cfg),
+		NewClusterRoleCmd(cfg),
+		NewConfigMapCmd(cfg),
+		NewCrdCmd(cfg),
+		NewDaemonSetCmd(cfg),
+		NewDeploymentCmd(cfg),
+		NewExporterCmd(cfg),
+		NewHpaCmd(cfg),
+		NewIngressCmd(cfg),
+		NewJobCmd(cfg),
+		NewNetworkPolicyCmd(cfg),
+		NewNodeCmd(cfg),
+		NewPdbCmd(cfg),
+		NewPodCmd(cfg),
+		NewPriorityClassCmd(cfg),
+		NewPvCmd(cfg),
+		NewPvcCmd(cfg),
+		NewReplicaSetCmd(cfg),
+		NewRoleBindingCmd(cfg),
+		NewRoleCmd(cfg),
+		NewSecretCmd(cfg),
+		NewServiceAccountCmd(cfg),
+		NewServiceCmd(cfg),
+		NewStatefulSetCmd(cfg),
+		NewStorageClassCmd(cfg),
+		NewVersionCmd(),
+		NewVolumeAttachmentCmd(cfg),
+	)
 
-var (
-	outputFormat  string
-	kubeconfig    string
-	opts          common.Opts
-	filterOptions = &filters.Options{}
-)
-
-func init() {
-	initFlags()
-	initViper()
-	addFilterOptionsFlag(rootCmd, filterOptions)
+	return cmd
 }
 
 // initKindsList discovers the cluster's resource kinds. The discovery client
 // takes no context, so the call runs in the background and is abandoned when
 // ctx ends; otherwise an unresponsive API server would hang kor regardless of
 // --timeout.
-func initKindsList(ctx context.Context) {
+func initKindsList(ctx context.Context, kubeconfig string) {
 	// Only initialize if not already done
 	if kor.ResourceKindList != nil {
 		return
@@ -99,44 +129,47 @@ func initKindsList(ctx context.Context) {
 	}
 }
 
-func initFlags() {
-	rootCmd.PersistentFlags().StringVarP(&kubeconfig, "kubeconfig", "k", "", "Path to kubeconfig file (optional)")
-	rootCmd.PersistentFlags().StringVarP(&outputFormat, "output", "o", "table", "Output format (table, json or yaml)")
-	rootCmd.PersistentFlags().StringVar(&opts.WebhookURL, "slack-webhook-url", "", "Slack webhook URL to send notifications to")
-	rootCmd.PersistentFlags().StringVar(&opts.Channel, "slack-channel", "", "Slack channel to send notifications to, requires --slack-auth-token to be set")
-	rootCmd.PersistentFlags().StringVar(&opts.Token, "slack-auth-token", "", "Slack auth token to send notifications to, requires --slack-channel to be set")
-	rootCmd.PersistentFlags().StringVar(&opts.ClusterName, "cluster-name", "", "Override the cluster name shown in CLI output and Slack notifications")
-	rootCmd.PersistentFlags().BoolVar(&opts.DeleteFlag, "delete", false, "Delete unused resources")
-	rootCmd.PersistentFlags().BoolVar(&opts.NoInteractive, "no-interactive", false, "Do not prompt for confirmation when deleting resources. Be careful when using this flag!")
-	rootCmd.PersistentFlags().BoolVarP(&opts.Verbose, "verbose", "v", false, "Verbose output (print empty namespaces)")
-	rootCmd.PersistentFlags().StringVar(&opts.GroupBy, "group-by", "namespace", "Group output by (namespace, resource)")
-	rootCmd.PersistentFlags().DurationVar(&opts.Timeout, "timeout", 0, "Maximum time for Kubernetes API calls, e.g. 30s or 5m (0 means no limit). Applies to the whole run, including waiting for --delete confirmation; for the exporter, to each collection cycle")
-	rootCmd.PersistentFlags().BoolVar(&opts.ShowReason, "show-reason", false, "Print reason resource is considered unused")
+func initFlags(cmd *cobra.Command, cfg *Config) {
+	cmd.PersistentFlags().StringVarP(&cfg.Kubeconfig, "kubeconfig", "k", "", "Path to kubeconfig file (optional)")
+	cmd.PersistentFlags().StringVar(&cfg.ImpersonateUser, "as", "", "Username to impersonate for this run only, kubeconfig is not modified. Set to empty to ignore impersonation configured in kubeconfig")
+	cmd.PersistentFlags().StringVarP(&cfg.OutputFormat, "output", "o", "table", "Output format (table, json or yaml)")
+	cmd.PersistentFlags().StringVar(&cfg.Opts.WebhookURL, "slack-webhook-url", "", "Slack webhook URL to send notifications to")
+	cmd.PersistentFlags().StringVar(&cfg.Opts.Channel, "slack-channel", "", "Slack channel to send notifications to, requires --slack-auth-token to be set")
+	cmd.PersistentFlags().StringVar(&cfg.Opts.Token, "slack-auth-token", "", "Slack auth token to send notifications to, requires --slack-channel to be set")
+	cmd.PersistentFlags().StringVar(&cfg.Opts.ClusterName, "cluster-name", "", "Override the cluster name shown in CLI output and Slack notifications")
+	cmd.PersistentFlags().BoolVar(&cfg.Opts.DeleteFlag, "delete", false, "Delete unused resources")
+	cmd.PersistentFlags().BoolVar(&cfg.Opts.NoInteractive, "no-interactive", false, "Do not prompt for confirmation when deleting resources. Be careful when using this flag!")
+	cmd.PersistentFlags().BoolVarP(&cfg.Opts.Verbose, "verbose", "v", false, "Verbose output (print empty namespaces)")
+	cmd.PersistentFlags().StringVar(&cfg.Opts.GroupBy, "group-by", "namespace", "Group output by (namespace, resource)")
+	cmd.PersistentFlags().DurationVar(&cfg.Opts.Timeout, "timeout", 0, "Maximum time for Kubernetes API calls, e.g. 30s or 5m (0 means no limit). Applies to the whole run, including waiting for --delete confirmation; for the exporter, to each collection cycle")
+	cmd.PersistentFlags().DurationVar(&cfg.Opts.NotReadyThreshold, "not-ready-threshold", 15*time.Minute, "How long a node must be NotReady before it can be reported as unused")
+	cmd.PersistentFlags().BoolVar(&cfg.Opts.ShowReason, "show-reason", false, "Print reason resource is considered unused")
 }
 
-func initViper() {
-	if err := viper.BindEnv("slack-webhook-url", "SLACK_WEBHOOK_URL"); err != nil {
+func initViper(cmd *cobra.Command, cfg *Config) {
+	v := viper.New()
+	if err := v.BindEnv("slack-webhook-url", "SLACK_WEBHOOK_URL"); err != nil {
 		fmt.Printf("Error binding SLACK_WEBHOOK_URL: %v\n", err)
 	}
-	if err := viper.BindEnv("slack-auth-token", "SLACK_AUTH_TOKEN"); err != nil {
+	if err := v.BindEnv("slack-auth-token", "SLACK_AUTH_TOKEN"); err != nil {
 		fmt.Printf("Error binding SLACK_AUTH_TOKEN: %v\n", err)
 	}
 
-	viper.AutomaticEnv()
+	v.AutomaticEnv()
 
-	if err := viper.BindPFlag("slack-webhook-url", rootCmd.PersistentFlags().Lookup("slack-webhook-url")); err != nil {
+	if err := v.BindPFlag("slack-webhook-url", cmd.PersistentFlags().Lookup("slack-webhook-url")); err != nil {
 		fmt.Printf("Error binding flag --slack-webhook-url: %v\n", err)
 	}
 
-	if err := viper.BindPFlag("slack-auth-token", rootCmd.PersistentFlags().Lookup("slack-auth-token")); err != nil {
+	if err := v.BindPFlag("slack-auth-token", cmd.PersistentFlags().Lookup("slack-auth-token")); err != nil {
 		fmt.Printf("Error binding flag --slack-auth-token: %v\n", err)
 	}
 
-	opts.WebhookURL = viper.GetString("slack-webhook-url")
-	opts.Token = viper.GetString("slack-auth-token")
+	cfg.Opts.WebhookURL = v.GetString("slack-webhook-url")
+	cfg.Opts.Token = v.GetString("slack-auth-token")
 
-	opts.WebhookURL = os.ExpandEnv(opts.WebhookURL)
-	opts.Token = os.ExpandEnv(opts.Token)
+	cfg.Opts.WebhookURL = os.ExpandEnv(cfg.Opts.WebhookURL)
+	cfg.Opts.Token = os.ExpandEnv(cfg.Opts.Token)
 }
 
 func Execute() {
@@ -147,46 +180,48 @@ func ExecuteContext(parent context.Context) {
 	if parent == nil {
 		parent = context.Background()
 	}
-	_ = rootCmd.ParseFlags(os.Args)
-	if err := filterOptions.Validate(); err != nil {
+	var cfg Config
+	cmd := New(&cfg)
+	_ = cmd.ParseFlags(os.Args)
+	if err := cfg.FilterOptions.Validate(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error while validating filter options '%s'", err)
 		os.Exit(1)
 	}
-	filterOptions.Modify()
-	defer cancelRunTimeout()
-	if err := rootCmd.ExecuteContext(parent); err != nil {
+	cfg.FilterOptions.Modify()
+	defer cfg.releaseTimeout()
+	if err := cmd.ExecuteContext(parent); err != nil {
 		fmt.Fprintf(os.Stderr, "Error while executing your CLI '%s'", err)
 		os.Exit(1)
 	}
 	// Scanners report API errors on stderr and carry on, so a run whose
 	// context ended still prints a result. Exit non-zero so that partial
 	// result is not mistaken for "nothing unused".
-	if err := incompleteRunError(); err != nil {
+	if err := cfg.incompleteRunError(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %s\n", err)
-		cancelRunTimeout()
+		cfg.releaseTimeout()
 		os.Exit(1)
 	}
 }
 
-var (
-	// runCtx is the context runContext returned for the current run.
-	runCtx context.Context
-	// cancelRunTimeout releases the deadline set by runContext; a no-op until then.
-	cancelRunTimeout context.CancelFunc = func() {}
-)
+// releaseTimeout releases the deadline set by runContext, if there is one.
+func (cfg *Config) releaseTimeout() {
+	if cfg.cancelRunTimeout != nil {
+		cfg.cancelRunTimeout()
+	}
+}
 
 // incompleteRunError reports whether the run's context ended before the
 // command returned, which means its output may be missing resources.
-func incompleteRunError() error {
-	if runCtx == nil {
+func (cfg *Config) incompleteRunError() error {
+	if cfg.runCtx == nil {
 		return nil
 	}
-	err := runCtx.Err()
+	err := cfg.runCtx.Err()
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, context.DeadlineExceeded):
-		return fmt.Errorf("timed out after %s (--timeout), the results may be incomplete", opts.Timeout)
+		return fmt.Errorf("timed out after %s (--timeout), the results may be incomplete", cfg.Opts.Timeout)
 	default:
 		return fmt.Errorf("interrupted, the results may be incomplete: %w", err)
 	}
@@ -196,15 +231,15 @@ func incompleteRunError() error {
 // --timeout set, one-shot commands get a deadline for the whole run; the
 // exporter is long-running and applies the timeout to each collection cycle
 // itself, so it keeps the undeadlined command context.
-func runContext(cmd *cobra.Command) context.Context {
+func (cfg *Config) runContext(cmd *cobra.Command) context.Context {
 	ctx := cmd.Context()
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if opts.Timeout > 0 && cmd.Name() != exporterCmd.Name() {
-		ctx, cancelRunTimeout = context.WithTimeout(ctx, opts.Timeout)
+	if cfg.Opts.Timeout > 0 && cmd.Name() != exporterCmdName {
+		ctx, cfg.cancelRunTimeout = context.WithTimeout(ctx, cfg.Opts.Timeout)
 	}
-	runCtx = ctx
+	cfg.runCtx = ctx
 	return ctx
 }
 

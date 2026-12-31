@@ -1,9 +1,7 @@
 package kor
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 
@@ -77,31 +75,7 @@ func retrieveIngressNames(clientset kubernetes.Interface, namespace string, filt
 		return nil, nil, err
 	}
 
-	var unusedIngressNames []ResourceInfo
-	names := make([]string, 0, len(ingresses.Items))
-
-	for _, ingress := range ingresses.Items {
-		if pass, _ := filter.SetObject(&ingress).Run(filterOpts); pass {
-			continue
-		}
-
-		// Skip if resource has owner references and ignore flag is set
-		if filterOpts.IgnoreOwnerReferences && len(ingress.OwnerReferences) > 0 {
-			continue
-		}
-
-		if CheckFinalizers(ingress.Finalizers, ingress.DeletionTimestamp) {
-			unusedIngressNames = append(unusedIngressNames, ResourceInfo{Name: ingress.Name, Reason: pendingDeletionReason})
-			continue
-		}
-
-		if ingress.Labels["kor/used"] == "false" {
-			unusedIngressNames = append(unusedIngressNames, ResourceInfo{Name: ingress.Name, Reason: "Marked with unused label"})
-			continue
-		}
-		names = append(names, ingress.Name)
-	}
-	return names, unusedIngressNames, nil
+	return splitCandidates(ingresses.Items, commonChecks{filterOpts: filterOpts})
 }
 
 func processNamespaceIngresses(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
@@ -114,56 +88,12 @@ func processNamespaceIngresses(clientset kubernetes.Interface, namespace string,
 		return nil, err
 	}
 
-	var diff []ResourceInfo
-
-	for _, name := range CalculateResourceDifference(usedIngresses, ingressNames) {
-		reason := "Ingress does not have a valid backend service"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
-
+	diff := unreferenced(usedIngresses, ingressNames, "Ingress does not have a valid backend service")
 	diff = append(diff, unusedIngressNames...)
-	if opts.DeleteFlag {
-		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, namespace, "Ingress", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete Ingress %s in namespace %s: %v\n", diff, namespace, err)
-		}
-	}
-	return diff, nil
 
+	return deleteUnused("Ingress", diff, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedIngresses(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
-	for _, namespace := range filterOpts.Namespaces(clientset) {
-		diff, err := processNamespaceIngresses(clientset, namespace, filterOpts, opts)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
-			continue
-		}
-		switch opts.GroupBy {
-		case "namespace":
-			resources[namespace] = make(map[string][]ResourceInfo)
-			resources[namespace]["Ingress"] = diff
-		case "resource":
-			appendResources(resources, "Ingress", namespace, diff)
-		}
-	}
-
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedIngresses, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedIngresses, nil
+	return getUnusedNamespaced("Ingress", processNamespaceIngresses, filterOpts, clientset, outputFormat, opts)
 }

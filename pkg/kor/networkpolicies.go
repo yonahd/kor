@@ -1,11 +1,7 @@
 package kor
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
-	"os"
 	"slices"
 
 	v1 "k8s.io/api/core/v1"
@@ -18,7 +14,6 @@ import (
 )
 
 const (
-	unusedLabelReason         = "Marked with unused label"
 	noPodAppliedReason        = "NetworkPolicy applies to 0 pods"
 	noPodAppliedByRulesReason = "NetworkPolicy Ingress and Egress rules apply to 0 pods"
 )
@@ -122,95 +117,33 @@ func processNamespaceNetworkPolicies(clientset kubernetes.Interface, namespace s
 		return nil, err
 	}
 
-	var unusedNetpols []ResourceInfo
-
-	for _, netpol := range netpolList.Items {
-		if pass, _ := filter.SetObject(&netpol).Run(filterOpts); pass {
-			continue
-		}
-
-		// Skip resources with ownerReferences if the general flag is set
-		if filterOpts.IgnoreOwnerReferences && len(netpol.OwnerReferences) > 0 {
-			continue
-		}
-
-		if CheckFinalizers(netpol.Finalizers, netpol.DeletionTimestamp) {
-			unusedNetpols = append(unusedNetpols, ResourceInfo{Name: netpol.Name, Reason: pendingDeletionReason})
-			continue
-		}
-
-		if netpol.Labels["kor/used"] == "false" {
-			unusedNetpols = append(unusedNetpols, ResourceInfo{Name: netpol.Name, Reason: unusedLabelReason})
-			continue
-		}
-
+	unused, err := findUnused(netpolList.Items, commonChecks{filterOpts: filterOpts}, func(netpol *networkingv1.NetworkPolicy) (string, bool, error) {
 		pods, err := retrievePodsForSelector(filterOpts.RequestContext(), clientset, namespace, &netpol.Spec.PodSelector)
 		if err != nil {
-			return nil, err
+			return "", false, err
 		}
 
 		if len(pods) == 0 {
-			unusedNetpols = append(unusedNetpols, ResourceInfo{Name: netpol.Name, Reason: noPodAppliedReason})
-			continue
+			return noPodAppliedReason, true, nil
 		}
 
-		if used, err := isAnyIngressRuleUsed(filterOpts.RequestContext(), clientset, netpol); err != nil {
-			return nil, err
-		} else if used {
-			continue
+		if used, err := isAnyIngressRuleUsed(filterOpts.RequestContext(), clientset, *netpol); err != nil || used {
+			return "", false, err
 		}
 
-		if used, err := isAnyEgressRuleUsed(filterOpts.RequestContext(), clientset, netpol); err != nil {
-			return nil, err
-		} else if used {
-			continue
+		if used, err := isAnyEgressRuleUsed(filterOpts.RequestContext(), clientset, *netpol); err != nil || used {
+			return "", false, err
 		}
 
-		unusedNetpols = append(unusedNetpols, ResourceInfo{Name: netpol.Name, Reason: noPodAppliedByRulesReason})
+		return noPodAppliedByRulesReason, true, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	if opts.DeleteFlag {
-		if unusedNetpols, err = DeleteResource(filterOpts.RequestContext(), unusedNetpols, clientset, namespace, "NetworkPolicy", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete NetworkPolicy %s in namespace %s: %v\n", unusedNetpols, namespace, err)
-		}
-	}
-	return unusedNetpols, nil
+
+	return deleteUnused("NetworkPolicy", unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedNetworkPolicies(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
-
-	for _, namespace := range filterOpts.Namespaces(clientset) {
-		diff, err := processNamespaceNetworkPolicies(clientset, namespace, filterOpts, opts)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
-			continue
-		}
-		switch opts.GroupBy {
-		case "namespace":
-			resources[namespace] = make(map[string][]ResourceInfo)
-			resources[namespace]["NetworkPolicy"] = diff
-		case "resource":
-			appendResources(resources, "NetworkPolicy", namespace, diff)
-		}
-	}
-
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedNetworkPolicies, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedNetworkPolicies, nil
+	return getUnusedNamespaced("NetworkPolicy", processNamespaceNetworkPolicies, filterOpts, clientset, outputFormat, opts)
 }

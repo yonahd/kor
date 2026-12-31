@@ -39,7 +39,8 @@ As adding new orphaned resources capabilities requires the addition or modificat
 ├── charts/kor/templates
 │   └── role.yaml
 ├── cmd/kor
-│   └── <resource>s.go
+│   ├── <resource>s.go
+│   └── root.go
 ├── pkg/kor
 │   ├── exceptions
 │   │   └── <resource>s
@@ -48,19 +49,20 @@ As adding new orphaned resources capabilities requires the addition or modificat
 │   ├── create_test_resources.go
 │   ├── delete.go
 │   ├── multi.go
+│   ├── scan.go
 │   ├── <resource>s.go
 │   └── <resource>s_test.go
 └── README.md
 ```
 
-- `pkg/kor/<resource>s.go` - add a new capability to map and manage unused objects of type \<resource>.
+- `pkg/kor/<resource>s.go` - add a new capability to map and manage unused objects of type \<resource>. Only write what is specific to the resource: listing it and deciding whether it is used. The shared functions in `pkg/kor/scan.go` do the rest (filters, exceptions, `kor/used` labels, finalizers, deletion and output), see `pkg/kor/daemonsets.go` for a short example.
 - `pkg/kor/<resource>s_test.go` - add a Go test suite to cover your new methods.
 - `pkg/kor/create_test_resources.go` - create a test resource of type \<resource>.
 - `pkg/kor/all.go` - add your new resource to `kor all` command to map all unused resources.
 - `pkg/kor/delete.go` - add a deletion functionality to apply on unused instances of type \<resource>.
 - `pkg/kor/multi.go` - allow finding your new resource in a comma-separated query along other resources.
 - `pkg/kor/exceptions/<resource>s/<resource>s.json` - list default unused instances of type \<resource> to avoid false-positive results.
-- `cmd/kor/<resource>s.go` - add your new functionanilities to `kor` command-line.
+- `cmd/kor/<resource>s.go` - add a `New<Resource>Cmd` function that returns the command for your new functionalities, and add it to the list in `New` in `cmd/kor/root.go`.
 - `charts/kor/templates/role.yaml` - grant get/list/watch permissions to the new resource in a namespaces/cluster-scoped level.
 - `README.md` - introduce your added capabilities to `kor`.
 

@@ -16,4 +16,6 @@ type Opts struct {
 	// Timeout bounds Kubernetes API work: the whole run for one-shot commands,
 	// each collection cycle for the exporter. Zero means no limit.
 	Timeout time.Duration
+
+	NotReadyThreshold time.Duration
 }

@@ -342,7 +342,7 @@ func TestRetrieveNoNamespaceDiff(t *testing.T) {
 }
 
 func TestGetUnusedMultiWithNonNamespacedResources(t *testing.T) {
-	clientset := fake.NewClientset()
+	clientset := fake.NewClientset(createTestReadyNode("test-node"))
 
 	ResourceKindList = map[string]ResourceKind{
 		"configmap": {
@@ -357,6 +357,8 @@ func TestGetUnusedMultiWithNonNamespacedResources(t *testing.T) {
 			Plural:     "priorityclasses",
 			ShortNames: []string{},
 		},
+		"node":  {Plural: "nodes"},
+		"nodes": {Plural: "nodes"}, // metrics.k8s.io, no singular name
 	}
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
@@ -390,7 +392,7 @@ func TestGetUnusedMultiWithNonNamespacedResources(t *testing.T) {
 		GroupBy:       "namespace",
 	}
 
-	output, err := GetUnusedMulti("configmap,persistentvolume,priorityclass", &filters.Options{}, clientset, nil, nil, "json", opts)
+	output, err := GetUnusedMulti("configmap,persistentvolume,priorityclass,nodes", &filters.Options{}, clientset, nil, nil, "json", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedMulti: %v", err)
 	}
@@ -408,6 +410,7 @@ func TestGetUnusedMultiWithNonNamespacedResources(t *testing.T) {
 			"PriorityClass": {
 				"test-pc",
 			},
+			"Node": {"test-node"},
 		},
 	}
 
