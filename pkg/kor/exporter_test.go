@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -239,19 +240,19 @@ func TestServeMetricsStopsWhenContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- serveMetrics(ctx, ln) }()
+	go func() { done <- serveMetrics(ctx, ln, "/kor/metrics") }()
 
-	resp, err := http.Get("http://" + ln.Addr().String() + "/metrics")
+	resp, err := http.Get("http://" + ln.Addr().String() + "/kor/metrics")
 	if err != nil {
-		t.Fatalf("GET /metrics: %v", err)
+		t.Fatalf("GET /kor/metrics: %v", err)
 	}
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /metrics: status %d", resp.StatusCode)
+		t.Fatalf("GET /kor/metrics: status %d", resp.StatusCode)
 	}
 	if !strings.Contains(string(body), "go_goroutines") {
-		t.Fatalf("GET /metrics: unexpected body %q", body)
+		t.Fatalf("GET /kor/metrics: unexpected body %q", body)
 	}
 
 	cancel()
@@ -276,7 +277,41 @@ func TestServeMetricsReturnsServeError(t *testing.T) {
 	}
 	_ = ln.Close()
 
-	if err := serveMetrics(context.Background(), ln); err == nil {
+	if err := serveMetrics(context.Background(), ln, DefaultExporterMetricsPath); err == nil {
 		t.Fatal("expected an error when serving on a closed listener")
+	}
+}
+
+func TestMetricsHandlerPath(t *testing.T) {
+	for _, metricsPath := range []string{"/", "/custom/kor-metrics", "/{braces"} {
+		t.Run(metricsPath, func(t *testing.T) {
+			handler := metricsHandler(metricsPath)
+			for path, want := range map[string]int{
+				metricsPath:                http.StatusOK,
+				DefaultExporterMetricsPath: http.StatusNotFound,
+			} {
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+				if rec.Code != want {
+					t.Errorf("GET %s: expected status %d, got %d", path, want, rec.Code)
+				}
+			}
+		})
+	}
+}
+
+func TestValidateMetricsPath(t *testing.T) {
+	for path, valid := range map[string]bool{
+		"/metrics":     true,
+		"/":            true,
+		"/a/b":         true,
+		"":             false,
+		"metrics":      false,
+		"/metrics?a=b": false,
+		"/metrics#a":   false,
+	} {
+		if err := ValidateMetricsPath(path); (err == nil) != valid {
+			t.Errorf("ValidateMetricsPath(%q): expected valid=%v, got error %v", path, valid, err)
+		}
 	}
 }

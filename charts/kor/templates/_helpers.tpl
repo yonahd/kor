@@ -76,6 +76,20 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
+Port the exporter listens on in the Pod
+*/}}
+{{- define "kor.exporterPort" -}}
+{{- .Values.prometheusExporter.service.targetPort | default 8080 | int -}}
+{{- end }}
+
+{{/*
+Path the exporter serves the metrics on
+*/}}
+{{- define "kor.exporterMetricsPath" -}}
+{{- .Values.prometheusExporter.serviceMonitor.telemetryPath | default "/metrics" -}}
+{{- end }}
+
+{{/*
 Check if Role should be created
 */}}
 {{- define "kor.createRole" -}}

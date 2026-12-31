@@ -40,34 +40,62 @@ func init() {
 // scrapes to finish once it is told to stop.
 const exporterShutdownTimeout = 5 * time.Second
 
-// Exporter serves Prometheus metrics on :8080 and refreshes them in the
-// background until the command context is cancelled (SIGINT/SIGTERM), then
-// shuts the HTTP server down and returns.
-// TODO: add option to change port / url !?
-func Exporter(filterOptions *filters.Options, clientset kubernetes.Interface, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts, resourceList []string) {
+// Defaults of the address the exporter serves its metrics on.
+const (
+	DefaultExporterPort        uint16 = 8080
+	DefaultExporterMetricsPath        = "/metrics"
+)
+
+// ValidateMetricsPath reports whether the exporter can serve metrics on path.
+func ValidateMetricsPath(path string) error {
+	if !strings.HasPrefix(path, "/") {
+		return fmt.Errorf("metrics path must start with \"/\", got %q", path)
+	}
+	if strings.ContainsAny(path, "?#") {
+		return fmt.Errorf("metrics path must not contain a query or fragment, got %q", path)
+	}
+	return nil
+}
+
+// Exporter serves Prometheus metrics on the given port and path and refreshes
+// them in the background until the command context is cancelled
+// (SIGINT/SIGTERM), then shuts the HTTP server down and returns.
+func Exporter(filterOptions *filters.Options, clientset kubernetes.Interface, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts, resourceList []string, port uint16, metricsPath string) {
 	// Taken before collection starts: each cycle replaces filterOptions.Context
 	// with its own, possibly deadlined, context.
 	ctx := filterOptions.RequestContext()
 
-	ln, err := net.Listen("tcp", ":8080")
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	fmt.Println("Server listening on :8080")
+	fmt.Printf("Server listening on :%d%s\n", port, metricsPath)
 	go exportMetrics(filterOptions, clientset, apiExtClient, dynamicClient, outputFormat, opts, resourceList) // Start exporting metrics in the background
-	if err := serveMetrics(ctx, ln); err != nil {
+	if err := serveMetrics(ctx, ln, metricsPath); err != nil {
 		fmt.Println(err)
 	}
 }
 
-// serveMetrics serves /metrics on ln until ctx is done, then shuts the server
-// down gracefully. It returns nil after a shutdown triggered by ctx.
-func serveMetrics(ctx context.Context, ln net.Listener) error {
-	mux := http.NewServeMux()
-	mux.Handle("/metrics", promhttp.Handler())
+// metricsHandler serves the metrics at metricsPath and nothing else. The path is
+// compared directly, since a ServeMux gives characters such as "{" a special
+// meaning.
+func metricsHandler(metricsPath string) http.Handler {
+	metrics := promhttp.Handler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != metricsPath {
+			http.NotFound(w, r)
+			return
+		}
+		metrics.ServeHTTP(w, r)
+	})
+}
+
+// serveMetrics serves the metrics at metricsPath on ln until ctx is done, then
+// shuts the server down gracefully. It returns nil after a shutdown triggered by ctx.
+func serveMetrics(ctx context.Context, ln net.Listener, metricsPath string) error {
 	srv := &http.Server{
-		Handler:           mux,
+		Handler:           metricsHandler(metricsPath),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

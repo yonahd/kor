@@ -39,11 +39,18 @@ spec:
             {{- toYaml .Values.prometheusExporter.command | nindent 12 }}
           args:
             {{- toYaml .Values.prometheusExporter.args | nindent 12 }}
+          {{- /* Only passed when changed, so that the defaults keep working with images that lack these flags */}}
+          {{- if ne (include "kor.exporterPort" .) "8080" }}
+            - --port={{ include "kor.exporterPort" . }}
+          {{- end }}
+          {{- if ne (include "kor.exporterMetricsPath" .) "/metrics" }}
+            - {{ printf "--metrics-path=%s" (include "kor.exporterMetricsPath" .) | quote }}
+          {{- end }}
           {{- if ne .Values.prometheusExporter.namespaced nil}}
             - --namespaced={{ .Values.prometheusExporter.namespaced }}
           {{- end}}
           ports:
-          - containerPort: 8080
+          - containerPort: {{ include "kor.exporterPort" . }}
             name: http
             protocol: TCP
           {{- with .Values.prometheusExporter.deployment.resources }}
