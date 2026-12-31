@@ -5,8 +5,8 @@ metadata:
   name: {{ .Values.prometheusExporter.name }}
   {{- $annotations := dict
       "prometheus.io/scrape" "true"
-      "prometheus.io/path" "/metrics"
-      "prometheus.io/port" (.Values.prometheusExporter.service.port | toString) }}
+      "prometheus.io/path" (include "kor.exporterMetricsPath" .)
+      "prometheus.io/port" (include "kor.exporterPort" .) }}
   {{- range $key, $value := .Values.prometheusExporter.service.annotations }}
   {{- $_ := set $annotations $key (toString $value) }}
   {{- end }}

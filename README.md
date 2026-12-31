@@ -452,6 +452,25 @@ subjects:
     namespace: kor
 ```
 
+### Exporter port and path
+
+The exporter serves its metrics on port `8080` at `/metrics`. Use `--port` and `--metrics-path` to change that:
+
+```sh
+kor exporter --port 9090 --metrics-path /kor/metrics
+```
+
+With the Helm chart, set `service.targetPort` for the port the exporter listens on and `serviceMonitor.telemetryPath` for the path. The chart passes them to the exporter and uses them in the Service annotations and the ServiceMonitor. `service.port` only changes the port of the Service.
+
+```sh
+helm upgrade -i kor \
+    --namespace kor \
+    --create-namespace \
+    --set prometheusExporter.service.targetPort=9090 \
+    --set prometheusExporter.serviceMonitor.telemetryPath=/kor/metrics \
+    ./charts/kor
+```
+
 ## Grafana Dashboard
 
 Dashboard can be found [here](https://grafana.com/grafana/dashboards/19863-kor-dashboard/).

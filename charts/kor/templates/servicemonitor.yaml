@@ -14,13 +14,11 @@ metadata:
 {{- end }}
 spec:
   endpoints:
-  - targetPort: 8080
+  - targetPort: {{ include "kor.exporterPort" . }}
 {{- if .Values.prometheusExporter.serviceMonitor.interval }}
     interval: {{ .Values.prometheusExporter.serviceMonitor.interval }}
 {{- end }}
-{{- if .Values.prometheusExporter.serviceMonitor.telemetryPath }}
-    path: {{ .Values.prometheusExporter.serviceMonitor.telemetryPath }}
-{{- end }}
+    path: {{ include "kor.exporterMetricsPath" . }}
 {{- if .Values.prometheusExporter.serviceMonitor.timeout }}
     scrapeTimeout: {{ .Values.prometheusExporter.serviceMonitor.timeout }}
 {{- end }}

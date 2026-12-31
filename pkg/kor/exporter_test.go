@@ -239,7 +239,7 @@ func TestServeMetricsStopsWhenContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- serveMetrics(ctx, ln) }()
+	go func() { done <- serveMetrics(ctx, ln, DefaultExporterMetricsPath) }()
 
 	resp, err := http.Get("http://" + ln.Addr().String() + "/metrics")
 	if err != nil {
@@ -276,7 +276,57 @@ func TestServeMetricsReturnsServeError(t *testing.T) {
 	}
 	_ = ln.Close()
 
-	if err := serveMetrics(context.Background(), ln); err == nil {
+	if err := serveMetrics(context.Background(), ln, DefaultExporterMetricsPath); err == nil {
 		t.Fatal("expected an error when serving on a closed listener")
+	}
+}
+
+func TestServeMetricsCustomPath(t *testing.T) {
+	for _, metricsPath := range []string{"/", "/custom/kor-metrics", "/{braces"} {
+		t.Run(metricsPath, func(t *testing.T) {
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatalf("listen: %v", err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan error, 1)
+			go func() { done <- serveMetrics(ctx, ln, metricsPath) }()
+			defer func() {
+				cancel()
+				if err := <-done; err != nil {
+					t.Errorf("serveMetrics: %v", err)
+				}
+			}()
+
+			for path, want := range map[string]int{
+				metricsPath:                http.StatusOK,
+				DefaultExporterMetricsPath: http.StatusNotFound,
+			} {
+				resp, err := http.Get("http://" + ln.Addr().String() + path)
+				if err != nil {
+					t.Fatalf("GET %s: %v", path, err)
+				}
+				_ = resp.Body.Close()
+				if resp.StatusCode != want {
+					t.Errorf("GET %s: expected status %d, got %d", path, want, resp.StatusCode)
+				}
+			}
+		})
+	}
+}
+
+func TestValidateMetricsPath(t *testing.T) {
+	for path, valid := range map[string]bool{
+		"/metrics":     true,
+		"/":            true,
+		"/a/b":         true,
+		"":             false,
+		"metrics":      false,
+		"/metrics?a=b": false,
+		"/metrics#a":   false,
+	} {
+		if err := ValidateMetricsPath(path); (err == nil) != valid {
+			t.Errorf("ValidateMetricsPath(%q): expected valid=%v, got error %v", path, valid, err)
+		}
 	}
 }
