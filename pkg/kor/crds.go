@@ -1,7 +1,10 @@
 package kor
 
 import (
+	"context"
 	_ "embed"
+	"fmt"
+	"os"
 
 	apiextensionsv1 "k8s.io/apiextensions-api/pkg/apis/apiextensions/v1"
 	apiextensionsclientset "k8s.io/apiextensions-api/pkg/client/clientset/clientset"
@@ -16,6 +19,32 @@ import (
 
 //go:embed exceptions/crds/crds.json
 var crdsConfig []byte
+
+// hasInstances reports whether crd has any instance. Each of servedVersions returns all
+// instances, so the first one that can be listed decides. If none can be listed, for
+// example because kor is not allowed to, the CRD is assumed to be in use.
+func hasInstances(ctx context.Context, dynamicClient dynamic.Interface, crd *apiextensionsv1.CustomResourceDefinition, servedVersions []string) bool {
+	var listErr error
+	for _, version := range servedVersions {
+		gvr := schema.GroupVersionResource{
+			Group:    crd.Spec.Group,
+			Version:  version,
+			Resource: crd.Spec.Names.Plural,
+		}
+		instances, err := dynamicClient.Resource(gvr).List(ctx, metav1.ListOptions{Limit: 1})
+		if err == nil {
+			return len(instances.Items) > 0
+		}
+		if !isMissing(err) {
+			listErr = err
+		}
+	}
+	if listErr != nil {
+		fmt.Fprintf(os.Stderr, "Warning: failed to list instances of CRD %s, assuming it is in use: %v\n", crd.Name, listErr)
+		return true
+	}
+	return false
+}
 
 func processCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
 	crds, err := apiExtClient.ApiextensionsV1().CustomResourceDefinitions().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
@@ -42,27 +71,14 @@ func processCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dy
 			return "", false, nil
 		}
 
-		for _, version := range servedVersions {
-			gvr := schema.GroupVersionResource{
-				Group:    crd.Spec.Group,
-				Version:  version,
-				Resource: crd.Spec.Names.Plural,
-			}
-			instances, err := dynamicClient.Resource(gvr).Namespace("").List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
-			if err != nil {
-				// If we get an error querying the resource, skip this version
-				continue
-			}
-			if len(instances.Items) > 0 {
-				return "", false, nil
-			}
+		if hasInstances(filterOpts.RequestContext(), dynamicClient, crd, servedVersions) {
+			return "", false, nil
 		}
-
 		return "CRD has no instances", true, nil
 	})
 }
 
-func GetUnusedCrds(_ *filters.Options, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
-	unused, err := processCrds(apiExtClient, dynamicClient, &filters.Options{})
+func GetUnusedCrds(filterOpts *filters.Options, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
+	unused, err := processCrds(apiExtClient, dynamicClient, filterOpts)
 	return formatClusterScoped("Crd", unused, err, outputFormat, opts)
 }
