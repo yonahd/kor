@@ -128,6 +128,15 @@ func (o *Options) Modify() {
 	o.modifyLabels()
 }
 
+// ResetNamespaces drops the cached result of Namespaces, so the next call looks
+// the namespaces up again.
+func (o *Options) ResetNamespaces() {
+	o.nsMu.Lock()
+	defer o.nsMu.Unlock()
+	o.namespace = nil
+	o.nsLoaded = false
+}
+
 // Namespaces returns the namespaces to scan. The result is cached, except when
 // the request context ended (timeout or cancellation) while resolving them, so
 // a later call with a fresh context, such as the exporter's next cycle, retries.
@@ -153,7 +162,8 @@ func (o *Options) resolveNamespaces(clientset kubernetes.Interface) []string {
 		fmt.Fprintf(os.Stderr, "Exclude namespaces can't be used together with include namespaces. Ignoring --exclude-namespaces (-e) flag\n")
 		o.ExcludeNamespaces = nil
 	}
-	includeNamespaces := o.IncludeNamespaces
+	// Compact clears the tail of the slice it gets, and this can run more than once
+	includeNamespaces := slices.Clone(o.IncludeNamespaces)
 	excludeNamespaces := o.ExcludeNamespaces
 
 	if len(o.IncludeNamespaces) > 0 {

@@ -3,6 +3,7 @@ package kor
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/kubernetes/scheme"
+	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
@@ -89,6 +91,22 @@ func TestRetrieveUsedPvcs(t *testing.T) {
 
 	if usedPvcs[1] != "test-pod-ephemeral-storage-test-ephemeral-volume" {
 		t.Errorf("Expected 'test-pod-ephemeral-storage-test-ephemeral-volume', got %s", usedPvcs[1])
+	}
+}
+
+func TestProcessNamespacePvcsListError(t *testing.T) {
+	for _, resource := range []string{"pods", "cronjobs"} {
+		t.Run(resource, func(t *testing.T) {
+			clientset := createTestPvcs(t)
+			clientset.PrependReactor("list", resource, func(clienttesting.Action) (bool, runtime.Object, error) {
+				return true, nil, errors.New("list failed")
+			})
+
+			unusedPvcs, err := processNamespacePvcs(clientset, testNamespace, &filters.Options{}, common.Opts{})
+			if err == nil {
+				t.Errorf("Expected an error, got unused PVCs %v", unusedPvcs)
+			}
+		})
 	}
 }
 

@@ -1,10 +1,8 @@
 package kor
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
-	"encoding/json"
 	"fmt"
 	"os"
 
@@ -91,103 +89,41 @@ func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace stri
 		return nil, err
 	}
 
-	var unusedRoleBindingNames []ResourceInfo
-
-	for _, rb := range roleBindingsList.Items {
-		// Skip resources with ownerReferences if the general flag is set
-		if filterOpts.IgnoreOwnerReferences && len(rb.OwnerReferences) > 0 {
-			continue
-		}
-
-		if pass, _ := filter.SetObject(&rb).Run(filterOpts); pass {
-			continue
-		}
-
-		if CheckFinalizers(rb.Finalizers, rb.DeletionTimestamp) {
-			unusedRoleBindingNames = append(unusedRoleBindingNames, ResourceInfo{Name: rb.Name, Reason: pendingDeletionReason})
-			continue
-		}
-
-		if rb.Labels["kor/used"] == "false" {
-			reason := "Marked with unused label"
-			unusedRoleBindingNames = append(unusedRoleBindingNames, ResourceInfo{Name: rb.Name, Reason: reason})
-			continue
-		}
-
-		if exceptionFound, err := isResourceException(rb.Name, rb.Namespace, config.ExceptionRoleBindings); err != nil {
-			return nil, err
-		} else if exceptionFound {
-			continue
-		}
-
-		roleReferenceIssue := validateRoleReference(rb, roleNames, clusterRoleNames)
-		if roleReferenceIssue != nil {
-			unusedRoleBindingNames = append(unusedRoleBindingNames, *roleReferenceIssue)
-			continue
+	unused, err := findUnused(roleBindingsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionRoleBindings}, func(rb *v1.RoleBinding) (string, bool, error) {
+		if roleReferenceIssue := validateRoleReference(*rb, roleNames, clusterRoleNames); roleReferenceIssue != nil {
+			return roleReferenceIssue.Reason, true, nil
 		}
 
 		if len(rb.Subjects) == 0 {
-			unusedRoleBindingNames = append(unusedRoleBindingNames, ResourceInfo{Name: rb.Name, Reason: "RoleBinding has no subjects"})
-			continue
+			return "RoleBinding has no subjects", true, nil
 		}
 
 		serviceAccountSubjects := filterSubjects(rb.Subjects, "ServiceAccount")
 
 		// If other kinds (Users/Groups) are used, we assume they exists for now
 		if len(serviceAccountSubjects) != len(rb.Subjects) {
-			continue
+			return "", false, nil
 		}
 
 		// Check if RoleBinding uses a valid service account
-		if !isUsingValidServiceAccount(filterOpts.RequestContext(), clientset, namespace, serviceAccountSubjects, serviceAccountNames) {
-			unusedRoleBindingNames = append(unusedRoleBindingNames, ResourceInfo{Name: rb.Name, Reason: "RoleBinding references a non-existing ServiceAccount"})
-		}
+		valid := isUsingValidServiceAccount(filterOpts.RequestContext(), clientset, namespace, serviceAccountSubjects, serviceAccountNames)
+		return "RoleBinding references a non-existing ServiceAccount", !valid, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	if opts.DeleteFlag {
-		if unusedRoleBindingNames, err = DeleteResource(filterOpts.RequestContext(), unusedRoleBindingNames, clientset, namespace, "RoleBinding", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete RoleBinding %s in namespace %s: %v\n", unusedRoleBindingNames, namespace, err)
-		}
-	}
-	return unusedRoleBindingNames, nil
+
+	return deleteUnused("RoleBinding", unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedRoleBindings(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
 	clusterRoleNames, err := existingClusterRoleNames(filterOpts.RequestContext(), clientset)
 	if err != nil {
 		return "", err
 	}
-	for _, namespace := range filterOpts.Namespaces(clientset) {
-		diff, err := processNamespaceRoleBindings(clientset, namespace, clusterRoleNames, filterOpts, opts)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
-			continue
-		}
-		switch opts.GroupBy {
-		case "namespace":
-			resources[namespace] = make(map[string][]ResourceInfo)
-			resources[namespace]["RoleBinding"] = diff
-		case "resource":
-			appendResources(resources, "RoleBinding", namespace, diff)
-		}
-	}
 
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", " "); err != nil {
-			return "", err
-		}
+	scan := func(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+		return processNamespaceRoleBindings(clientset, namespace, clusterRoleNames, filterOpts, opts)
 	}
-
-	unusedRoleBindings, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedRoleBindings, nil
+	return getUnusedNamespaced("RoleBinding", scan, filterOpts, clientset, outputFormat, opts)
 }

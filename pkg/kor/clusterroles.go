@@ -1,17 +1,15 @@
 package kor
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
-	"encoding/json"
 	"fmt"
 	"os"
-	"slices"
 	"sync"
 
 	v1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
@@ -64,46 +62,14 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	}
 
 	// Get a list of all ClusterRoles
-	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(filterOpts.RequestContext(), metav1.ListOptions{})
+	clusterRoles, err := existingClusterRoles(filterOpts.RequestContext(), clientset)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list cluster roles %v", err)
 	}
-	// Convert the ClusterRole list into a Map
-	clusterRolesMap := make(map[string]v1.ClusterRole)
-	for _, clusterRole := range clusterRoles.Items {
-		clusterRolesMap[clusterRole.Name] = clusterRole
+	if err := addAggregatedClusterRoles(usedClusterRoles, clusterRoles); err != nil {
+		return nil, err
 	}
-	// Create a list wich holds all aggregated labels
-	aggregatedLabels := make([]string, 0)
 
-	for clusterRole := range usedClusterRoles {
-		clusterRoleManifest := clusterRolesMap[clusterRole]
-		if clusterRolesMap[clusterRole].AggregationRule == nil {
-			continue
-		}
-		for _, label := range clusterRoleManifest.AggregationRule.ClusterRoleSelectors {
-			for key, value := range label.MatchLabels {
-				aggregatedLabels = append(aggregatedLabels, fmt.Sprintf("%s: %s", key, value))
-			}
-		}
-
-		for _, clusterRole := range clusterRoles.Items {
-			for label, value := range clusterRole.Labels {
-				if slices.Contains(aggregatedLabels, label+": "+value) {
-					// Aggregated into a used ClusterRole, so it is itself used.
-					usedClusterRoles[clusterRole.Name] = true
-					if clusterRole.AggregationRule == nil {
-						continue
-					}
-					for _, label := range clusterRole.AggregationRule.ClusterRoleSelectors {
-						for key, value := range label.MatchLabels {
-							aggregatedLabels = append(aggregatedLabels, key+": "+value)
-						}
-					}
-				}
-			}
-		}
-	}
 	var usedClusterRoleNames []string
 	for role := range usedClusterRoles {
 		usedClusterRoleNames = append(usedClusterRoleNames, role)
@@ -112,9 +78,37 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	return usedClusterRoleNames, nil
 }
 
+// addAggregatedClusterRoles adds to used the ClusterRoles that are aggregated into a used
+// ClusterRole. An aggregated ClusterRole can itself aggregate others, so it goes on until
+// a pass finds nothing new.
+func addAggregatedClusterRoles(used map[string]bool, clusterRoles []v1.ClusterRole) error {
+	for found := true; found; {
+		found = false
+		for _, aggregator := range clusterRoles {
+			if !used[aggregator.Name] || aggregator.AggregationRule == nil {
+				continue
+			}
+			for _, clusterRoleSelector := range aggregator.AggregationRule.ClusterRoleSelectors {
+				selector, err := metav1.LabelSelectorAsSelector(&clusterRoleSelector)
+				if err != nil {
+					return fmt.Errorf("invalid aggregation rule in cluster role %s: %v", aggregator.Name, err)
+				}
+				for _, clusterRole := range clusterRoles {
+					if !used[clusterRole.Name] && selector.Matches(labels.Set(clusterRole.Labels)) {
+						used[clusterRole.Name] = true
+						found = true
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // existingClusterRoles returns all ClusterRoles in the cluster. It applies no filters,
 // exceptions or kor/used labels: existingClusterRoleNames uses it to check whether a
-// ClusterRole exists, and retrieveClusterRoleNames filters its result to find the unused ones.
+// ClusterRole exists, and retrieveUsedClusterRoles to find the ones in use, also through
+// aggregation. retrieveClusterRoleNames has its own List, filtered with --include-labels.
 func existingClusterRoles(ctx context.Context, clientset kubernetes.Interface) ([]v1.ClusterRole, error) {
 	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(ctx, metav1.ListOptions{})
 	if err != nil {
@@ -147,7 +141,7 @@ func existingClusterRoleNamesOnce(ctx context.Context, clientset kubernetes.Inte
 }
 
 func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
-	clusterRoles, err := existingClusterRoles(filterOpts.RequestContext(), clientset)
+	clusterRoles, err := clientset.RbacV1().ClusterRoles().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -157,39 +151,7 @@ func retrieveClusterRoleNames(clientset kubernetes.Interface, filterOpts *filter
 		return nil, nil, err
 	}
 
-	var unusedClusterRoles []ResourceInfo
-	names := make([]string, 0, len(clusterRoles))
-
-	for _, clusterRole := range clusterRoles {
-		if filterOpts.IgnoreOwnerReferences && len(clusterRole.OwnerReferences) > 0 {
-			continue
-		}
-		if pass, _ := filter.SetObject(&clusterRole).Run(filterOpts); pass {
-			continue
-		}
-
-		if CheckFinalizers(clusterRole.Finalizers, clusterRole.DeletionTimestamp) {
-			unusedClusterRoles = append(unusedClusterRoles, ResourceInfo{Name: clusterRole.Name, Reason: pendingDeletionReason})
-			continue
-		}
-
-		if clusterRole.Labels["kor/used"] == "false" {
-			unusedClusterRoles = append(unusedClusterRoles, ResourceInfo{Name: clusterRole.Name, Reason: "Marked with unused label"})
-			continue
-		}
-
-		exceptionFound, err := isResourceException(clusterRole.Name, clusterRole.Namespace, config.ExceptionClusterRoles)
-		if err != nil {
-			return nil, nil, err
-		}
-
-		if exceptionFound {
-			continue
-		}
-
-		names = append(names, clusterRole.Name)
-	}
-	return names, unusedClusterRoles, nil
+	return splitCandidates(clusterRoles.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionClusterRoles})
 }
 
 func processClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
@@ -205,54 +167,10 @@ func processClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Opt
 		return nil, err
 	}
 
-	var diff []ResourceInfo
-
-	for _, name := range CalculateResourceDifference(usedClusterRoles, clusterRoleNames) {
-		reason := "ClusterRole is not used by any RoleBinding or ClusterRoleBinding"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
-	}
-
-	diff = append(diff, unusedClusterRoles...)
-
-	return diff, nil
-
+	diff := unreferenced(usedClusterRoles, clusterRoleNames, "ClusterRole is not used by any RoleBinding or ClusterRoleBinding")
+	return append(diff, unusedClusterRoles...), nil
 }
 
 func GetUnusedClusterRoles(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
-	diff, err := processClusterRoles(clientset, filterOpts)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to process cluster role : %v\n", err)
-	}
-	if opts.DeleteFlag {
-		if diff, err = DeleteResource(filterOpts.RequestContext(), diff, clientset, "", "ClusterRole", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete clusterRole %s : %v\n", diff, err)
-		}
-	}
-	switch opts.GroupBy {
-	case "namespace":
-		resources[""] = make(map[string][]ResourceInfo)
-		resources[""]["ClusterRole"] = diff
-	case "resource":
-		appendResources(resources, "ClusterRole", "", diff)
-	}
-
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedClusterRoles, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedClusterRoles, nil
+	return getUnusedClusterScoped("ClusterRole", processClusterRoles, filterOpts, clientset, outputFormat, opts)
 }

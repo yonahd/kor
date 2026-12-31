@@ -310,3 +310,44 @@ func TestOptionsNamespacesNotCachedAfterContextEnds(t *testing.T) {
 		t.Fatalf("Namespaces() = %v, want the cached two namespaces after a successful call", got)
 	}
 }
+
+func TestOptionsResetNamespaces(t *testing.T) {
+	clientset := fake.NewClientset(
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns1"}},
+	)
+
+	opts := &Options{}
+	if got := opts.Namespaces(clientset); !slices.Equal(got, []string{"ns1"}) {
+		t.Fatalf("expected [ns1], got %v", got)
+	}
+
+	ns2 := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns2"}}
+	if _, err := clientset.CoreV1().Namespaces().Create(context.Background(), ns2, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("Error creating namespace: %v", err)
+	}
+	if got := opts.Namespaces(clientset); !slices.Equal(got, []string{"ns1"}) {
+		t.Errorf("before reset: expected the cached [ns1], got %v", got)
+	}
+
+	opts.ResetNamespaces()
+	got := opts.Namespaces(clientset)
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"ns1", "ns2"}) {
+		t.Errorf("after reset: expected [ns1 ns2], got %v", got)
+	}
+}
+
+func TestOptionsResetNamespacesWithDuplicateIncludes(t *testing.T) {
+	clientset := fake.NewClientset()
+	opts := &Options{
+		IncludeNamespaces:       []string{"ns1", "ns1"},
+		SkipNamespaceValidation: true,
+	}
+
+	for lookup := 1; lookup <= 2; lookup++ {
+		if got := opts.Namespaces(clientset); !slices.Equal(got, []string{"ns1"}) {
+			t.Errorf("lookup %d: expected [ns1], got %q", lookup, got)
+		}
+		opts.ResetNamespaces()
+	}
+}

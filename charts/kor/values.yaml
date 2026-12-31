@@ -133,7 +133,7 @@ rbac:
       resources: ["poddisruptionbudgets"]
 
     - apiGroups: ["batch"]
-      resources: ["jobs"]
+      resources: ["cronjobs", "jobs"]
 
     - apiGroups: ["discovery.k8s.io"]
       resources: ["endpointslices"]

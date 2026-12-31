@@ -12,14 +12,15 @@ Go CLI (cobra) that finds unused Kubernetes resources. Module: `github.com/yonah
 
 ## Layout
 
-- `pkg/kor/<resource>s.go` — detection logic: `GetUnusedXxxs(filterOpts, clientset, outputFormat, opts)` → string, backed by `processNamespaceXxx`. Entry points read `filterOpts.Namespaces(clientset)` for ns iteration.
+- `pkg/kor/<resource>s.go` — detection logic: `GetUnusedXxxs(filterOpts, clientset, outputFormat, opts)` → string, backed by `processNamespaceXxx`. Both only hold what is specific to the resource and hand the rest to `pkg/kor/scan.go`.
+- `pkg/kor/scan.go` — shared scan logic: `findUnused` (or `splitCandidates` + `unreferenced` for resources found by references to their name) runs the `commonChecks` on each listed item, `deleteUnused` handles `--delete`, and `getUnusedNamespaced` / `getUnusedClusterScoped` iterate, group and format.
 - `pkg/kor/all.go` (`kor all`), `multi.go` (comma-separated resources), `delete.go`, `formatter.go` (table/json/yaml, `--group-by`).
-- `cmd/kor/<resource>s.go` — cobra command wiring flags to `filters.Options` and `common.Opts`; clients are created inside `Run` via `kor.GetKubeClient` / `GetAPIExtensionsClient` / `GetDynamicClient` (`pkg/kor/kor.go`). In-cluster mode is auto-detected via `/var/run/secrets/kubernetes.io/serviceaccount/token`.
-- `pkg/filters` — filter framework. Default registry has `label`, `age`, `korlabel` filters. All retrieve functions skip resources where `filter.SetObject(&obj).Run(filterOpts)` returns true (the global `filter` lives in `pkg/kor/init.go`).
+- `cmd/kor/<resource>s.go` — `NewXxxCmd(cfg)` returns the cobra command; add it to the list in `New` (`cmd/kor/root.go`), there are no command globals or `init()`s. Global flag values live in `Config` (`cmd/kor/config.go`), which commands may only read inside `Run`. Clients are created inside `Run` via `kor.GetKubeClient` / `GetAPIExtensionsClient` / `GetDynamicClient` (`pkg/kor/kor.go`). In-cluster mode is auto-detected via `/var/run/secrets/kubernetes.io/serviceaccount/token`.
+- `pkg/filters` — filter framework. Default registry has `label`, `age`, `korlabel` filters. `commonChecks` skips resources where `filter.SetObject(obj).Run(filterOpts)` returns true (the global `filter` lives in `pkg/kor/init.go`).
 
 ## Adding a new resource type
 
-An orphaned-resource addition touches many files; follow `CONTRIBUTING.md` "Repository Structure": detection in `pkg/kor/<r>s.go`, tests in `<r>s_test.go`, a `CreateTestXxx` helper in `pkg/kor/create_test_resources.go`, wiring in `pkg/kor/all.go`, `delete.go`, `multi.go`, a command in `cmd/kor/<r>s.go`, RBAC in `charts/kor/templates/role.yaml`, and README docs.
+An orphaned-resource addition touches many files; follow `CONTRIBUTING.md` "Repository Structure": detection in `pkg/kor/<r>s.go`, tests in `<r>s_test.go`, a `CreateTestXxx` helper in `pkg/kor/create_test_resources.go`, wiring in `pkg/kor/all.go`, `delete.go`, `multi.go`, a command in `cmd/kor/<r>s.go` registered in `New` (`cmd/kor/root.go`), RBAC in `charts/kor/templates/role.yaml`, and README docs.
 
 ## Exceptions JSON
 
@@ -28,7 +29,7 @@ Each `pkg/kor/exceptions/<r>s/<r>s.json` is embedded via `//go:embed` and follow
 ## Labels
 
 - `kor/used=true` — resource is skipped (handled by the `korlabel` filter).
-- `kor/used=false` — resource is force-reported as unused with reason "Marked with unused label" (handled in each `retrieve...Names` func).
+- `kor/used=false` — resource is force-reported as unused with reason "Marked with unused label" (handled by `commonChecks` in `pkg/kor/scan.go`).
 
 ## Tests
 

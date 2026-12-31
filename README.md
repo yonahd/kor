@@ -38,6 +38,7 @@ Kor is a tool to discover unused Kubernetes resources. Currently, Kor can identi
 - RoleBindings
 - VolumeAttachments
 - PriorityClasses
+- Nodes
 
 > **Looking for cost analysis and multi-cluster management?** Check out [KorPro](#korpro), our cloud-based platform built on top of Kor.
 
@@ -142,6 +143,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
 - `daemonset`- Gets unused DaemonSets for the specified namespace or all namespaces.
 - `volumeattachment` - Gets unused VolumeAttachments in the cluster (non-namespaced resource).
 - `priorityclass` - Gets unused PriorityClasses in the cluster (non-namespaced resource).
+- `node` (alias `nodes`) - Gets unused Nodes in the cluster (non-namespaced resource).
 - `networkpolicy` - Gets unused NetworkPolicies for the specified namespace or all namespaces.
 - `exporter` - Export Prometheus metrics.
 - `version` - Print kor version information.
@@ -149,6 +151,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
 ### Supported Flags
 
 ```
+      --as string                    Username to impersonate for this run only, kubeconfig is not modified. Set to empty to ignore impersonation configured in kubeconfig
       --delete                       Delete unused resources
   -l, --exclude-labels strings       Selector to filter out, Example: --exclude-labels key1=value1,key2=value2. If --include-labels is set, --exclude-labels will be ignored
   -e, --exclude-namespaces strings   Namespaces to be excluded, split by commas. Example: --exclude-namespaces ns1,ns2,ns3. If --include-namespaces is set, --exclude-namespaces will be ignored
@@ -159,6 +162,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
   -k, --kubeconfig string            Path to kubeconfig file (optional)
       --newer-than string            The maximum age of the resources to be considered unused. This flag cannot be used together with older-than flag. Example: --newer-than=1h2m
       --no-interactive               Do not prompt for confirmation when deleting resources. Be careful when using this flag!
+      --not-ready-threshold duration How long a node must be NotReady before it can be reported as unused (default 15m0s)
       --older-than string            The minimum age of the resources to be considered unused. This flag cannot be used together with newer-than flag. Example: --older-than=1h2m
   -o, --output string                Output format (table, json or yaml) (default "table")
       --show-reason                  Print reason resource is considered unused
@@ -186,7 +190,7 @@ kor [subcommand] --help
 
 | Resource        | What it looks for                                                                                                                                                                                                                 | Known False Positives ⚠️                                                                                                                                              |
 | --------------- |-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ConfigMaps      | ConfigMaps not used in the following places:<br/>- Pods<br/>- Containers<br/>- ConfigMaps used through Volumes<br/>- ConfigMaps used through environment variables                                                                | ConfigMaps used by resources which don't explicitly state them in the config.<br/> e.g Grafana dashboards loaded dynamically OPA policies fluentd configs CRD configs |
+| ConfigMaps      | ConfigMaps not used in the following places:<br/>- Pods and CronJobs<br/>- Containers<br/>- ConfigMaps used through Volumes<br/>- ConfigMaps used through environment variables                                                   | ConfigMaps used by resources which don't explicitly state them in the config.<br/> e.g Grafana dashboards loaded dynamically OPA policies fluentd configs CRD configs |
 | CRDs            | CRDs not used the cluster                                                                                                                                                                                                         |                                                                                                                                                                       |
 | ClusterRoleBindings | ClusterRoleBindings referencing invalid ClusterRole or ServiceAccounts                                                                                                                                                            |                                                                                                                                                                       |
 | ClusterRoles    | ClusterRoles not used in RoleBinding or ClusterRoleBinding<br/>ClusterRoles not used in ClusterRole aggregation                                                                                                                   |                                                                                                                                                                       |
@@ -196,22 +200,27 @@ kor [subcommand] --help
 | Ingresses       | Ingresses not pointing at any Service                                                                                                                                                                                             |                                                                                                                                                                       |
 | Jobs            | Jobs status is completed<br/> Jobs status is suspended<br/> Jobs failed with backoff limit exceeded (including indexed jobs) <br/> Jobs failed with dedaline exceeded                                                             |                                                                                                                                                                       |
 | NetworkPolicies | NetworkPolicies with no Pods selected by podSelector or Ingress / Egress rules                                                                                                                                                    |
+| Nodes           | Nodes with no workload Pods in any namespace and none of the `node-role.kubernetes.io/` labels for `control-plane`, `master`, `etcd`, or `controlplane`. The Node must be Ready or have been NotReady longer than `--not-ready-threshold` (since creation if Ready is missing). DaemonSet, mirror, Succeeded, and Failed Pods are excluded. |
 | PDBs            | PDBs not used in Deployments / StatefulSets (templates) or in arbitrary Pods<br/>PDBs with empty selectors (match every pod) but no running pods in namespace<br/>PDBs with no selector (match no pods)                           |                                                                                                                                                                       |
 | Pods            | Pods in `Failed` phase with reason `Evicted` (i.e., evicted pods)<br/> Pods in Crashloopbackoff                                                                                                                                   |                                                                                                   |
 | PVs             | PVs not bound to a PVC                                                                                                                                                                                                            |                                                                                                                                                                       |
-| PVCs            | PVCs not used in Pods                                                                                                                                                                                                             |                                                                                                                                                                       |
-| PriorityClasses | PriorityClasses not used by any Pods                                                                                                                                                                                              |                                                                                                                                                                       |
+| PVCs            | PVCs not used in Pods or CronJobs                                                                                                                                                                                                 |                                                                                                                                                                       |
+| PriorityClasses | PriorityClasses not used by any Pods or CronJobs                                                                                                                                                                                  |                                                                                                                                                                       |
 | ReplicaSets     | ReplicaSets that specify replicas to 0 and has already completed it's work                                                                                                                                                        |                                                                                                                                                                       |
 | RoleBindings    | RoleBindings referencing invalid Role, ClusterRole, or ServiceAccounts                                                                                                                                                            |                                                                                                                                                                       |
 | Roles           | Roles not used in RoleBinding                                                                                                                                                                                                     |                                                                                                                                                                       |
-| Secrets         | Secrets not used in the following places:<br/>- Pods<br/>- Containers<br/>- Secrets used through volumes<br/>- Secrets used through environment variables<br/>- Secrets used by Ingress TLS<br/>- Secrets used by ServiceAccounts<br/>- Secrets referenced by CSI PersistentVolumes | Secrets referenced by custom resources or controller-specific Ingress annotations such as `nginx.ingress.kubernetes.io/auth-secret`. |
-| ServiceAccounts | ServiceAccounts unused by Pods<br/>ServiceAccounts unused by RoleBinding or ClusterRoleBinding                                                                                                                                    |                                                                                                                                                                       |
+| Secrets         | Secrets not used in the following places:<br/>- Pods and CronJobs<br/>- Containers<br/>- Secrets used through volumes<br/>- Secrets used through environment variables<br/>- Secrets used by Ingress TLS<br/>- Secrets used by ServiceAccounts<br/>- Secrets referenced by CSI PersistentVolumes | Secrets referenced by custom resources or controller-specific Ingress annotations such as `nginx.ingress.kubernetes.io/auth-secret`. |
+| ServiceAccounts | ServiceAccounts unused by Pods and CronJobs<br/>ServiceAccounts unused by RoleBinding or ClusterRoleBinding                                                                                                                       |                                                                                                                                                                       |
 | Services        | Services with no endpoints                                                                                                                                                                                                        |                                                                                                                                                                       |
 | StatefulSets    | StatefulSets with no replicas                                                                                                                                                                                                     |                                                                                                                                                                       |
 | StorageClasses  | StorageClasses not used by any PVs / PVCs                                                                                                                                                                                         |                                                                                                                                                                       |
 | VolumeAttachments | VolumeAttachments referencing a non-existent Node, PV, or CSIDriver                                                                                                                                                               |
 
-Resources of these types that are stuck in deletion on finalizers are also reported, with the reason `Pending deletion waiting for finalizers`.
+Resources of these types other than Nodes that are stuck in deletion on finalizers are also reported, with the reason `Pending deletion waiting for finalizers`.
+
+Node detection is a point-in-time check. `--older-than` filters by Node age instead of idle time. A dead Node with workload Pods stuck Terminating is not detected as unused. Readiness transitions reset the NotReady timer.
+
+Nodes are only reported, never deleted. This also applies to Nodes labeled `kor/used=false`, which are reported even if they are in use.
 
 ### Deleting Unused resources
 
@@ -239,6 +248,28 @@ Resources that are stuck in deletion on finalizers (reported with the reason `Pe
 Do you want to remove the finalizers of ConfigMap test-configmap in namespace my-namespace so its pending deletion can complete? (Y/N):
 ```
 
+### User impersonation
+
+Use `--as` to run Kubernetes operations as another user, including discovery, resource scans, and deletions:
+
+```sh
+kor pvc --include-namespaces my-namespace --delete --as admin
+```
+
+The authenticated user must have permission to impersonate the requested user, and the impersonated user must have permission to discover, list, and delete the relevant resources. See [Kubernetes user impersonation](https://kubernetes.io/docs/reference/access-authn-authz/authentication/#user-impersonation) for the required permissions.
+
+As with `kubectl`, `--as` is not persistent: it applies only to the command it is passed to and is never saved, so the next command without it goes back to the identity in your kubeconfig. When omitted, existing kubeconfig impersonation settings are preserved. A non-empty `--as` value overrides the impersonated username; other kubeconfig settings, including impersonation groups, remain in effect.
+
+To disable impersonation configured in kubeconfig and use the authenticated identity, explicitly pass an empty value:
+
+```sh
+kor pvc --include-namespaces my-namespace --as=""
+```
+
+This clears all impersonation fields (username, UID, groups, and extra attributes) for the invocation without modifying the kubeconfig file or the underlying credentials. Note that this differs from `kubectl`, which ignores an empty `--as` and keeps the kubeconfig impersonation.
+
+When kor runs in a container, set `--as` in the container args to make it persistent: the exporter uses that identity for every collection cycle, and it is applied again whenever the container restarts or the CronJob runs. See [Impersonation in the cluster](#impersonation-in-the-cluster).
+
 ### Ignore Resources
 
 The resources labeled with:
@@ -257,7 +288,7 @@ The resources labeled with:
 kor/used=false
 ```
 
-Will be cleaned always. This is a good way to mark resources for later cleanup.
+Will be cleaned always, except for Nodes, which are only reported. This is a good way to mark resources for later cleanup.
 
 ### Output Formats
 
@@ -378,6 +409,47 @@ helm upgrade -i kor \
     --set cronJob.slackToken=<slack-token> \
     --set cronJob.schedule="0 1 * * 1" \
     ./charts/kor
+```
+
+### Impersonation in the cluster
+
+To run the exporter or the CronJob as another user, add `--as` to its args:
+
+```sh
+helm upgrade -i kor \
+    --namespace kor \
+    --create-namespace \
+    --set "prometheusExporter.args={exporter,--as,<user>}" \
+    ./charts/kor
+```
+
+For the CronJob, use `--set "cronJob.args={all,--as,<user>}"`.
+
+The kor service account must be allowed to impersonate that user, and the user needs read access to the scanned resources. Limit the permission to that single user with `resourceNames`, since without it the service account can impersonate anyone:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kor-impersonate
+rules:
+  - apiGroups: [""]
+    resources: ["users"]
+    resourceNames: ["<user>"]
+    verbs: ["impersonate"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kor-impersonate
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kor-impersonate
+subjects:
+  - kind: ServiceAccount
+    name: kor
+    namespace: kor
 ```
 
 ## Grafana Dashboard

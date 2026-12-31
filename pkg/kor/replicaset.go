@@ -1,11 +1,7 @@
 package kor
 
 import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"os"
-
+	appsv1 "k8s.io/api/apps/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 
@@ -19,76 +15,18 @@ func processNamespaceReplicaSets(clientset kubernetes.Interface, namespace strin
 		return nil, err
 	}
 
-	var unusedReplicaSetNames []ResourceInfo
-
-	for _, replicaSet := range replicaSetList.Items {
-		if pass, _ := filter.SetObject(&replicaSet).Run(filterOpts); pass {
-			continue
-		}
-
-		if CheckFinalizers(replicaSet.Finalizers, replicaSet.DeletionTimestamp) {
-			unusedReplicaSetNames = append(unusedReplicaSetNames, ResourceInfo{Name: replicaSet.Name, Reason: pendingDeletionReason})
-			continue
-		}
-
-		if replicaSet.Labels["kor/used"] == "false" {
-			reason := "Marked with unused label"
-			unusedReplicaSetNames = append(unusedReplicaSetNames, ResourceInfo{Name: replicaSet.Name, Reason: reason})
-			continue
-		}
-
-		// Skip resources with ownerReferences if the general flag is set
-		if filterOpts.IgnoreOwnerReferences && len(replicaSet.OwnerReferences) > 0 {
-			continue
-		}
-
+	unused, err := findUnused(replicaSetList.Items, commonChecks{filterOpts: filterOpts}, func(replicaSet *appsv1.ReplicaSet) (string, bool, error) {
 		// if the replicaSet is specified 0 replica and current available & ready & fullyLabeled replica count is all 0, think the replicaSet is completed
-		if *replicaSet.Spec.Replicas == 0 && replicaSet.Status.AvailableReplicas == 0 && replicaSet.Status.ReadyReplicas == 0 && replicaSet.Status.FullyLabeledReplicas == 0 {
-			reason := "ReplicaSet is not in use"
-			unusedReplicaSetNames = append(unusedReplicaSetNames, ResourceInfo{Name: replicaSet.Name, Reason: reason})
-		}
+		completed := *replicaSet.Spec.Replicas == 0 && replicaSet.Status.AvailableReplicas == 0 && replicaSet.Status.ReadyReplicas == 0 && replicaSet.Status.FullyLabeledReplicas == 0
+		return "ReplicaSet is not in use", completed, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	if opts.DeleteFlag {
-		if unusedReplicaSetNames, err = DeleteResource(filterOpts.RequestContext(), unusedReplicaSetNames, clientset, namespace, "ReplicaSet", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete ReplicaSet %s in namespace %s: %v\n", unusedReplicaSetNames, namespace, err)
-		}
-	}
-	return unusedReplicaSetNames, nil
+
+	return deleteUnused("ReplicaSet", unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedReplicaSets(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
-	for _, namespace := range filterOpts.Namespaces(clientset) {
-		diff, err := processNamespaceReplicaSets(clientset, namespace, filterOpts, opts)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
-			continue
-		}
-		switch opts.GroupBy {
-		case "namespace":
-			resources[namespace] = make(map[string][]ResourceInfo)
-			resources[namespace]["ReplicaSet"] = diff
-		case "resource":
-			appendResources(resources, "ReplicaSet", namespace, diff)
-		}
-	}
-
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedReplicaSets, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedReplicaSets, nil
+	return getUnusedNamespaced("ReplicaSet", processNamespaceReplicaSets, filterOpts, clientset, outputFormat, opts)
 }

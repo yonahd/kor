@@ -1,12 +1,9 @@
 package kor
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
-	"encoding/json"
 	"fmt"
-	"os"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/sets"
@@ -76,13 +73,13 @@ func retrieveUsedSA(ctx context.Context, clientset kubernetes.Interface, namespa
 
 	var podServiceAccounts []string
 
-	pods, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
+	pods, err := listPodsAndCronJobPods(ctx, clientset, namespace)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 
 	// Extract service account names from pods
-	for _, pod := range pods.Items {
+	for _, pod := range pods {
 		if pod.Spec.ServiceAccountName != "" {
 			podServiceAccounts = append(podServiceAccounts, pod.Spec.ServiceAccountName)
 		}
@@ -120,40 +117,17 @@ func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace strin
 	if err != nil {
 		return nil, nil, err
 	}
-	names := make([]string, 0, len(serviceaccounts.Items))
-	var unusedServiceAccountNames []ResourceInfo
 
-	for _, serviceaccount := range serviceaccounts.Items {
-		if pass, _ := filter.SetObject(&serviceaccount).Run(filterOpts); pass {
-			continue
-		}
-
-		// Skip resources with ownerReferences if the general flag is set
-		if filterOpts.IgnoreOwnerReferences && len(serviceaccount.OwnerReferences) > 0 {
-			continue
-		}
-
-		if CheckFinalizers(serviceaccount.Finalizers, serviceaccount.DeletionTimestamp) {
-			unusedServiceAccountNames = append(unusedServiceAccountNames, ResourceInfo{Name: serviceaccount.Name, Reason: pendingDeletionReason})
-			continue
-		}
-
-		if serviceaccount.Labels["kor/used"] == "false" {
-			unusedServiceAccountNames = append(unusedServiceAccountNames, ResourceInfo{Name: serviceaccount.Name, Reason: "Marked with unused label"})
-			continue
-		}
-
-		names = append(names, serviceaccount.Name)
+	config, err := unmarshalConfig(serviceAccountsConfig)
+	if err != nil {
+		return nil, nil, err
 	}
-	return names, unusedServiceAccountNames, nil
+
+	return splitCandidates(serviceaccounts.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionServiceAccounts})
 }
 
 func processNamespaceSA(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 	usedServiceAccounts, roleServiceAccounts, clusterRoleServiceAccounts, err := retrieveUsedSA(filterOpts.RequestContext(), clientset, namespace)
-	if err != nil {
-		return nil, err
-	}
-	config, err := unmarshalConfig(serviceAccountsConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -169,63 +143,12 @@ func processNamespaceSA(clientset kubernetes.Interface, namespace string, filter
 		return nil, err
 	}
 
-	var unusedServiceAccounts []ResourceInfo
-
-	for _, name := range CalculateResourceDifference(usedServiceAccounts, serviceAccountNames) {
-		exceptionFound, err := isResourceException(name, namespace, config.ExceptionServiceAccounts)
-		if err != nil {
-			return nil, err
-		}
-
-		if exceptionFound {
-			continue
-		}
-		reason := "ServiceAccount is not in use"
-		unusedServiceAccounts = append(unusedServiceAccounts, ResourceInfo{Name: name, Reason: reason})
-	}
-
+	unusedServiceAccounts := unreferenced(usedServiceAccounts, serviceAccountNames, "ServiceAccount is not in use")
 	unusedServiceAccounts = append(unusedServiceAccounts, unusedServiceAccountNames...)
-	if opts.DeleteFlag {
-		if unusedServiceAccounts, err = DeleteResource(filterOpts.RequestContext(), unusedServiceAccounts, clientset, namespace, "ServiceAccount", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete Serviceaccount %s in namespace %s: %v\n", unusedServiceAccounts, namespace, err)
-		}
-	}
-	return unusedServiceAccounts, nil
+
+	return deleteUnused("ServiceAccount", unusedServiceAccounts, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedServiceAccounts(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
-	for _, namespace := range filterOpts.Namespaces(clientset) {
-		diff, err := processNamespaceSA(clientset, namespace, filterOpts, opts)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
-			continue
-		}
-		switch opts.GroupBy {
-		case "namespace":
-			resources[namespace] = make(map[string][]ResourceInfo)
-			resources[namespace]["ServiceAccount"] = diff
-		case "resource":
-			appendResources(resources, "ServiceAccount", namespace, diff)
-		}
-	}
-
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedServiceAccounts, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedServiceAccounts, nil
+	return getUnusedNamespaced("ServiceAccount", processNamespaceSA, filterOpts, clientset, outputFormat, opts)
 }

@@ -1,31 +1,18 @@
 package kor
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
 	"github.com/yonahd/kor/pkg/kor"
-	"github.com/yonahd/kor/pkg/utils"
 )
 
-var stsCmd = &cobra.Command{
-	Use:     "statefulset",
-	Aliases: []string{"sts", "statefulsets"},
-	Short:   "Gets unused statefulSets",
-	Args:    cobra.ExactArgs(0),
-	Run: func(cmd *cobra.Command, args []string) {
-		clientset := kor.GetKubeClient(kubeconfig)
-
-		if response, err := kor.GetUnusedStatefulSets(filterOptions, clientset, outputFormat, opts); err != nil {
-			fmt.Println(err)
-		} else {
-			utils.PrintLogo(outputFormat, opts.ClusterName)
-			fmt.Println(response)
-		}
-	},
-}
-
-func init() {
-	rootCmd.AddCommand(stsCmd)
+// NewStatefulSetCmd returns the command that finds unused statefulSets.
+func NewStatefulSetCmd(cfg *Config) *cobra.Command {
+	return &cobra.Command{
+		Use:     "statefulset",
+		Aliases: []string{"sts", "statefulsets"},
+		Short:   "Gets unused statefulSets",
+		Args:    cobra.ExactArgs(0),
+		Run:     runUnused(cfg, kor.GetUnusedStatefulSets),
+	}
 }

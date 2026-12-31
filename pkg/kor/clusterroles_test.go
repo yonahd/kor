@@ -10,6 +10,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
@@ -174,6 +175,47 @@ func TestProcessClusterRoles(t *testing.T) {
 	}
 }
 
+func TestClusterRolesWithIncludeLabels(t *testing.T) {
+	labels := map[string]string{"app": "selected"}
+	clientset := fake.NewClientset(
+		CreateTestClusterRole("matching-unused", labels),
+		CreateTestClusterRole("non-matching-unused", nil),
+		CreateTestClusterRole("non-matching-marked", UnusedLabels),
+		CreateTestClusterRole("matching-used", labels),
+		CreateTestClusterRole("matching-aggregated", map[string]string{"app": "selected", "aggregate": "true"}),
+		CreateTestClusterRole("non-matching-aggregator", nil, v1.LabelSelector{MatchLabels: map[string]string{"aggregate": "true"}}),
+		CreateTestClusterRoleBindingRoleRef(testNamespace, "direct-binding", "test-sa", CreateTestRoleRefForClusterRole("matching-used")),
+		CreateTestClusterRoleBindingRoleRef(testNamespace, "aggregator-binding", "test-sa", CreateTestRoleRefForClusterRole("non-matching-aggregator")),
+	)
+	filterOpts := &filters.Options{IncludeLabels: "app=selected"}
+
+	unused, err := processClusterRoles(clientset, filterOpts)
+	if err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+	if len(unused) != 1 || unused[0].Name != "matching-unused" {
+		t.Errorf("Expected only matching-unused to be reported, got %v", unused)
+	}
+
+	opts := common.Opts{DeleteFlag: true, NoInteractive: true, GroupBy: "namespace"}
+	if _, err := GetUnusedClusterRoles(filterOpts, clientset, "json", opts); err != nil {
+		t.Fatalf("Error calling GetUnusedClusterRoles: %v", err)
+	}
+	remaining, err := clientset.RbacV1().ClusterRoles().List(context.TODO(), v1.ListOptions{})
+	if err != nil {
+		t.Fatalf("Error listing remaining ClusterRoles: %v", err)
+	}
+	var names []string
+	for _, role := range remaining.Items {
+		names = append(names, role.Name)
+	}
+	sort.Strings(names)
+	expected := []string{"matching-aggregated", "matching-used", "non-matching-aggregator", "non-matching-marked", "non-matching-unused"}
+	if !slices.Equal(names, expected) {
+		t.Errorf("Expected remaining ClusterRoles %v, got %v", expected, names)
+	}
+}
+
 func TestProcessClusterRolesWithOwnerReferences(t *testing.T) {
 	clientset := createTestClusterRolesWithOwnerReferences(t)
 
@@ -322,5 +364,68 @@ func TestRetrieveUsedClusterRoles_NonBooleanAggregationLabel(t *testing.T) {
 	}
 	if !slices.Contains(used, "emissary-member") {
 		t.Errorf("expected aggregated 'emissary-member' to be marked used, got %v", used)
+	}
+}
+
+func TestRetrieveUsedClusterRolesAggregation(t *testing.T) {
+	label := func(name string) map[string]string { return map[string]string{"aggregate-to-" + name: "true"} }
+	selector := func(name string) v1.LabelSelector { return v1.LabelSelector{MatchLabels: label(name)} }
+
+	tests := []struct {
+		name         string
+		clusterRoles []*rbacv1.ClusterRole
+		expected     []string
+	}{
+		{
+			// Like the default admin, edit and view ClusterRoles, with custom rules added to view.
+			name: "through other aggregated ClusterRoles",
+			clusterRoles: []*rbacv1.ClusterRole{
+				CreateTestClusterRole("a-custom", label("view")),
+				CreateTestClusterRole("b-view", label("edit"), selector("view")),
+				CreateTestClusterRole("c-edit", label("bound"), selector("edit")),
+				CreateTestClusterRole("bound", nil, selector("bound")),
+				CreateTestClusterRole("unrelated", label("something-else")),
+			},
+			expected: []string{"a-custom", "b-view", "bound", "c-edit"},
+		},
+		{
+			name: "selected by matchExpressions",
+			clusterRoles: []*rbacv1.ClusterRole{
+				CreateTestClusterRole("bound", nil, v1.LabelSelector{MatchExpressions: []v1.LabelSelectorRequirement{
+					{Key: "aggregate-to-bound", Operator: v1.LabelSelectorOpExists},
+				}}),
+				CreateTestClusterRole("member", label("bound")),
+				CreateTestClusterRole("unrelated", label("something-else")),
+			},
+			expected: []string{"bound", "member"},
+		},
+		{
+			name: "all labels of a selector have to match",
+			clusterRoles: []*rbacv1.ClusterRole{
+				CreateTestClusterRole("bound", nil, v1.LabelSelector{MatchLabels: map[string]string{"team": "a", "tier": "db"}}),
+				CreateTestClusterRole("member", map[string]string{"team": "a", "tier": "db"}),
+				CreateTestClusterRole("same-team-only", map[string]string{"team": "a"}),
+			},
+			expected: []string{"bound", "member"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			objects := []runtime.Object{
+				CreateTestClusterRoleBindingRoleRef(testNamespace, "test-crb", "test-sa", CreateTestRoleRefForClusterRole("bound")),
+			}
+			for _, clusterRole := range tt.clusterRoles {
+				objects = append(objects, clusterRole)
+			}
+
+			used, err := retrieveUsedClusterRoles(fake.NewClientset(objects...), &filters.Options{})
+			if err != nil {
+				t.Fatalf("Expected no error, got %v", err)
+			}
+			slices.Sort(used)
+			if !slices.Equal(used, tt.expected) {
+				t.Errorf("Expected used ClusterRoles %v, got %v", tt.expected, used)
+			}
+		})
 	}
 }
