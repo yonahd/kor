@@ -45,7 +45,6 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	usedClusterRoles := make(map[string]bool)
 
 	for _, rb := range roleBindingsAllNamespaces {
-		usedClusterRoles[rb.RoleRef.Name] = true
 		if rb.RoleRef.Kind == string(kinds.ClusterRole) {
 			usedClusterRoles[rb.RoleRef.Name] = true
 		}
