@@ -118,7 +118,7 @@ func retrieveNoNamespaceDiff(clientset kubernetes.Interface, apiExtClient apiext
 	return noNamespaceDiff, clearedResourceList
 }
 
-func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, resourceList []string, pvSecrets func() (map[string][]string, error), clusterRoleNames func() (sets.Set[string], error), filterOpts *filters.Options, opts common.Opts) []ResourceDiff {
+func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, resourceList []string, pvSecrets, boundServiceAccounts func() (map[string][]string, error), clusterRoleNames func() (sets.Set[string], error), filterOpts *filters.Options, opts common.Opts) []ResourceDiff {
 	return retrieveResourceDiffs(resourceList, func(resource string) ResourceDiff {
 		canonicalType := getCanonicalResourceType(resource)
 		switch canonicalType {
@@ -129,7 +129,7 @@ func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, re
 		case "secret":
 			return getUnusedSecrets(clientset, namespace, pvSecrets, filterOpts, opts)
 		case "serviceaccount":
-			return getUnusedServiceAccounts(clientset, namespace, filterOpts, opts)
+			return getUnusedServiceAccounts(clientset, namespace, boundServiceAccounts, filterOpts, opts)
 		case "deployment":
 			return getUnusedDeployments(clientset, namespace, filterOpts, opts)
 		case "statefulset":
@@ -235,6 +235,7 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 	}
 
 	pvSecrets := persistentVolumeSecretsOnce(filterOpts.RequestContext(), clientset)
+	boundServiceAccounts := boundServiceAccountsOnce(filterOpts.RequestContext(), clientset)
 	clusterRoleNames := existingClusterRoleNamesOnce(filterOpts.RequestContext(), clientset)
 	namespaceJobs := make([]func() namespaceResult, 0, len(namespaces))
 	for _, namespace := range namespaces {
@@ -242,7 +243,7 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 		namespaceJobs = append(namespaceJobs, func() namespaceResult {
 			return namespaceResult{
 				namespace: ns,
-				diffs:     retrieveNamespaceDiffs(clientset, ns, resourceList, pvSecrets, clusterRoleNames, filterOpts, collectOpts),
+				diffs:     retrieveNamespaceDiffs(clientset, ns, resourceList, pvSecrets, boundServiceAccounts, clusterRoleNames, filterOpts, collectOpts),
 			}
 		})
 	}
