@@ -3,6 +3,8 @@ package kor
 import (
 	"context"
 	"encoding/json"
+	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -194,6 +196,48 @@ func TestGetUnusedAllNonNamespaced(t *testing.T) {
 	}
 	if len(nonNamespaced["Crd"]) != 2 {
 		t.Errorf("Expected 2 unused CRDs, got %v", nonNamespaced["Crd"])
+	}
+}
+
+func TestGetUnusedAllNamespacedDeletesAfterScan(t *testing.T) {
+	// With one worker the collectors run in order, StatefulSets before PVCs.
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+
+	clientset := fake.NewClientset(
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: testNamespace}},
+		createTestStatefulSetWithClaims(testNamespace, "db", 0, "data"),
+		CreateTestPVC(testNamespace, "data-db-0", AppLabels, ""),
+		CreateTestPVC(testNamespace, "unused-pvc", AppLabels, ""),
+	)
+
+	opts := common.Opts{GroupBy: "namespace", ShowReason: true, DeleteFlag: true, NoInteractive: true}
+	output, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, "json", opts)
+	if err != nil {
+		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
+	}
+
+	var actual map[string]map[string][]ResourceInfo
+	if err := json.Unmarshal([]byte(output), &actual); err != nil {
+		t.Fatalf("Error unmarshaling output: %v", err)
+	}
+	for resourceType, expected := range map[string][]ResourceInfo{
+		"Deployment":  {},
+		"StatefulSet": {{Name: "db-DELETED", Reason: "StatefulSet has no replicas"}},
+		"Pvc":         {{Name: "unused-pvc-DELETED", Reason: "PVC is not in use"}},
+	} {
+		if !reflect.DeepEqual(actual[testNamespace][resourceType], expected) {
+			t.Errorf("Expected %s results %v, got %v", resourceType, expected, actual[testNamespace][resourceType])
+		}
+	}
+
+	if _, err := clientset.CoreV1().PersistentVolumeClaims(testNamespace).Get(context.TODO(), "data-db-0", metav1.GetOptions{}); err != nil {
+		t.Errorf("Expected data-db-0 to remain, got %v", err)
+	}
+	if _, err := clientset.CoreV1().PersistentVolumeClaims(testNamespace).Get(context.TODO(), "unused-pvc", metav1.GetOptions{}); !errors.IsNotFound(err) {
+		t.Errorf("Expected unused-pvc to be deleted, got %v", err)
+	}
+	if _, err := clientset.AppsV1().StatefulSets(testNamespace).Get(context.TODO(), "db", metav1.GetOptions{}); !errors.IsNotFound(err) {
+		t.Errorf("Expected db to be deleted, got %v", err)
 	}
 }
 

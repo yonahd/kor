@@ -191,13 +191,12 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 	clusterRoleNames := existingClusterRoleNamesOnce(filterOpts.RequestContext(), clientset)
 
 	// The collectors run in parallel, so letting them delete on their own would
-	// open several confirmation prompts at once, all reading the same stdin.
-	// Interactive deletion waits for the scan and then goes one resource at a time.
-	deleteAfterScan := opts.DeleteFlag && !opts.NoInteractive
+	// open several confirmation prompts at once, all reading the same stdin. It
+	// would also remove workloads, such as a StatefulSet without replicas, while
+	// other collectors still look for the resources they use. Deletion waits for
+	// the scan and then goes one resource at a time.
 	collectOpts := opts
-	if deleteAfterScan {
-		collectOpts.DeleteFlag = false
-	}
+	collectOpts.DeleteFlag = false
 
 	type namespaceResult struct {
 		namespace string
@@ -238,7 +237,7 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 
 	namespaceResults := utils.RunJobs(namespaceJobs, maxWorkers, resourceDiffJobPanicHandler)
 	for _, result := range namespaceResults {
-		if deleteAfterScan {
+		if opts.DeleteFlag {
 			deleteNamespaceDiffs(filterOpts.RequestContext(), clientset, result.namespace, result.diffs, opts)
 		}
 		switch opts.GroupBy {
@@ -266,6 +265,7 @@ func deleteNamespaceDiffs(ctx context.Context, clientset kubernetes.Interface, n
 			return
 		}
 		if len(diff.diff) == 0 {
+			diffs[i].diff = []ResourceInfo{} // [] instead of null in JSON
 			continue
 		}
 		if !canDelete(ctx, diff.kind) {
