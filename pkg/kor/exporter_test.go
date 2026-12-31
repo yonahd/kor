@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -313,5 +315,56 @@ func TestValidateMetricsPath(t *testing.T) {
 		if err := ValidateMetricsPath(path); (err == nil) != valid {
 			t.Errorf("ValidateMetricsPath(%q): expected valid=%v, got error %v", path, valid, err)
 		}
+	}
+}
+
+func TestExporterIgnoresShowReason(t *testing.T) {
+	// One cycle is enough: the collector must not run again during the cleanup.
+	t.Setenv("EXPORTER_INTERVAL", "10")
+	orphanedResourcesGauge.Reset()
+	t.Cleanup(orphanedResourcesGauge.Reset)
+	stderr, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stderr.Close() })
+	origStderr := os.Stderr
+	os.Stderr = stderr
+	t.Cleanup(func() { os.Stderr = origStderr })
+
+	clientset := fake.NewClientset(
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: testNamespace}},
+		CreateTestConfigMap(testNamespace, "configmap-1", AppLabels),
+	)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		Exporter(&filters.Options{Context: ctx}, clientset, nil, nil, "json", common.Opts{GroupBy: "namespace", ShowReason: true}, []string{"configmap"}, 0, "/metrics")
+	}()
+
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		metric := &dto.Metric{}
+		if err := orphanedResourcesGauge.WithLabelValues("ConfigMap", testNamespace, "configmap-1").Write(metric); err != nil {
+			t.Fatalf("failed writing metric: %v", err)
+		}
+		if metric.GetGauge().GetValue() == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for ConfigMap metric to be exported as 1")
+		}
+	}
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Exporter did not return after context was cancelled")
+	}
+	captured, err := os.ReadFile(stderr.Name())
+	if err != nil || !strings.Contains(string(captured), "--show-reason is not supported") {
+		t.Errorf("expected stderr to contain %q, got %q (err=%v)", "--show-reason is not supported", captured, err)
 	}
 }
