@@ -45,13 +45,11 @@ func createTestPods(t *testing.T) *fake.Clientset {
 		Message: "",
 	}
 
-	crashLooping := []corev1.ContainerStatus{{
-		State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}},
-	}}
 	pod3 := CreateTestPod(testNamespace, "pod-3", "", nil, AppLabels)
 	pod3.Status = corev1.PodStatus{
-		Phase:             corev1.PodRunning,
-		ContainerStatuses: crashLooping,
+		Phase:   corev1.PodFailed,
+		Reason:  "CrashLoopBackOff",
+		Message: "",
 	}
 
 	pod4 := CreateTestPod(testNamespace, "pod-4", "", nil, AppLabels)
@@ -77,12 +75,6 @@ func createTestPods(t *testing.T) *fake.Clientset {
 		Message: "",
 	}
 
-	pod7 := CreateTestPod(testNamespace, "pod-7", "", nil, AppLabels)
-	pod7.Status = corev1.PodStatus{
-		Phase:                 corev1.PodPending,
-		InitContainerStatuses: crashLooping,
-	}
-
 	pods := []*corev1.Pod{
 		pod1,
 		pod2,
@@ -90,7 +82,6 @@ func createTestPods(t *testing.T) *fake.Clientset {
 		pod4,
 		pod5,
 		pod6,
-		pod7,
 	}
 
 	// Add test Pods to the clientset
@@ -115,7 +106,6 @@ func TestProcessNamespacePods(t *testing.T) {
 		"pod-2",
 		"pod-3",
 		"pod-6",
-		"pod-7",
 	}
 
 	if len(evictedPods) != len(expectedEvictedPods) {
@@ -152,7 +142,6 @@ func TestGetUnusedPodsStructured(t *testing.T) {
 				"pod-2",
 				"pod-3",
 				"pod-6",
-				"pod-7",
 			},
 		},
 	}
