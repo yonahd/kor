@@ -9,6 +9,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/deployments/deployments.json
@@ -32,9 +33,9 @@ func processNamespaceDeployments(clientset kubernetes.Interface, namespace strin
 		return nil, err
 	}
 
-	return deleteUnused("Deployment", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.Deployment, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedDeployments(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Deployment", processNamespaceDeployments, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.Deployment, processNamespaceDeployments, filterOpts, clientset, outputFormat, opts)
 }

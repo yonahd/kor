@@ -7,6 +7,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 func processNamespacePods(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
@@ -33,9 +34,9 @@ func processNamespacePods(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	return deleteUnused("Pod", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.Pod, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedPods(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Pod", processNamespacePods, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.Pod, processNamespacePods, filterOpts, clientset, outputFormat, opts)
 }

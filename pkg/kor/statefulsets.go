@@ -9,6 +9,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/statefulsets/statefulsets.json
@@ -32,9 +33,9 @@ func processNamespaceStatefulSets(clientset kubernetes.Interface, namespace stri
 		return nil, err
 	}
 
-	return deleteUnused("StatefulSet", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.StatefulSet, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedStatefulSets(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespacedOmitEmpty("StatefulSet", processNamespaceStatefulSets, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespacedOmitEmpty(kinds.StatefulSet, processNamespaceStatefulSets, filterOpts, clientset, outputFormat, opts)
 }

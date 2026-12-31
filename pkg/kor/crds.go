@@ -15,6 +15,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/crds/crds.json
@@ -80,5 +81,5 @@ func processCRDs(apiExtClient apiextensionsclientset.Interface, dynamicClient dy
 
 func GetUnusedCRDs(filterOpts *filters.Options, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
 	unused, err := processCRDs(apiExtClient, dynamicClient, filterOpts)
-	return formatClusterScoped("Crd", unused, err, outputFormat, opts)
+	return formatClusterScoped(kinds.CustomResourceDefinition, unused, err, outputFormat, opts)
 }

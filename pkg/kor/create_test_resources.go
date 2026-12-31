@@ -16,6 +16,8 @@ import (
 	storagev1 "k8s.io/api/storage/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 var testNamespace = "test-namespace"
@@ -132,7 +134,7 @@ func CreateTestServiceAccount(namespace, name string, labels map[string]string) 
 
 func CreateTestRbacSubject(namespace, serviceAccountName string) *rbacv1.Subject {
 	return &rbacv1.Subject{
-		Kind:      "ServiceAccount",
+		Kind:      string(kinds.ServiceAccount),
 		Name:      serviceAccountName,
 		Namespace: namespace,
 	}
@@ -140,7 +142,7 @@ func CreateTestRbacSubject(namespace, serviceAccountName string) *rbacv1.Subject
 
 func CreateTestRoleRef(roleName string) *rbacv1.RoleRef {
 	return &rbacv1.RoleRef{
-		Kind: "Role",
+		Kind: string(kinds.Role),
 		Name: roleName,
 	}
 }
@@ -241,7 +243,7 @@ func CreateTestHPA(namespace, name, deploymentName string, minReplicas, maxRepli
 			MinReplicas: &minReplicas,
 			MaxReplicas: maxReplicas,
 			ScaleTargetRef: autoscalingv2.CrossVersionObjectReference{
-				Kind: "Deployment",
+				Kind: string(kinds.Deployment),
 				Name: deploymentName,
 			},
 		},
@@ -450,7 +452,7 @@ func CreateTestClusterRoleBindingRoleRef(namespace, name, serviceAccountName str
 
 func CreateTestRoleRefForClusterRole(roleName string) *rbacv1.RoleRef {
 	return &rbacv1.RoleRef{
-		Kind: "ClusterRole",
+		Kind: string(kinds.ClusterRole),
 		Name: roleName,
 	}
 }

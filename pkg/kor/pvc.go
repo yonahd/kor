@@ -9,6 +9,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 func retrieveUsedPVCs(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
@@ -52,9 +53,9 @@ func processNamespacePVCs(clientset kubernetes.Interface, namespace string, filt
 	diff := unreferenced(usedPVCs, pvcNames, "PVC is not in use")
 	diff = append(diff, unusedPVCNames...)
 
-	return deleteUnused("Pvc", diff, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.PersistentVolumeClaim, diff, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedPVCs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Pvc", processNamespacePVCs, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.PersistentVolumeClaim, processNamespacePVCs, filterOpts, clientset, outputFormat, opts)
 }

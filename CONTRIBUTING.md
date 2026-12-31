@@ -41,6 +41,8 @@ As adding new orphaned resources capabilities requires the addition or modificat
 ├── cmd/kor
 │   ├── <resource>s.go
 │   └── root.go
+├── pkg/kinds
+│   └── kinds.go
 ├── pkg/kor
 │   ├── exceptions
 │   │   └── <resource>s
@@ -55,6 +57,7 @@ As adding new orphaned resources capabilities requires the addition or modificat
 └── README.md
 ```
 
+- `pkg/kinds/kinds.go` - define the names of the new resource, see [Resource Naming Convention](#resource-naming-convention).
 - `pkg/kor/<resource>s.go` - add a new capability to map and manage unused objects of type \<resource>. Only write what is specific to the resource: listing it and deciding whether it is used. The shared functions in `pkg/kor/scan.go` do the rest (filters, exceptions, `kor/used` labels, finalizers, deletion and output), see `pkg/kor/daemonsets.go` for a short example.
 - `pkg/kor/<resource>s_test.go` - add a Go test suite to cover your new methods.
 - `pkg/kor/create_test_resources.go` - create a test resource of type \<resource>.
@@ -78,6 +81,17 @@ Write the name of a Kubernetes resource the same way everywhere. What is right d
 | Commands, aliases, file and directory names, resource names in RBAC rules, names of test objects | All lowercase, without separators inside the kind | `kor daemonset`, `configmaps.go`, `test-configmap` |
 | Helm values | camelCase, like the fields of the Kubernetes API | `cronJob`, `serviceAccount` |
 
+In Go code, do not write these names as strings. `pkg/kinds` defines every kind and derives the other forms from it:
+
+| Use | For | `ConfigMap` | `PersistentVolumeClaim` |
+| --- | --- | ----------- | ----------------------- |
+| `string(kind)` | Comparing with fields of the Kubernetes API | `ConfigMap` | `PersistentVolumeClaim` |
+| `kind.DisplayName()`, `kind.DisplayPlural()` | Messages, headings and command descriptions | `ConfigMap`, `ConfigMaps` | `PVC`, `PVCs` |
+| `kind.ResultName()` | Keys of the output | `ConfigMap` | `Pvc` |
+| `kind.CommandName()`, `kind.CommandAliases()` | Commands | `configmap`; `cm`, `configmaps` | `persistentvolumeclaim`; `pvc`, `persistentvolumeclaims` |
+
+Names inside a longer sentence, such as a reason or an error, can be written out. Tests spell out the names they expect, so that they notice when one changes.
+
 Abbreviations:
 
 - Only `CRD`, `HPA`, `PDB`, `PV` and `PVC` may be used instead of the full kind. They are written in upper case, with a lowercase `s` for the plural: `PVCs`, `GetUnusedPVCs`, `usedPVCs`. At the start of an unexported Go identifier they are all lowercase: `pvcNames`.
@@ -91,7 +105,7 @@ Good to know:
 - Put literal values, such as commands and field names, in backticks: `kor configmap`, `serviceAccountName`.
 - The results of `kor` name five types `Crd`, `Hpa`, `Pdb`, `Pv` and `Pvc`. These names are the keys of the JSON and YAML output and the `kind` label of the metrics, so they are kept to not break existing users. The same goes for the keys of the exception files (`exceptionCrds`, `exceptionPdbs`). Use the kind or its upper case abbreviation for new types.
 
-`make validate-naming` checks this convention, and is part of `make test`. It cannot tell whether an everyday word such as "service" or "job" means the resource, so check those yourself. For a new resource type, add its kind to the list in `hack/naming/naming_test.go`.
+`make validate-naming` checks this convention, including that names come from `pkg/kinds`, and is part of `make test`. It cannot tell whether an everyday word such as "service" or "job" means the resource, so check those yourself. For a new resource type, add its kind to `pkg/kinds/kinds.go`, and the check covers it too. If the kind is an everyday word, also add it to `everydayWords` in `hack/naming/naming_test.go`.
 
 ### Code of Conduct
 

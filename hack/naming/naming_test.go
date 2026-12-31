@@ -15,83 +15,81 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 const repoRoot = "../.."
 
-// kinds are the names whose casing is checked everywhere. Kinds that are also
-// everyday words (Service, Job, Node, Role, ...) cannot be checked reliably, so
-// they are left to the review.
-var kinds = []string{
-	"ClusterRole",
-	"ClusterRoleBinding",
-	"ConfigMap",
-	"CronJob",
-	"CustomResourceDefinition",
-	"DaemonSet",
-	"EndpointSlice",
-	"HorizontalPodAutoscaler",
-	"NetworkPolicy",
-	"PersistentVolume",
-	"PersistentVolumeClaim",
-	"Pod",
-	"PodDisruptionBudget",
-	"PriorityClass",
-	"ReplicaSet",
-	"RoleBinding",
-	"ServiceAccount",
-	"ServiceMonitor",
-	"StatefulSet",
-	"StorageClass",
-	"VolumeAttachment",
-}
-
-// abbreviations are the only short forms allowed in names and prose.
-var abbreviations = []string{"CRD", "HPA", "PDB", "PV", "PVC"}
-
-// resultTypes are the type names in the output of kor (JSON and YAML keys, and the
-// kind label of the metrics) that predate the convention. Users depend on them.
-var resultTypes = []string{"Crd", "Hpa", "Pdb", "Pv", "Pvc"}
-
-// commandKinds are the kinds that are only checked in the command descriptions.
-var commandKinds = []string{"Deployment", "Ingress", "Job", "Node", "Role", "Secret", "Service"}
+// everydayWords are the kinds that are also everyday words. Their casing in text
+// cannot be checked reliably, so it is left to the review.
+var everydayWords = []kinds.Kind{kinds.Deployment, kinds.Ingress, kinds.Job, kinds.Node, kinds.Role, kinds.Secret, kinds.Service}
 
 var (
+	// checkedKinds are the names whose casing is checked everywhere, and abbreviations
+	// the only short forms allowed in names and text. Both come from pkg/kinds.
+	checkedKinds, abbreviations = checkedNames()
+	// resultNames are the names in the output of kor, some of which predate the convention.
+	resultNames = namesOf(kinds.Kind.ResultName)
+	// hardCoded maps the names that code has to take from pkg/kinds to the way to do that.
+	hardCoded = hardCodedNames()
+
 	// canonical maps the lowercase singular and plural of each name to its casing.
-	canonical = canonicalNames(slices.Concat(kinds, abbreviations))
+	canonical = canonicalNames(slices.Concat(checkedKinds, abbreviations))
 	// proseNames matches the names in any casing, also when written as separate words.
-	proseNames = regexp.MustCompile(`(?i)\b(?:` + alternatives(slices.Concat(kinds, abbreviations), " ?") + `)\b`)
+	proseNames = regexp.MustCompile(`(?i)\b(?:` + alternatives(slices.Concat(checkedKinds, abbreviations), " ?") + `)\b`)
 	// identifierKinds matches the multi-word kinds inside an identifier, in any casing.
 	// Go matches the alternatives in order, so the longest come first.
-	identifierKinds = regexp.MustCompile(`(?i)` + alternatives(multiWord(kinds), ""))
+	identifierKinds = regexp.MustCompile(`(?i)` + alternatives(multiWord(checkedKinds), ""))
 
 	allowedAbbreviation   = regexp.MustCompile(`CRD|HPA|PDB|PVC?`)
 	mixedCaseAbbreviation = regexp.MustCompile(`(?:^|[^I])(?:Crd|Hpa|Pdb|Pvc?)s?(?:[^a-z]|$)`)
 	otherAbbreviation     = regexp.MustCompile(`(?:^|[a-z0-9])(?:CM|CR|CRB|DS|RB|SA|STS|SVC)s?(?:[A-Z][a-z]|[^A-Za-z]|$)`)
 	otherAbbreviationWord = regexp.MustCompile(`\b(?:CM|CRB|DS|RB|SA|STS|SVC)s?\b`)
 
-	commandDescription = regexp.MustCompile(`^Gets unused (.+)$`)
-	letters            = regexp.MustCompile(`[A-Za-z]+`)
+	letters = regexp.MustCompile(`[A-Za-z]+`)
 	// literals are the parts of prose that quote code, values or links.
 	literals = regexp.MustCompile("`[^`]*`" + `|"[^"\s]*"|https?://\S+|\]\([^)]*\)|<[^>]*>`)
 )
 
-func plural(name string) string {
-	switch {
-	case strings.HasSuffix(name, "y"):
-		return strings.TrimSuffix(name, "y") + "ies"
-	case strings.HasSuffix(name, "s"):
-		return name + "es"
-	default:
-		return name + "s"
+func namesOf(form func(kinds.Kind) string) []string {
+	var names []string
+	for _, kind := range kinds.All() {
+		if name := form(kind); name != "" {
+			names = append(names, name)
+		}
 	}
+	return names
+}
+
+func checkedNames() (checked, abbreviations []string) {
+	for _, kind := range kinds.All() {
+		if !slices.Contains(everydayWords, kind) {
+			checked = append(checked, string(kind))
+		}
+	}
+	return checked, namesOf(kinds.Kind.Abbreviation)
+}
+
+func hardCodedNames() map[string]string {
+	names := make(map[string]string)
+	for _, kind := range kinds.All() {
+		constant := "kinds." + string(kind)
+		names["Gets unused "+kind.DisplayPlural()] = constant + ".DisplayPlural()"
+		names["Gets unused "+kind.Plural()] = constant + ".DisplayPlural()"
+		names[kind.CommandName()] = constant + ".CommandName()"
+		names[kind.DisplayName()] = constant + ".DisplayName()"
+		names[kind.ResultName()] = constant + ".ResultName()"
+		names[string(kind)] = constant
+	}
+	return names
 }
 
 func canonicalNames(names []string) map[string]string {
 	result := make(map[string]string, 2*len(names))
 	for _, name := range names {
 		result[strings.ToLower(name)] = name
-		result[strings.ToLower(plural(name))] = plural(name)
+		result[strings.ToLower(kinds.Plural(name))] = kinds.Plural(name)
 	}
 	return result
 }
@@ -111,7 +109,7 @@ func camelCaseWords(name string) []string {
 func alternatives(names []string, separator string) string {
 	var patterns []string
 	for _, name := range names {
-		for _, form := range []string{name, plural(name)} {
+		for _, form := range []string{name, kinds.Plural(name)} {
 			patterns = append(patterns, strings.Join(camelCaseWords(form), separator))
 		}
 	}
@@ -183,13 +181,8 @@ func partOfLiteral(before, after string) bool {
 // checkString checks a string literal. Strings with spaces are prose. In others,
 // which are values, a kind is either all lowercase or in PascalCase.
 func checkString(value string) []string {
-	if slices.Contains(resultTypes, value) {
+	if slices.Contains(resultNames, value) {
 		return nil
-	}
-	if match := commandDescription.FindStringSubmatch(value); match != nil && match[1] != "resources" {
-		if want, ok := canonicalNames(slices.Concat(kinds, abbreviations, commandKinds))[strings.ToLower(match[1])]; !ok || match[1] != want {
-			return []string{fmt.Sprintf("%q: end the description with the plural of the kind", value)}
-		}
 	}
 	if strings.ContainsAny(value, " \n") {
 		return checkProse(value)
@@ -201,6 +194,20 @@ func checkString(value string) []string {
 		}
 	}
 	return problems
+}
+
+// checkHardCoded checks that a string literal is not a name that pkg/kinds defines.
+func checkHardCoded(value string) []string {
+	if use, ok := hardCoded[value]; ok {
+		return []string{fmt.Sprintf("%q: use %s from pkg/kinds", value, use)}
+	}
+	return nil
+}
+
+// mayHardCode reports whether the names may be written as strings in a Go file:
+// in the package that defines them, and in tests, which spell out what they expect.
+func mayHardCode(path string) bool {
+	return strings.HasSuffix(path, "_test.go") || filepath.ToSlash(filepath.Dir(path)) == "pkg/kinds"
 }
 
 func checkGo(path string, source []byte) ([]string, error) {
@@ -231,6 +238,9 @@ func checkGo(path string, source []byte) ([]string, error) {
 			if node.Kind == token.STRING {
 				if value, err := strconv.Unquote(node.Value); err == nil {
 					report(node.Pos(), checkString(value))
+					if !mayHardCode(path) {
+						report(node.Pos(), checkHardCoded(value))
+					}
 				}
 			}
 		}
@@ -405,12 +415,10 @@ func TestCheckString(t *testing.T) {
 		"daemonsets":                true,
 		"test-clusterrole1":         true,
 		"cm,configmaps":             true,
-		"Gets unused Services":      true,
 		"Gets unused resources":     true,
 		"ConfigMap is not in use":   true,
 		"daemonSets":                false,
 		"test-clusterRole1":         false,
-		"Gets unused services":      false,
 		"Gets unused role bindings": false,
 		"failed to list pods: %w":   false,
 	} {
@@ -428,6 +436,9 @@ func TestCheckFile(t *testing.T) {
 	}{
 		{"a.go", "package a\n\n// Finds configmaps.\nvar configmap = \"daemon set\"\n", 3},
 		{"a.go", "package a\n\n//go:embed exceptions/configmaps/configmaps.json\nvar configMap = b.GetConfigmap\n", 0},
+		{"a.go", "package a\n\nvar a = []string{\"ConfigMap\", \"Pvc\", \"PVC\", \"role\", \"Gets unused Jobs\"}\n", 5},
+		{"a_test.go", "package a\n\nvar a = \"ConfigMap\"\n", 0},
+		{"pkg/kinds/kinds.go", "package kinds\n\nvar a = \"ConfigMap\"\n", 0},
 		{"a.md", "Daemonset\n```sh\nkor daemonset x\n```\npods\n", 2},
 		{"a.yaml", "configmap: x # the configmap\n", 1},
 		{"a.tpl", "{{/*\nthe service account\n*/}}\nservice account\n", 1},

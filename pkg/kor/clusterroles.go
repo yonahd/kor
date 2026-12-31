@@ -16,6 +16,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/clusterroles/clusterroles.json
@@ -45,7 +46,7 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 
 	for _, rb := range roleBindingsAllNamespaces {
 		usedClusterRoles[rb.RoleRef.Name] = true
-		if rb.RoleRef.Kind == "ClusterRole" {
+		if rb.RoleRef.Kind == string(kinds.ClusterRole) {
 			usedClusterRoles[rb.RoleRef.Name] = true
 		}
 	}
@@ -172,5 +173,5 @@ func processClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Opt
 }
 
 func GetUnusedClusterRoles(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedClusterScoped("ClusterRole", processClusterRoles, filterOpts, clientset, outputFormat, opts)
+	return getUnusedClusterScoped(kinds.ClusterRole, processClusterRoles, filterOpts, clientset, outputFormat, opts)
 }

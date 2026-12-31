@@ -13,6 +13,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/rolebindings/rolebindings.json
@@ -55,11 +56,11 @@ func isUsingValidServiceAccount(ctx context.Context, clientset kubernetes.Interf
 }
 
 func validateRoleReference(rb v1.RoleBinding, roleNames, clusterRoleNames sets.Set[string]) *ResourceInfo {
-	if rb.RoleRef.Kind == "Role" && !roleNames.Has(rb.RoleRef.Name) {
+	if rb.RoleRef.Kind == string(kinds.Role) && !roleNames.Has(rb.RoleRef.Name) {
 		return &ResourceInfo{Name: rb.Name, Reason: "RoleBinding references a non-existing Role"}
 	}
 
-	if rb.RoleRef.Kind == "ClusterRole" && !clusterRoleNames.Has(rb.RoleRef.Name) {
+	if rb.RoleRef.Kind == string(kinds.ClusterRole) && !clusterRoleNames.Has(rb.RoleRef.Name) {
 		return &ResourceInfo{Name: rb.Name, Reason: "RoleBinding references a non-existing ClusterRole"}
 	}
 
@@ -98,7 +99,7 @@ func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace stri
 			return "RoleBinding has no subjects", true, nil
 		}
 
-		serviceAccountSubjects := filterSubjects(rb.Subjects, "ServiceAccount")
+		serviceAccountSubjects := filterSubjects(rb.Subjects, string(kinds.ServiceAccount))
 
 		// If other kinds (Users/Groups) are used, we assume they exists for now
 		if len(serviceAccountSubjects) != len(rb.Subjects) {
@@ -113,7 +114,7 @@ func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace stri
 		return nil, err
 	}
 
-	return deleteUnused("RoleBinding", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.RoleBinding, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedRoleBindings(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
@@ -125,5 +126,5 @@ func GetUnusedRoleBindings(filterOpts *filters.Options, clientset kubernetes.Int
 	scan := func(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 		return processNamespaceRoleBindings(clientset, namespace, clusterRoleNames, filterOpts, opts)
 	}
-	return getUnusedNamespaced("RoleBinding", scan, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.RoleBinding, scan, filterOpts, clientset, outputFormat, opts)
 }

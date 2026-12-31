@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"runtime"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 func createTestMultiResources(t *testing.T) *fake.Clientset {
@@ -73,15 +75,15 @@ func TestRetrieveNamespaceDiff(t *testing.T) {
 		t.Fatalf("Expected 3 diffs, got %d", len(namespaceDiff))
 	}
 
-	if namespaceDiff[0].resourceType != "ConfigMap" && namespaceDiff[0].diff[0].Name != "configmap-1" {
+	if namespaceDiff[0].kind != kinds.ConfigMap && namespaceDiff[0].diff[0].Name != "configmap-1" {
 		t.Fatalf("Expected configmap-1, got %s", namespaceDiff[0].diff[0].Name)
 	}
 
-	if namespaceDiff[1].resourceType != "Pdb" && namespaceDiff[1].diff != nil {
+	if namespaceDiff[1].kind != kinds.PodDisruptionBudget && namespaceDiff[1].diff != nil {
 		t.Fatalf("Expected nil, got %s", namespaceDiff[1].diff[0].Name)
 	}
 
-	if namespaceDiff[2].resourceType != "Deployment" && namespaceDiff[2].diff[0].Name != "test-deployment1" {
+	if namespaceDiff[2].kind != kinds.Deployment && namespaceDiff[2].diff[0].Name != "test-deployment1" {
 		t.Fatalf("Expected test-deployment1, got %s", namespaceDiff[2].diff[0].Name)
 	}
 
@@ -326,17 +328,17 @@ func TestRetrieveNoNamespaceDiff(t *testing.T) {
 		t.Fatalf("Expected 3 non-namespaced diffs, got %d", len(noNamespaceDiff))
 	}
 
-	var resourceTypes []string
+	var foundKinds []kinds.Kind
 	for _, diff := range noNamespaceDiff {
-		resourceTypes = append(resourceTypes, diff.resourceType)
+		foundKinds = append(foundKinds, diff.kind)
 		if len(diff.diff) == 0 {
-			t.Errorf("Expected non-empty diff for %s", diff.resourceType)
+			t.Errorf("Expected non-empty diff for %s", diff.kind)
 		}
 	}
 
-	for _, expected := range []string{"Pv", "ClusterRole", "Crd"} {
-		if !contains(resourceTypes, expected) {
-			t.Errorf("Expected diff of type %s, got %v", expected, resourceTypes)
+	for _, expected := range []kinds.Kind{kinds.PersistentVolume, kinds.ClusterRole, kinds.CustomResourceDefinition} {
+		if !slices.Contains(foundKinds, expected) {
+			t.Errorf("Expected diff of type %s, got %v", expected, foundKinds)
 		}
 	}
 }
@@ -431,7 +433,7 @@ func TestRetrieveResourceDiffsImprovesSpeedWithParallelism(t *testing.T) {
 
 	diffRetriever := func(resource string) ResourceDiff {
 		time.Sleep(40 * time.Millisecond)
-		return ResourceDiff{resourceType: resource}
+		return ResourceDiff{kind: kinds.Kind(resource)}
 	}
 
 	start := time.Now()
@@ -612,18 +614,16 @@ func TestGetUnusedMultiNeverMutatesDisplayNames(t *testing.T) {
 	}
 }
 
-func TestDeleteResourceType(t *testing.T) {
-	for result, want := range map[string]string{
-		"Pv": "PV", "Pvc": "PVC", "Pdb": "PDB", "Hpa": "HPA",
-		"ConfigMap": "ConfigMap", "ClusterRoleBinding": "ClusterRoleBinding",
-	} {
-		if got, ok := deleteResourceType(context.Background(), result); !ok || got != want {
-			t.Errorf("deleteResourceType(%q) = %q, %v, want %q, true", result, got, ok, want)
+func TestCanDelete(t *testing.T) {
+	for _, kind := range []kinds.Kind{kinds.PersistentVolume, kinds.PersistentVolumeClaim, kinds.ConfigMap, kinds.ClusterRoleBinding} {
+		if !canDelete(context.Background(), kind) {
+			t.Errorf("Expected %s to be deletable", kind)
 		}
 	}
-	// no delete flow
-	if got, ok := deleteResourceType(context.Background(), "Crd"); ok {
-		t.Errorf("deleteResourceType(\"Crd\") = %q, true, want false", got)
+	for _, kind := range []kinds.Kind{kinds.CustomResourceDefinition, kinds.Node} { // no delete flow
+		if canDelete(context.Background(), kind) {
+			t.Errorf("Expected %s not to be deletable", kind)
+		}
 	}
 }
 

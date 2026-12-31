@@ -15,6 +15,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 var exceptionSecretTypes = []string{
@@ -238,7 +239,7 @@ func processNamespaceSecret(clientset kubernetes.Interface, namespace string, pv
 	diff := unreferenced(usedSecrets, secretNames, "Secret is not used in any Pod, container, or Ingress")
 	diff = append(diff, unusedSecretNames...)
 
-	return deleteUnused("Secret", diff, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.Secret, diff, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedSecrets(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
@@ -250,5 +251,5 @@ func GetUnusedSecrets(filterOpts *filters.Options, clientset kubernetes.Interfac
 	scan := func(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 		return processNamespaceSecret(clientset, namespace, pvSecrets[namespace], filterOpts, opts)
 	}
-	return getUnusedNamespaced("Secret", scan, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.Secret, scan, filterOpts, clientset, outputFormat, opts)
 }

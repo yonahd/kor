@@ -11,6 +11,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 const (
@@ -141,9 +142,9 @@ func processNamespaceNetworkPolicies(clientset kubernetes.Interface, namespace s
 		return nil, err
 	}
 
-	return deleteUnused("NetworkPolicy", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.NetworkPolicy, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedNetworkPolicies(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("NetworkPolicy", processNamespaceNetworkPolicies, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.NetworkPolicy, processNamespaceNetworkPolicies, filterOpts, clientset, outputFormat, opts)
 }

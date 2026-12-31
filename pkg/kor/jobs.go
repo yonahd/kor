@@ -11,6 +11,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/jobs/jobs.json
@@ -51,9 +52,9 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	return deleteUnused("Job", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.Job, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedJobs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Job", processNamespaceJobs, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.Job, processNamespaceJobs, filterOpts, clientset, outputFormat, opts)
 }

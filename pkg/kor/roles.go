@@ -12,6 +12,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/roles/roles.json
@@ -83,9 +84,9 @@ func processNamespaceRoles(clientset kubernetes.Interface, namespace string, fil
 	diff := unreferenced(usedRoles, roleInfos, "Role is not in use")
 	diff = append(diff, unusedRoleNames...)
 
-	return deleteUnused("Role", diff, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.Role, diff, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedRoles(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Role", processNamespaceRoles, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.Role, processNamespaceRoles, filterOpts, clientset, outputFormat, opts)
 }

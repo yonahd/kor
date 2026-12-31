@@ -9,6 +9,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/services/services.json
@@ -109,9 +110,9 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 		endpointsWithoutSubsets = append(endpointsWithoutSubsets, status)
 	}
 
-	return deleteUnused("Service", endpointsWithoutSubsets, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.Service, endpointsWithoutSubsets, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedServices(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespacedOmitEmpty("Service", processNamespaceServices, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespacedOmitEmpty(kinds.Service, processNamespaceServices, filterOpts, clientset, outputFormat, opts)
 }

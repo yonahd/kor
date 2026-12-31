@@ -14,6 +14,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/storageclasses/storageclasses.json
@@ -84,5 +85,5 @@ func processStorageClasses(clientset kubernetes.Interface, filterOpts *filters.O
 }
 
 func GetUnusedStorageClasses(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedClusterScoped("StorageClass", processStorageClasses, filterOpts, clientset, outputFormat, opts)
+	return getUnusedClusterScoped(kinds.StorageClass, processStorageClasses, filterOpts, clientset, outputFormat, opts)
 }

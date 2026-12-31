@@ -14,6 +14,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/serviceaccounts/serviceaccounts.json
@@ -36,7 +37,7 @@ func retrieveBoundServiceAccounts(ctx context.Context, clientset kubernetes.Inte
 	serviceAccounts := make(map[string][]string)
 	addSubjects := func(subjects []rbacv1.Subject, bindingNamespace string) {
 		for _, subject := range subjects {
-			if subject.Kind != "ServiceAccount" {
+			if subject.Kind != string(kinds.ServiceAccount) {
 				continue
 			}
 			// A subject without a namespace refers to the namespace of the RoleBinding
@@ -137,7 +138,7 @@ func processNamespaceServiceAccounts(clientset kubernetes.Interface, namespace s
 	unusedServiceAccounts := unreferenced(usedServiceAccounts, serviceAccountNames, "ServiceAccount is not in use")
 	unusedServiceAccounts = append(unusedServiceAccounts, unusedServiceAccountNames...)
 
-	return deleteUnused("ServiceAccount", unusedServiceAccounts, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.ServiceAccount, unusedServiceAccounts, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedServiceAccounts(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
@@ -148,5 +149,5 @@ func GetUnusedServiceAccounts(filterOpts *filters.Options, clientset kubernetes.
 	scan := func(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 		return processNamespaceServiceAccounts(clientset, namespace, boundServiceAccounts[namespace], filterOpts, opts)
 	}
-	return getUnusedNamespaced("ServiceAccount", scan, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.ServiceAccount, scan, filterOpts, clientset, outputFormat, opts)
 }

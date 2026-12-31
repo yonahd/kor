@@ -15,6 +15,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 func processNodes(clientset kubernetes.Interface, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
@@ -37,7 +38,7 @@ func processNodes(clientset kubernetes.Interface, filterOpts *filters.Options, o
 			continue
 		}
 		if slices.ContainsFunc(pod.OwnerReferences, func(owner metav1.OwnerReference) bool {
-			return owner.Kind == "DaemonSet" && strings.HasPrefix(owner.APIVersion, "apps/")
+			return owner.Kind == string(kinds.DaemonSet) && strings.HasPrefix(owner.APIVersion, "apps/")
 		}) {
 			continue
 		}
@@ -100,6 +101,6 @@ func GetUnusedNodes(filterOpts *filters.Options, clientset kubernetes.Interface,
 		fmt.Fprintln(os.Stderr, "Deleting Node is not supported, leaving the entries as reported")
 	}
 	resources := make(map[string]map[string][]ResourceInfo)
-	groupResources(resources, "Node", "", diff, opts)
+	groupResources(resources, kinds.Node, "", diff, opts)
 	return renderResources(resources, outputFormat, opts)
 }

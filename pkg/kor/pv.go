@@ -8,6 +8,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 func processPVs(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
@@ -22,5 +23,5 @@ func processPVs(clientset kubernetes.Interface, filterOpts *filters.Options) ([]
 }
 
 func GetUnusedPVs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedClusterScoped("Pv", processPVs, filterOpts, clientset, outputFormat, opts)
+	return getUnusedClusterScoped(kinds.PersistentVolume, processPVs, filterOpts, clientset, outputFormat, opts)
 }

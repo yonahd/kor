@@ -13,6 +13,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/priorityclasses/priorityclasses.json
@@ -64,5 +65,5 @@ func processPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.
 }
 
 func GetUnusedPriorityClasses(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedClusterScoped("PriorityClass", processPriorityClasses, filterOpts, clientset, outputFormat, opts)
+	return getUnusedClusterScoped(kinds.PriorityClass, processPriorityClasses, filterOpts, clientset, outputFormat, opts)
 }

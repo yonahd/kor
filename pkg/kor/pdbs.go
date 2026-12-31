@@ -12,6 +12,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/pdbs/pdbs.json
@@ -58,7 +59,7 @@ func processNamespacePDBs(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	return deleteUnused("Pdb", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.PodDisruptionBudget, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func validateRunningPods(ctx context.Context, clientset kubernetes.Interface, namespace string) (bool, error) {
@@ -128,5 +129,5 @@ func validateMatchingWorkloads(ctx context.Context, clientset kubernetes.Interfa
 }
 
 func GetUnusedPDBs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Pdb", processNamespacePDBs, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.PodDisruptionBudget, processNamespacePDBs, filterOpts, clientset, outputFormat, opts)
 }

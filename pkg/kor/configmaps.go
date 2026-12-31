@@ -10,6 +10,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/configmaps/configmaps.json
@@ -125,9 +126,9 @@ func processNamespaceConfigMaps(clientset kubernetes.Interface, namespace string
 	diff := unreferenced(usedConfigMaps, configMapNames, "ConfigMap is not used in any Pod or container")
 	diff = append(diff, unusedConfigMapNames...)
 
-	return deleteUnused("ConfigMap", diff, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.ConfigMap, diff, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedConfigMaps(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("ConfigMap", processNamespaceConfigMaps, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.ConfigMap, processNamespaceConfigMaps, filterOpts, clientset, outputFormat, opts)
 }

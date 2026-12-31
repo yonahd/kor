@@ -12,6 +12,7 @@ import (
 	"github.com/jarcoal/httpmock"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 func TestGetTableRow(t *testing.T) {
@@ -138,20 +139,15 @@ func TestFormatOutputForResourceEmpty(t *testing.T) {
 	}
 }
 
-func TestPluralResourceType(t *testing.T) {
-	for resourceType, expected := range map[string]string{
-		"ConfigMap":     "ConfigMaps",
-		"Ingress":       "Ingresses",
-		"NetworkPolicy": "NetworkPolicies",
-		"StorageClass":  "StorageClasses",
-		"Crd":           "CRDs",
-		"Hpa":           "HPAs",
-		"Pdb":           "PDBs",
-		"Pv":            "PVs",
-		"Pvc":           "PVCs",
+func TestFormatOutputForResourceHeadings(t *testing.T) {
+	for resource, expected := range map[string]string{
+		"ConfigMap": "Unused ConfigMaps:",
+		"Pvc":       "Unused PVCs:",
+		"Gateway":   "Unused Gateways:",
 	} {
-		if got := pluralResourceType(resourceType); got != expected {
-			t.Errorf("Expected the plural of %s to be %s, got %s", resourceType, expected, got)
+		output := formatOutputForResource(resource, map[string][]ResourceInfo{"ns1": {{Name: "a"}}}, common.Opts{GroupBy: "resource"})
+		if !strings.Contains(output, expected) {
+			t.Errorf("Expected output to contain %q, got %s", expected, output)
 		}
 	}
 }
@@ -159,8 +155,8 @@ func TestPluralResourceType(t *testing.T) {
 func TestFormatOutputAll(t *testing.T) {
 	allDiffs := []ResourceDiff{
 		{
-			resourceType: "ConfigMap",
-			diff:         []ResourceInfo{{Name: "configmap-1", Reason: "unused"}},
+			kind: kinds.ConfigMap,
+			diff: []ResourceInfo{{Name: "configmap-1", Reason: "unused"}},
 		},
 	}
 

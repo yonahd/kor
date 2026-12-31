@@ -7,6 +7,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 func processNamespaceReplicaSets(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
@@ -24,9 +25,9 @@ func processNamespaceReplicaSets(clientset kubernetes.Interface, namespace strin
 		return nil, err
 	}
 
-	return deleteUnused("ReplicaSet", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.ReplicaSet, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedReplicaSets(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("ReplicaSet", processNamespaceReplicaSets, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.ReplicaSet, processNamespaceReplicaSets, filterOpts, clientset, outputFormat, opts)
 }

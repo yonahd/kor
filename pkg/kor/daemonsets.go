@@ -9,6 +9,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/daemonsets/daemonsets.json
@@ -32,9 +33,9 @@ func processNamespaceDaemonSets(clientset kubernetes.Interface, namespace string
 		return nil, err
 	}
 
-	return deleteUnused("DaemonSet", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.DaemonSet, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedDaemonSets(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("DaemonSet", processNamespaceDaemonSets, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.DaemonSet, processNamespaceDaemonSets, filterOpts, clientset, outputFormat, opts)
 }
