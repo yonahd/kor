@@ -96,14 +96,14 @@ func retrieveUsedSecret(ctx context.Context, clientset kubernetes.Interface, nam
 	var pullSecrets []string
 	var initContainerEnvSecrets []string
 
-	// Retrieve pods in the specified namespace
-	pods, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
+	// Retrieve pods in the specified namespace, and the pod templates of its CronJobs
+	pods, err := listPodsAndCronJobPods(ctx, clientset, namespace)
 	if err != nil {
 		return nil, nil, nil, nil, nil, nil, err
 	}
 
 	// Extract volume and environment information from pods
-	for _, pod := range pods.Items {
+	for _, pod := range pods {
 		for _, container := range pod.Spec.Containers {
 			for _, env := range container.Env {
 				if env.ValueFrom != nil && env.ValueFrom.SecretKeyRef != nil {
