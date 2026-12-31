@@ -127,11 +127,11 @@ func createTestCRDs(t *testing.T) (*apiextensionsfake.Clientset, *dynamicfake.Fa
 	return apiExtClient, dynamicClient
 }
 
-func TestProcessCrds(t *testing.T) {
+func TestProcessCRDs(t *testing.T) {
 	apiExtClient, dynamicClient := createTestCRDs(t)
 
 	filterOpts := &filters.Options{}
-	unusedCRDs, err := processCrds(apiExtClient, dynamicClient, filterOpts)
+	unusedCRDs, err := processCRDs(apiExtClient, dynamicClient, filterOpts)
 	if err != nil {
 		t.Fatalf("Error processing CRDs: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestProcessCrds(t *testing.T) {
 	}
 }
 
-func TestProcessCrdsInstancesCannotBeListed(t *testing.T) {
+func TestProcessCRDsInstancesCannotBeListed(t *testing.T) {
 	forbidden := apierrors.NewForbidden(schema.GroupResource{Group: "example.com"}, "", errors.New("not allowed"))
 	notFound := apierrors.NewNotFound(schema.GroupResource{Group: "example.com"}, "")
 	tests := []struct {
@@ -185,7 +185,7 @@ func TestProcessCrdsInstancesCannotBeListed(t *testing.T) {
 				return ok, nil, err
 			})
 
-			unusedCRDs, err := processCrds(apiExtClient, dynamicClient, &filters.Options{})
+			unusedCRDs, err := processCRDs(apiExtClient, dynamicClient, &filters.Options{})
 			if err != nil {
 				t.Fatalf("Error processing CRDs: %v", err)
 			}
@@ -196,7 +196,7 @@ func TestProcessCrdsInstancesCannotBeListed(t *testing.T) {
 	}
 }
 
-func TestGetUnusedCrdsAppliesFilters(t *testing.T) {
+func TestGetUnusedCRDsAppliesFilters(t *testing.T) {
 	apiExtClient, dynamicClient := createTestCRDs(t)
 	for name, team := range map[string]string{"testresources.example.com": "a", "multiresources.example.com": "b"} {
 		crd, err := apiExtClient.ApiextensionsV1().CustomResourceDefinitions().Get(context.Background(), name, metav1.GetOptions{})
@@ -210,9 +210,9 @@ func TestGetUnusedCrdsAppliesFilters(t *testing.T) {
 	}
 
 	unused := func(includeLabels string) []string {
-		output, err := GetUnusedCrds(&filters.Options{IncludeLabels: includeLabels}, apiExtClient, dynamicClient, "json", common.Opts{GroupBy: "namespace"})
+		output, err := GetUnusedCRDs(&filters.Options{IncludeLabels: includeLabels}, apiExtClient, dynamicClient, "json", common.Opts{GroupBy: "namespace"})
 		if err != nil {
-			t.Fatalf("Error calling GetUnusedCrds: %v", err)
+			t.Fatalf("Error calling GetUnusedCRDs: %v", err)
 		}
 		var actual map[string]map[string][]string
 		if err := json.Unmarshal([]byte(output), &actual); err != nil {
@@ -252,13 +252,13 @@ func init() {
 	}
 }
 
-func TestGetUnusedCrds(t *testing.T) {
+func TestGetUnusedCRDs(t *testing.T) {
 	apiExtClient, dynamicClient := createTestCRDs(t)
 
 	opts := common.Opts{GroupBy: "namespace"}
-	output, err := GetUnusedCrds(&filters.Options{}, apiExtClient, dynamicClient, "json", opts)
+	output, err := GetUnusedCRDs(&filters.Options{}, apiExtClient, dynamicClient, "json", opts)
 	if err != nil {
-		t.Fatalf("Error calling GetUnusedCrds: %v", err)
+		t.Fatalf("Error calling GetUnusedCRDs: %v", err)
 	}
 
 	var actual map[string]map[string][]string
@@ -279,19 +279,16 @@ func TestGetUnusedCrds(t *testing.T) {
 	}
 }
 
-func TestGetUnusedCrdsGroupByResource(t *testing.T) {
+func TestGetUnusedCRDsGroupByResource(t *testing.T) {
 	apiExtClient, dynamicClient := createTestCRDs(t)
-	ResourceKindList = map[string]ResourceKind{
-		"crd": {Plural: "crds"},
-	}
 
 	opts := common.Opts{GroupBy: "resource"}
-	output, err := GetUnusedCrds(&filters.Options{}, apiExtClient, dynamicClient, "table", opts)
+	output, err := GetUnusedCRDs(&filters.Options{}, apiExtClient, dynamicClient, "table", opts)
 	if err != nil {
-		t.Fatalf("Error calling GetUnusedCrds: %v", err)
+		t.Fatalf("Error calling GetUnusedCRDs: %v", err)
 	}
 
-	for _, expected := range []string{"Unused crds", "testresources.example.com", "multiresources.example.com"} {
+	for _, expected := range []string{"Unused CRDs", "testresources.example.com", "multiresources.example.com"} {
 		if !strings.Contains(output, expected) {
 			t.Errorf("Expected output to contain %q, got %s", expected, output)
 		}

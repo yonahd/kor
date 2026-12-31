@@ -9,52 +9,53 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
-func retrieveUsedPvcs(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
+func retrieveUsedPVCs(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
 	pods, err := listPodsAndCronJobPods(ctx, clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
-	var usedPvcs []string
+	var usedPVCs []string
 	// Iterate through each Pod and check for PVC usage
 	for _, pod := range pods {
 		for _, volume := range pod.Spec.Volumes {
 			if volume.PersistentVolumeClaim != nil {
-				usedPvcs = append(usedPvcs, volume.PersistentVolumeClaim.ClaimName)
+				usedPVCs = append(usedPVCs, volume.PersistentVolumeClaim.ClaimName)
 			}
 			// Include ephemeral PVC
 			if volume.Ephemeral != nil && volume.Ephemeral.VolumeClaimTemplate != nil {
 				// https://kubernetes.io/docs/concepts/storage/ephemeral-volumes/#persistentvolumeclaim-naming
-				usedPvcs = append(usedPvcs, pod.GetObjectMeta().GetName()+"-"+volume.Name)
+				usedPVCs = append(usedPVCs, pod.GetObjectMeta().GetName()+"-"+volume.Name)
 			}
 		}
 	}
-	return usedPvcs, nil
+	return usedPVCs, nil
 }
 
-func processNamespacePvcs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespacePVCs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 	pvcs, err := clientset.CoreV1().PersistentVolumeClaims(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	pvcNames, unusedPvcNames, err := splitCandidates(pvcs.Items, commonChecks{filterOpts: filterOpts})
+	pvcNames, unusedPVCNames, err := splitCandidates(pvcs.Items, commonChecks{filterOpts: filterOpts})
 	if err != nil {
 		return nil, err
 	}
 
-	usedPvcs, err := retrieveUsedPvcs(filterOpts.RequestContext(), clientset, namespace)
+	usedPVCs, err := retrieveUsedPVCs(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
 
-	diff := unreferenced(usedPvcs, pvcNames, "PVC is not in use")
-	diff = append(diff, unusedPvcNames...)
+	diff := unreferenced(usedPVCs, pvcNames, "PVC is not in use")
+	diff = append(diff, unusedPVCNames...)
 
-	return deleteUnused("Pvc", diff, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.PersistentVolumeClaim, diff, clientset, namespace, filterOpts, opts), nil
 }
 
-func GetUnusedPvcs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Pvc", processNamespacePvcs, filterOpts, clientset, outputFormat, opts)
+func GetUnusedPVCs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+	return getUnusedNamespaced(kinds.PersistentVolumeClaim, processNamespacePVCs, filterOpts, clientset, outputFormat, opts)
 }

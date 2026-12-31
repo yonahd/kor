@@ -13,6 +13,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/priorityclasses/priorityclasses.json
@@ -47,7 +48,7 @@ func processPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.
 		return nil, err
 	}
 
-	// Skip global default PriorityClasses as they are used by pods without explicit priority class
+	// Skip global default PriorityClasses as they are used by Pods without explicit PriorityClass
 	items := slices.DeleteFunc(pcs.Items, func(pc schedulingv1.PriorityClass) bool { return pc.GlobalDefault })
 
 	priorityClassNames, unusedPriorityClasses, err := splitCandidates(items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionPriorityClasses})
@@ -64,5 +65,5 @@ func processPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.
 }
 
 func GetUnusedPriorityClasses(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedClusterScoped("PriorityClass", processPriorityClasses, filterOpts, clientset, outputFormat, opts)
+	return getUnusedClusterScoped(kinds.PriorityClass, processPriorityClasses, filterOpts, clientset, outputFormat, opts)
 }

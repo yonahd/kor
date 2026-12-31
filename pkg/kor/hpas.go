@@ -11,6 +11,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 func getDeploymentNames(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
@@ -37,13 +38,13 @@ func getStatefulSetNames(ctx context.Context, clientset kubernetes.Interface, na
 	return names, nil
 }
 
-func processNamespaceHpas(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespaceHPAs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 	deploymentNames, err := getDeploymentNames(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
 
-	statefulsetNames, err := getStatefulSetNames(filterOpts.RequestContext(), clientset, namespace)
+	statefulSetNames, err := getStatefulSetNames(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
@@ -55,10 +56,10 @@ func processNamespaceHpas(clientset kubernetes.Interface, namespace string, filt
 
 	unused, err := findUnused(hpas.Items, commonChecks{filterOpts: filterOpts}, func(hpa *autoscalingv2.HorizontalPodAutoscaler) (string, bool, error) {
 		switch hpa.Spec.ScaleTargetRef.Kind {
-		case "Deployment":
+		case string(kinds.Deployment):
 			return "Scale target Deployment does not exist", !slices.Contains(deploymentNames, hpa.Spec.ScaleTargetRef.Name), nil
-		case "StatefulSet":
-			return "Scale target StatefulSet does not exist", !slices.Contains(statefulsetNames, hpa.Spec.ScaleTargetRef.Name), nil
+		case string(kinds.StatefulSet):
+			return "Scale target StatefulSet does not exist", !slices.Contains(statefulSetNames, hpa.Spec.ScaleTargetRef.Name), nil
 		default:
 			return "", false, nil
 		}
@@ -67,9 +68,9 @@ func processNamespaceHpas(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	return deleteUnused("Hpa", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.HorizontalPodAutoscaler, unused, clientset, namespace, filterOpts, opts), nil
 }
 
-func GetUnusedHpas(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Hpa", processNamespaceHpas, filterOpts, clientset, outputFormat, opts)
+func GetUnusedHPAs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+	return getUnusedNamespaced(kinds.HorizontalPodAutoscaler, processNamespaceHPAs, filterOpts, clientset, outputFormat, opts)
 }

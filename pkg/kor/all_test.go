@@ -20,7 +20,7 @@ import (
 func createTestNonNamespacedResources(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset(createTestReadyNode("test-node"))
 
-	pv := CreateTestPv("test-pv", "Available", AppLabels, "test-sc1")
+	pv := CreateTestPV("test-pv", "Available", AppLabels, "test-sc1")
 	_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PV: %v", err)
@@ -129,7 +129,7 @@ func TestGetUnusedAllNamespacedTableGroupByResource(t *testing.T) {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
 
-	for _, expected := range []string{"Unused configmaps", "configmap-1"} {
+	for _, expected := range []string{"Unused ConfigMaps", "configmap-1"} {
 		if !strings.Contains(output, expected) {
 			t.Errorf("Expected output to contain %q, got %s", expected, output)
 		}
@@ -284,7 +284,7 @@ func createTestAllClientset(t *testing.T) *fake.Clientset {
 		t.Fatalf("Error creating fake Node: %v", err)
 	}
 
-	_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("test-pv", "Available", AppLabels, "test-sc1"), metav1.CreateOptions{})
+	_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPV("test-pv", "Available", AppLabels, "test-sc1"), metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PV: %v", err)
 	}
@@ -425,7 +425,7 @@ func TestSetNamespacedFlagState(t *testing.T) {
 func TestGetUnusedAllNamespacedReportsPendingDeletionOnce(t *testing.T) {
 	clientset := createLonelyTestNamespace(t)
 
-	configMap := CreateTestConfigmap(testNamespace, "stuck-configmap", AppLabels)
+	configMap := CreateTestConfigMap(testNamespace, "stuck-configmap", AppLabels)
 	configMap.Finalizers = []string{"example.com/finalizer"}
 	configMap.DeletionTimestamp = &metav1.Time{Time: time.Now()}
 	if _, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configMap, metav1.CreateOptions{}); err != nil {

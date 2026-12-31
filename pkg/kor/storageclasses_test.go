@@ -27,7 +27,7 @@ func createTestStorageClass(t *testing.T) *fake.Clientset {
 }
 
 func TestRetrieveUsedStorageClassesFromPVCs(t *testing.T) {
-	clientset := createTestPvcs(t)
+	clientset := createTestPVCs(t)
 	usedStorageClasses, err := retrieveUsedStorageClasses(context.Background(), clientset)
 
 	if err != nil {
@@ -40,7 +40,7 @@ func TestRetrieveUsedStorageClassesFromPVCs(t *testing.T) {
 }
 
 func TestRetrieveUsedStorageClassesFromPVs(t *testing.T) {
-	clientset := createTestPvs(t)
+	clientset := createTestPVs(t)
 	usedStorageClasses, err := retrieveUsedStorageClasses(context.Background(), clientset)
 
 	if err != nil {
@@ -104,7 +104,7 @@ func TestGetUnusedStorageClassesStructured(t *testing.T) {
 func TestFilterOwnerReferencedStorageClasses(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	// Create two storage classes - one owned by another resource, one standalone
+	// Create two StorageClasses - one owned by another resource, one standalone
 	// StorageClass owned by another resource
 	ownedSC := CreateTestStorageClass("owned-sc", "kor.com")
 	// Add owner reference to another resource

@@ -20,17 +20,17 @@ import (
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-func createScanTestConfigmap(name string, labels map[string]string, owned, pendingDeletion bool) corev1.ConfigMap {
-	configmap := CreateTestConfigmap(testNamespace, name, labels)
+func createScanTestConfigMap(name string, labels map[string]string, owned, pendingDeletion bool) corev1.ConfigMap {
+	configMap := CreateTestConfigMap(testNamespace, name, labels)
 	if owned {
-		configmap.OwnerReferences = []metav1.OwnerReference{{Kind: "Deployment", Name: "owner"}}
+		configMap.OwnerReferences = []metav1.OwnerReference{{Kind: "Deployment", Name: "owner"}}
 	}
 	if pendingDeletion {
 		now := metav1.Now()
-		configmap.Finalizers = []string{"example.com/finalizer"}
-		configmap.DeletionTimestamp = &now
+		configMap.Finalizers = []string{"example.com/finalizer"}
+		configMap.DeletionTimestamp = &now
 	}
-	return *configmap
+	return *configMap
 }
 
 func TestFindUnusedCommonChecks(t *testing.T) {
@@ -40,29 +40,29 @@ func TestFindUnusedCommonChecks(t *testing.T) {
 
 	cases := []struct {
 		name       string
-		configmap  corev1.ConfigMap
+		configMap  corev1.ConfigMap
 		checks     commonChecks
 		wantReason string // empty if the resource must not be reported
 	}{
-		{"plain", createScanTestConfigmap("cm", nil, false, false), commonChecks{filterOpts: &filters.Options{}}, usageReason},
-		{"marked as used", createScanTestConfigmap("cm", UsedLabels, false, true), commonChecks{filterOpts: &filters.Options{}}, ""},
-		{"marked as unused", createScanTestConfigmap("cm", UnusedLabels, false, false), commonChecks{filterOpts: &filters.Options{}}, unusedLabelReason},
-		{"pending deletion wins over the label", createScanTestConfigmap("cm", UnusedLabels, false, true), commonChecks{filterOpts: &filters.Options{}}, pendingDeletionReason},
-		{"owned", createScanTestConfigmap("cm", nil, true, false), commonChecks{filterOpts: &filters.Options{}}, usageReason},
-		{"owned and ignored", createScanTestConfigmap("cm", nil, true, false), commonChecks{filterOpts: ignoreOwned}, ""},
-		{"owned, marked and ignored", createScanTestConfigmap("cm", UnusedLabels, true, false), commonChecks{filterOpts: ignoreOwned}, ""},
-		{"owned, pending deletion and ignored", createScanTestConfigmap("cm", nil, true, true), commonChecks{filterOpts: ignoreOwned}, ""},
-		{"exception", createScanTestConfigmap("excepted", nil, false, false), commonChecks{filterOpts: &filters.Options{}, exceptions: exceptions}, ""},
-		{"exception marked as unused", createScanTestConfigmap("excepted", UnusedLabels, false, false), commonChecks{filterOpts: &filters.Options{}, exceptions: exceptions}, unusedLabelReason},
-		{"exceptionsFirst skips marked", createScanTestConfigmap("excepted", UnusedLabels, false, false), commonChecks{filterOpts: &filters.Options{}, exceptions: exceptions, exceptionsFirst: true}, ""},
-		{"exceptionsFirst skips pending deletion", createScanTestConfigmap("excepted", nil, false, true), commonChecks{filterOpts: &filters.Options{}, exceptions: exceptions, exceptionsFirst: true}, ""},
-		{"ignoreFinalizers checks usage of pending deletion", createScanTestConfigmap("cm", nil, false, true), commonChecks{filterOpts: &filters.Options{}, ignoreFinalizers: true}, usageReason},
-		{"ignoreFinalizers still reports marked", createScanTestConfigmap("cm", UnusedLabels, false, true), commonChecks{filterOpts: &filters.Options{}, ignoreFinalizers: true}, unusedLabelReason},
+		{"plain", createScanTestConfigMap("cm", nil, false, false), commonChecks{filterOpts: &filters.Options{}}, usageReason},
+		{"marked as used", createScanTestConfigMap("cm", UsedLabels, false, true), commonChecks{filterOpts: &filters.Options{}}, ""},
+		{"marked as unused", createScanTestConfigMap("cm", UnusedLabels, false, false), commonChecks{filterOpts: &filters.Options{}}, unusedLabelReason},
+		{"pending deletion wins over the label", createScanTestConfigMap("cm", UnusedLabels, false, true), commonChecks{filterOpts: &filters.Options{}}, pendingDeletionReason},
+		{"owned", createScanTestConfigMap("cm", nil, true, false), commonChecks{filterOpts: &filters.Options{}}, usageReason},
+		{"owned and ignored", createScanTestConfigMap("cm", nil, true, false), commonChecks{filterOpts: ignoreOwned}, ""},
+		{"owned, marked and ignored", createScanTestConfigMap("cm", UnusedLabels, true, false), commonChecks{filterOpts: ignoreOwned}, ""},
+		{"owned, pending deletion and ignored", createScanTestConfigMap("cm", nil, true, true), commonChecks{filterOpts: ignoreOwned}, ""},
+		{"exception", createScanTestConfigMap("excepted", nil, false, false), commonChecks{filterOpts: &filters.Options{}, exceptions: exceptions}, ""},
+		{"exception marked as unused", createScanTestConfigMap("excepted", UnusedLabels, false, false), commonChecks{filterOpts: &filters.Options{}, exceptions: exceptions}, unusedLabelReason},
+		{"exceptionsFirst skips marked", createScanTestConfigMap("excepted", UnusedLabels, false, false), commonChecks{filterOpts: &filters.Options{}, exceptions: exceptions, exceptionsFirst: true}, ""},
+		{"exceptionsFirst skips pending deletion", createScanTestConfigMap("excepted", nil, false, true), commonChecks{filterOpts: &filters.Options{}, exceptions: exceptions, exceptionsFirst: true}, ""},
+		{"ignoreFinalizers checks usage of pending deletion", createScanTestConfigMap("cm", nil, false, true), commonChecks{filterOpts: &filters.Options{}, ignoreFinalizers: true}, usageReason},
+		{"ignoreFinalizers still reports marked", createScanTestConfigMap("cm", UnusedLabels, false, true), commonChecks{filterOpts: &filters.Options{}, ignoreFinalizers: true}, unusedLabelReason},
 	}
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := findUnused([]corev1.ConfigMap{c.configmap}, c.checks, func(*corev1.ConfigMap) (string, bool, error) {
+			got, err := findUnused([]corev1.ConfigMap{c.configMap}, c.checks, func(*corev1.ConfigMap) (string, bool, error) {
 				return usageReason, true, nil
 			})
 			if err != nil {
@@ -71,7 +71,7 @@ func TestFindUnusedCommonChecks(t *testing.T) {
 
 			var want []ResourceInfo
 			if c.wantReason != "" {
-				want = []ResourceInfo{{Name: c.configmap.Name, Reason: c.wantReason}}
+				want = []ResourceInfo{{Name: c.configMap.Name, Reason: c.wantReason}}
 			}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("Expected %v, got %v", want, got)
@@ -138,7 +138,7 @@ func TestOwnedJobsAndReplicaSets(t *testing.T) {
 }
 
 func TestFindUnusedReportsEmptyReason(t *testing.T) {
-	items := []corev1.ConfigMap{createScanTestConfigmap("cm", nil, false, false)}
+	items := []corev1.ConfigMap{createScanTestConfigMap("cm", nil, false, false)}
 
 	got, err := findUnused(items, commonChecks{filterOpts: &filters.Options{}}, func(*corev1.ConfigMap) (string, bool, error) {
 		return "", true, nil
@@ -152,7 +152,7 @@ func TestFindUnusedReportsEmptyReason(t *testing.T) {
 }
 
 func TestFindUnusedReturnsUsageError(t *testing.T) {
-	items := []corev1.ConfigMap{createScanTestConfigmap("cm", nil, false, false)}
+	items := []corev1.ConfigMap{createScanTestConfigMap("cm", nil, false, false)}
 	usageErr := errors.New("lookup failed")
 
 	got, err := findUnused(items, commonChecks{filterOpts: &filters.Options{}}, func(*corev1.ConfigMap) (string, bool, error) {

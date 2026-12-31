@@ -181,7 +181,7 @@ func TestExportCycleKeepsMetricsWhenCycleTimesOut(t *testing.T) {
 func TestCollectCycleFindsNewNamespaces(t *testing.T) {
 	clientset := fake.NewClientset(
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: testNamespace}},
-		CreateTestConfigmap(testNamespace, "configmap-1", AppLabels),
+		CreateTestConfigMap(testNamespace, "configmap-1", AppLabels),
 	)
 	filterOpts := &filters.Options{}
 
@@ -207,9 +207,9 @@ func TestCollectCycleFindsNewNamespaces(t *testing.T) {
 	if _, err := clientset.CoreV1().Namespaces().Create(context.Background(), newNamespace, metav1.CreateOptions{}); err != nil {
 		t.Fatalf("Error creating namespace: %v", err)
 	}
-	newConfigmap := CreateTestConfigmap("new-namespace", "configmap-2", AppLabels)
-	if _, err := clientset.CoreV1().ConfigMaps("new-namespace").Create(context.Background(), newConfigmap, metav1.CreateOptions{}); err != nil {
-		t.Fatalf("Error creating configmap: %v", err)
+	newConfigMap := CreateTestConfigMap("new-namespace", "configmap-2", AppLabels)
+	if _, err := clientset.CoreV1().ConfigMaps("new-namespace").Create(context.Background(), newConfigMap, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("Error creating ConfigMap: %v", err)
 	}
 
 	want["new-namespace"] = map[string][]string{"ConfigMap": {"configmap-2"}}

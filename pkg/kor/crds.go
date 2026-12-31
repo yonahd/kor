@@ -15,12 +15,13 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/crds/crds.json
 var crdsConfig []byte
 
-// hasInstances reports whether crd has any instance. Each of servedVersions returns all
+// hasInstances reports whether CRD has any instance. Each of servedVersions returns all
 // instances, so the first one that can be listed decides. If none can be listed, for
 // example because kor is not allowed to, the CRD is assumed to be in use.
 func hasInstances(ctx context.Context, dynamicClient dynamic.Interface, crd *apiextensionsv1.CustomResourceDefinition, servedVersions []string) bool {
@@ -46,7 +47,7 @@ func hasInstances(ctx context.Context, dynamicClient dynamic.Interface, crd *api
 	return false
 }
 
-func processCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
+func processCRDs(apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
 	crds, err := apiExtClient.ApiextensionsV1().CustomResourceDefinitions().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
@@ -57,7 +58,7 @@ func processCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dy
 		return nil, err
 	}
 
-	return findUnused(crds.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionCrds}, func(crd *apiextensionsv1.CustomResourceDefinition) (string, bool, error) {
+	return findUnused(crds.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionCRDs}, func(crd *apiextensionsv1.CustomResourceDefinition) (string, bool, error) {
 		// Instead of finding just one served version, iterate over all served versions
 		servedVersions := []string{}
 		for _, v := range crd.Spec.Versions {
@@ -78,7 +79,7 @@ func processCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dy
 	})
 }
 
-func GetUnusedCrds(filterOpts *filters.Options, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
-	unused, err := processCrds(apiExtClient, dynamicClient, filterOpts)
-	return formatClusterScoped("Crd", unused, err, outputFormat, opts)
+func GetUnusedCRDs(filterOpts *filters.Options, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
+	unused, err := processCRDs(apiExtClient, dynamicClient, filterOpts)
+	return formatClusterScoped(kinds.CustomResourceDefinition, unused, err, outputFormat, opts)
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/jarcoal/httpmock"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 func TestGetTableRow(t *testing.T) {
@@ -90,11 +91,8 @@ func TestFormatOutputKeepsASCIITableFormat(t *testing.T) {
 }
 
 func TestFormatOutputGroupByResource(t *testing.T) {
-	ResourceKindList = map[string]ResourceKind{
-		"configmap": {Plural: "configmaps"},
-	}
 	resources := map[string]map[string][]ResourceInfo{
-		"configmap": {
+		"ConfigMap": {
 			"test-namespace": {{Name: "configmap-1"}},
 		},
 	}
@@ -102,7 +100,7 @@ func TestFormatOutputGroupByResource(t *testing.T) {
 	opts := common.Opts{GroupBy: "resource"}
 	buffer := FormatOutput(resources, opts)
 	output := buffer.String()
-	for _, expected := range []string{"Unused configmaps", "NAMESPACE", "configmap-1"} {
+	for _, expected := range []string{"Unused ConfigMaps", "NAMESPACE", "configmap-1"} {
 		if !strings.Contains(output, expected) {
 			t.Errorf("Expected output to contain %q, got %s", expected, output)
 		}
@@ -129,27 +127,36 @@ func TestFormatOutputEmptyNamespace(t *testing.T) {
 }
 
 func TestFormatOutputForResourceEmpty(t *testing.T) {
-	ResourceKindList = map[string]ResourceKind{
-		"configmap": {Plural: "configmaps"},
-	}
-
 	opts := common.Opts{GroupBy: "resource", Verbose: true}
-	output := formatOutputForResource("configmap", map[string][]ResourceInfo{}, opts)
-	if !strings.Contains(output, "No unused configmaps found") {
+	output := formatOutputForResource("ConfigMap", map[string][]ResourceInfo{}, opts)
+	if !strings.Contains(output, "No unused ConfigMaps found") {
 		t.Errorf("Expected verbose empty message, got %s", output)
 	}
 
 	opts.Verbose = false
-	if output := formatOutputForResource("configmap", map[string][]ResourceInfo{}, opts); output != "" {
+	if output := formatOutputForResource("ConfigMap", map[string][]ResourceInfo{}, opts); output != "" {
 		t.Errorf("Expected empty output when not verbose, got %s", output)
+	}
+}
+
+func TestFormatOutputForResourceHeadings(t *testing.T) {
+	for resource, expected := range map[string]string{
+		"ConfigMap": "Unused ConfigMaps:",
+		"Pvc":       "Unused PVCs:",
+		"Gateway":   "Unused Gateways:",
+	} {
+		output := formatOutputForResource(resource, map[string][]ResourceInfo{"ns1": {{Name: "a"}}}, common.Opts{GroupBy: "resource"})
+		if !strings.Contains(output, expected) {
+			t.Errorf("Expected output to contain %q, got %s", expected, output)
+		}
 	}
 }
 
 func TestFormatOutputAll(t *testing.T) {
 	allDiffs := []ResourceDiff{
 		{
-			resourceType: "ConfigMap",
-			diff:         []ResourceInfo{{Name: "configmap-1", Reason: "unused"}},
+			kind: kinds.ConfigMap,
+			diff: []ResourceInfo{{Name: "configmap-1", Reason: "unused"}},
 		},
 	}
 

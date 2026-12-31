@@ -13,6 +13,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 const unusedLabelReason = "Marked with unused label"
@@ -129,20 +130,19 @@ func unreferenced(used, candidates []string, reason string) []ResourceInfo {
 
 // deleteUnused deletes the unused resources if --delete is set, and returns them
 // with the outcome. Without the flag it returns them as they are.
-func deleteUnused(resourceType string, unused []ResourceInfo, clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) []ResourceInfo {
+func deleteUnused(kind kinds.Kind, unused []ResourceInfo, clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) []ResourceInfo {
 	if !opts.DeleteFlag {
 		return unused
 	}
 
 	ctx := filterOpts.RequestContext()
-	deleteType, _ := deleteResourceType(ctx, resourceType)
-	deleted, err := DeleteResource(ctx, unused, clientset, namespace, deleteType, opts.NoInteractive)
+	deleted, err := DeleteResource(ctx, unused, clientset, namespace, kind, opts.NoInteractive)
 	if err != nil {
 		location := ""
 		if namespace != "" {
 			location = " in namespace " + namespace
 		}
-		fmt.Fprintf(os.Stderr, "Failed to delete %s %s%s: %v\n", deleteType, deleted, location, err)
+		fmt.Fprintf(os.Stderr, "Failed to delete %s %s%s: %v\n", kind.DisplayName(), deleted, location, err)
 	}
 	return deleted
 }
@@ -155,14 +155,14 @@ type namespacedScan func(clientset kubernetes.Interface, namespace string, filte
 type clusterScan func(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error)
 
 // getUnusedNamespaced runs scan in all selected namespaces and formats the result.
-func getUnusedNamespaced(resourceType string, scan namespacedScan, filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return formatResources(scanNamespaces(resourceType, scan, filterOpts, clientset, opts), outputFormat, opts)
+func getUnusedNamespaced(kind kinds.Kind, scan namespacedScan, filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+	return formatResources(scanNamespaces(kind, scan, filterOpts, clientset, opts), outputFormat, opts)
 }
 
 // getUnusedNamespacedOmitEmpty is getUnusedNamespaced without the namespaces that
 // have no unused resources, which --verbose and --show-reason otherwise show.
-func getUnusedNamespacedOmitEmpty(resourceType string, scan namespacedScan, filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := scanNamespaces(resourceType, scan, filterOpts, clientset, opts)
+func getUnusedNamespacedOmitEmpty(kind kinds.Kind, scan namespacedScan, filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+	resources := scanNamespaces(kind, scan, filterOpts, clientset, opts)
 	maps.DeleteFunc(resources, func(_ string, group map[string][]ResourceInfo) bool {
 		for _, unused := range group {
 			if unused != nil {
@@ -174,7 +174,7 @@ func getUnusedNamespacedOmitEmpty(resourceType string, scan namespacedScan, filt
 	return formatResources(resources, outputFormat, opts)
 }
 
-func scanNamespaces(resourceType string, scan namespacedScan, filterOpts *filters.Options, clientset kubernetes.Interface, opts common.Opts) map[string]map[string][]ResourceInfo {
+func scanNamespaces(kind kinds.Kind, scan namespacedScan, filterOpts *filters.Options, clientset kubernetes.Interface, opts common.Opts) map[string]map[string][]ResourceInfo {
 	resources := make(map[string]map[string][]ResourceInfo)
 	for _, namespace := range filterOpts.Namespaces(clientset) {
 		unused, err := scan(clientset, namespace, filterOpts, opts)
@@ -182,38 +182,38 @@ func scanNamespaces(resourceType string, scan namespacedScan, filterOpts *filter
 			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
 			continue
 		}
-		groupResources(resources, resourceType, namespace, unused, opts)
+		groupResources(resources, kind, namespace, unused, opts)
 	}
 	return resources
 }
 
 // getUnusedClusterScoped runs scan, deletes what it finds if --delete is set, and
 // formats the result.
-func getUnusedClusterScoped(resourceType string, scan clusterScan, filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+func getUnusedClusterScoped(kind kinds.Kind, scan clusterScan, filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
 	unused, err := scan(clientset, filterOpts)
-	unused = deleteUnused(resourceType, unused, clientset, "", filterOpts, opts)
-	return formatClusterScoped(resourceType, unused, err, outputFormat, opts)
+	unused = deleteUnused(kind, unused, clientset, "", filterOpts, opts)
+	return formatClusterScoped(kind, unused, err, outputFormat, opts)
 }
 
 // formatClusterScoped formats the result of scanning a cluster-scoped type. Like
 // for a namespace that fails, a scan error is only printed.
-func formatClusterScoped(resourceType string, unused []ResourceInfo, scanErr error, outputFormat string, opts common.Opts) (string, error) {
+func formatClusterScoped(kind kinds.Kind, unused []ResourceInfo, scanErr error, outputFormat string, opts common.Opts) (string, error) {
 	if scanErr != nil {
-		fmt.Fprintf(os.Stderr, "Failed to process %s: %v\n", resourceType, scanErr)
+		fmt.Fprintf(os.Stderr, "Failed to process %s: %v\n", kind.DisplayName(), scanErr)
 	}
 	resources := make(map[string]map[string][]ResourceInfo)
-	groupResources(resources, resourceType, "", unused, opts)
+	groupResources(resources, kind, "", unused, opts)
 	return formatResources(resources, outputFormat, opts)
 }
 
 // groupResources adds the unused resources of one type and namespace to resources
 // in the layout --group-by asks for.
-func groupResources(resources map[string]map[string][]ResourceInfo, resourceType, namespace string, unused []ResourceInfo, opts common.Opts) {
+func groupResources(resources map[string]map[string][]ResourceInfo, kind kinds.Kind, namespace string, unused []ResourceInfo, opts common.Opts) {
 	switch opts.GroupBy {
 	case "namespace":
-		resources[namespace] = map[string][]ResourceInfo{resourceType: unused}
+		resources[namespace] = map[string][]ResourceInfo{kind.ResultName(): unused}
 	case "resource":
-		appendResources(resources, resourceType, namespace, unused)
+		appendResources(resources, kind.ResultName(), namespace, unused)
 	}
 }
 

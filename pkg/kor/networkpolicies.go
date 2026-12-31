@@ -11,11 +11,12 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 const (
-	noPodAppliedReason        = "NetworkPolicy applies to 0 pods"
-	noPodAppliedByRulesReason = "NetworkPolicy Ingress and Egress rules apply to 0 pods"
+	noPodAppliedReason        = "NetworkPolicy applies to 0 Pods"
+	noPodAppliedByRulesReason = "NetworkPolicy Ingress and Egress rules apply to 0 Pods"
 )
 
 func retrievePodsForSelector(ctx context.Context, clientset kubernetes.Interface, namespace string, selector *metav1.LabelSelector) ([]v1.Pod, error) {
@@ -34,7 +35,7 @@ func retrievePodsForSelector(ctx context.Context, clientset kubernetes.Interface
 }
 
 func isAnyPodMatchedInSources(ctx context.Context, clientset kubernetes.Interface, sources []networkingv1.NetworkPolicyPeer) (bool, error) {
-	// If this field is empty or missing, this rule matches all pods
+	// If this field is empty or missing, this rule matches all Pods
 	if len(sources) == 0 {
 		return true, nil
 	}
@@ -141,9 +142,9 @@ func processNamespaceNetworkPolicies(clientset kubernetes.Interface, namespace s
 		return nil, err
 	}
 
-	return deleteUnused("NetworkPolicy", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.NetworkPolicy, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedNetworkPolicies(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("NetworkPolicy", processNamespaceNetworkPolicies, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.NetworkPolicy, processNamespaceNetworkPolicies, filterOpts, clientset, outputFormat, opts)
 }

@@ -23,14 +23,14 @@ import (
 func createTestVolumeAttachments(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
-	// Create a valid node
+	// Create a valid Node
 	_, err := clientset.CoreV1().Nodes().Create(context.TODO(), CreateTestNode("node-1"), v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating node: %v", err)
+		t.Fatalf("Error creating Node: %v", err)
 	}
 
 	// Create a valid PV
-	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("pv-1", "", map[string]string{}, ""), v1.CreateOptions{})
+	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPV("pv-1", "", map[string]string{}, ""), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating PV: %v", err)
 	}
@@ -118,10 +118,10 @@ func TestProcessVolumeAttachmentsLookupError(t *testing.T) {
 		err        error
 		wantUnused []string
 	}{
-		{name: "persistentvolumes forbidden", resource: "persistentvolumes", err: forbidden("persistentvolumes"), wantUnused: []string{"va-3", "va-4"}},
-		{name: "nodes forbidden", resource: "nodes", err: forbidden("nodes"), wantUnused: []string{"va-2", "va-4"}},
+		{name: "PersistentVolumes forbidden", resource: "persistentvolumes", err: forbidden("persistentvolumes"), wantUnused: []string{"va-3", "va-4"}},
+		{name: "Nodes forbidden", resource: "nodes", err: forbidden("nodes"), wantUnused: []string{"va-2", "va-4"}},
 		{name: "csidrivers forbidden", resource: "csidrivers", err: apierrors.NewForbidden(storagev1.Resource("csidrivers"), "", errors.New("not allowed")), wantUnused: []string{"va-2", "va-3"}},
-		{name: "nodes server error", resource: "nodes", err: apierrors.NewInternalError(errors.New("etcd timeout")), wantUnused: []string{"va-2", "va-4"}},
+		{name: "Nodes server error", resource: "nodes", err: apierrors.NewInternalError(errors.New("etcd timeout")), wantUnused: []string{"va-2", "va-4"}},
 	}
 
 	for _, tt := range tests {
@@ -170,15 +170,15 @@ func TestProcessVolumeAttachmentsInUse(t *testing.T) {
 		wantReason string
 	}{
 		{name: "volume defined in the Pod", va: inline, csiNode: csiNode()},
-		{name: "volume defined in the Pod, node gone", va: inlineWithoutNode, csiNode: csiNode(), wantReason: "Node node-unknown does not exist"},
-		{name: "no CSIDriver, driver on the node", va: withoutCSIDriver, csiNode: csiNode("csi-driver-1", "csi-driver-2")},
-		{name: "no CSIDriver, driver not on the node", va: withoutCSIDriver, csiNode: csiNode("csi-driver-1"), wantReason: "CSIDriver csi-driver-2 does not exist"},
+		{name: "volume defined in the Pod, Node gone", va: inlineWithoutNode, csiNode: csiNode(), wantReason: "Node node-unknown does not exist"},
+		{name: "no CSIDriver, driver on the Node", va: withoutCSIDriver, csiNode: csiNode("csi-driver-1", "csi-driver-2")},
+		{name: "no CSIDriver, driver not on the Node", va: withoutCSIDriver, csiNode: csiNode("csi-driver-1"), wantReason: "CSIDriver csi-driver-2 does not exist"},
 		{name: "no CSIDriver, csinodes forbidden", va: withoutCSIDriver, csiNode: csiNode(), csiNodeErr: apierrors.NewForbidden(storagev1.Resource("csinodes"), "", errors.New("not allowed"))},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clientset := fake.NewClientset(CreateTestNode("node-1"), CreateTestPv("pv-1", "", nil, ""), CreateTestCSIDriver("csi-driver-1"), tt.va, tt.csiNode)
+			clientset := fake.NewClientset(CreateTestNode("node-1"), CreateTestPV("pv-1", "", nil, ""), CreateTestCSIDriver("csi-driver-1"), tt.va, tt.csiNode)
 			if tt.csiNodeErr != nil {
 				clientset.PrependReactor("get", "csinodes", func(clienttesting.Action) (bool, runtime.Object, error) {
 					return true, nil, tt.csiNodeErr
@@ -204,14 +204,14 @@ func TestProcessVolumeAttachmentsInUse(t *testing.T) {
 func TestFilterOwnerReferencedVolumeAttachments(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	// Create a valid node
+	// Create a valid Node
 	_, err := clientset.CoreV1().Nodes().Create(context.TODO(), CreateTestNode("node-1"), v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating node: %v", err)
+		t.Fatalf("Error creating Node: %v", err)
 	}
 
 	// Create a valid PV
-	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("pv-1", "", map[string]string{}, ""), v1.CreateOptions{})
+	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPV("pv-1", "", map[string]string{}, ""), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating PV: %v", err)
 	}

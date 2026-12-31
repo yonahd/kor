@@ -8,19 +8,20 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
-func processPvs(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
+func processPVs(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
 	pvs, err := clientset.CoreV1().PersistentVolumes().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
 	return findUnused(pvs.Items, commonChecks{filterOpts: filterOpts}, func(pv *corev1.PersistentVolume) (string, bool, error) {
-		return "Persistent Volume is not in use", pv.Status.Phase != corev1.VolumeBound, nil
+		return "PersistentVolume is not in use", pv.Status.Phase != corev1.VolumeBound, nil
 	})
 }
 
-func GetUnusedPvs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedClusterScoped("Pv", processPvs, filterOpts, clientset, outputFormat, opts)
+func GetUnusedPVs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+	return getUnusedClusterScoped(kinds.PersistentVolume, processPVs, filterOpts, clientset, outputFormat, opts)
 }

@@ -28,39 +28,40 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 func TestDeleteResource(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	configmap1 := CreateTestConfigmap(testNamespace, "configmap-1", AppLabels)
-	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configmap1, metav1.CreateOptions{})
+	configMap1 := CreateTestConfigMap(testNamespace, "configmap-1", AppLabels)
+	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configMap1, metav1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
-	configmap2 := CreateTestConfigmap(testNamespace, "configmap-2", AppLabels)
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configmap2, metav1.CreateOptions{})
+	configMap2 := CreateTestConfigMap(testNamespace, "configmap-2", AppLabels)
+	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configMap2, metav1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
 
 	tests := []struct {
 		name          string
 		diff          []ResourceInfo
-		resourceType  string
+		kind          kinds.Kind
 		expectedDiff  []ResourceInfo
 		expectedError bool
 	}{
 		{
 			name: "Test deletion confirmation",
 			diff: []ResourceInfo{
-				{Name: configmap1.Name, Reason: "ConfigMap is not used in any pod or container"},
-				{Name: configmap2.Name, Reason: "Marked with unused label"},
+				{Name: configMap1.Name, Reason: "ConfigMap is not used in any Pod or container"},
+				{Name: configMap2.Name, Reason: "Marked with unused label"},
 			},
-			resourceType: "ConfigMap",
+			kind: kinds.ConfigMap,
 			expectedDiff: []ResourceInfo{
-				{Name: configmap1.Name + "-DELETED", Reason: "ConfigMap is not used in any pod or container"},
-				{Name: configmap2.Name + "-DELETED", Reason: "Marked with unused label"},
+				{Name: configMap1.Name + "-DELETED", Reason: "ConfigMap is not used in any Pod or container"},
+				{Name: configMap2.Name + "-DELETED", Reason: "Marked with unused label"},
 			},
 			expectedError: false,
 		},
@@ -68,7 +69,7 @@ func TestDeleteResource(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			deletedDiff, _ := DeleteResource(context.Background(), test.diff, clientset, testNamespace, test.resourceType, true)
+			deletedDiff, _ := DeleteResource(context.Background(), test.diff, clientset, testNamespace, test.kind, true)
 			for i, deleted := range deletedDiff {
 				if deleted != test.expectedDiff[i] {
 					t.Errorf("Expected: %s, Got: %s", test.expectedDiff[i], deleted)
@@ -94,7 +95,7 @@ func TestDeleteResourceCmd(t *testing.T) {
 		{
 			name: "ConfigMap",
 			create: func(clientset kubernetes.Interface) (string, error) {
-				cm := CreateTestConfigmap(testNamespace, "configmap-1", AppLabels)
+				cm := CreateTestConfigMap(testNamespace, "configmap-1", AppLabels)
 				_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), cm, metav1.CreateOptions{})
 				return cm.Name, err
 			},
@@ -140,7 +141,7 @@ func TestDeleteResourceCmd(t *testing.T) {
 			},
 		},
 		{
-			name: "HPA",
+			name: "HorizontalPodAutoscaler",
 			create: func(clientset kubernetes.Interface) (string, error) {
 				hpa := &autoscalingv2.HorizontalPodAutoscaler{
 					ObjectMeta: metav1.ObjectMeta{Namespace: testNamespace, Name: "hpa-1"},
@@ -166,7 +167,7 @@ func TestDeleteResourceCmd(t *testing.T) {
 			},
 		},
 		{
-			name: "PDB",
+			name: "PodDisruptionBudget",
 			create: func(clientset kubernetes.Interface) (string, error) {
 				pdb := &policyv1.PodDisruptionBudget{
 					ObjectMeta: metav1.ObjectMeta{Namespace: testNamespace, Name: "pdb-1"},
@@ -216,9 +217,9 @@ func TestDeleteResourceCmd(t *testing.T) {
 			},
 		},
 		{
-			name: "PVC",
+			name: "PersistentVolumeClaim",
 			create: func(clientset kubernetes.Interface) (string, error) {
-				pvc := CreateTestPvc(testNamespace, "pvc-1", AppLabels, "standard")
+				pvc := CreateTestPVC(testNamespace, "pvc-1", AppLabels, "standard")
 				_, err := clientset.CoreV1().PersistentVolumeClaims(testNamespace).Create(context.TODO(), pvc, metav1.CreateOptions{})
 				return pvc.Name, err
 			},
@@ -252,9 +253,9 @@ func TestDeleteResourceCmd(t *testing.T) {
 			},
 		},
 		{
-			name: "PV",
+			name: "PersistentVolume",
 			create: func(clientset kubernetes.Interface) (string, error) {
-				pv := CreateTestPv("pv-1", "Bound", AppLabels, "standard")
+				pv := CreateTestPV("pv-1", "Bound", AppLabels, "standard")
 				_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv, metav1.CreateOptions{})
 				return pv.Name, err
 			},
@@ -376,7 +377,7 @@ func TestDeleteResourceCmd(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			deleteFunc, ok := deleteMap[test.name]
+			deleteFunc, ok := deleteMap[kinds.Kind(test.name)]
 			if !ok {
 				t.Errorf("Expected delete function for %s", test.name)
 				return
@@ -411,9 +412,9 @@ func TestDeleteResourceUnsupportedType(t *testing.T) {
 
 func TestGetResource(t *testing.T) {
 	clientset := fake.NewClientset()
-	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigmap(testNamespace, "configmap-1", AppLabels), metav1.CreateOptions{})
+	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigMap(testNamespace, "configmap-1", AppLabels), metav1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
 
 	resource, err := getResource(context.Background(), clientset, testNamespace, "ConfigMap", "configmap-1")
@@ -437,9 +438,9 @@ func TestGetResource(t *testing.T) {
 
 func TestFlagResource(t *testing.T) {
 	clientset := fake.NewClientset()
-	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigmap(testNamespace, "configmap-1", AppLabels), metav1.CreateOptions{})
+	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigMap(testNamespace, "configmap-1", AppLabels), metav1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
 
 	err = FlagResource(context.Background(), clientset, testNamespace, "ConfigMap", "configmap-1")
@@ -449,10 +450,10 @@ func TestFlagResource(t *testing.T) {
 
 	cm, err := clientset.CoreV1().ConfigMaps(testNamespace).Get(context.TODO(), "configmap-1", metav1.GetOptions{})
 	if err != nil {
-		t.Fatalf("Error getting configmap: %v", err)
+		t.Fatalf("Error getting ConfigMap: %v", err)
 	}
 	if cm.Labels["kor/used"] != "true" {
-		t.Errorf("Expected configmap flagged as used, got labels %v", cm.Labels)
+		t.Errorf("Expected ConfigMap flagged as used, got labels %v", cm.Labels)
 	}
 
 	err = FlagResource(context.Background(), clientset, testNamespace, "UnsupportedType", "configmap-1")
@@ -463,9 +464,9 @@ func TestFlagResource(t *testing.T) {
 
 func TestUpdateResource(t *testing.T) {
 	clientset := fake.NewClientset()
-	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigmap(testNamespace, "configmap-1", AppLabels), metav1.CreateOptions{})
+	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigMap(testNamespace, "configmap-1", AppLabels), metav1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
 
 	resource, err := getResource(context.Background(), clientset, testNamespace, "ConfigMap", "configmap-1")
@@ -494,15 +495,15 @@ func TestDeletableTypesAreSupportedEverywhere(t *testing.T) {
 	// and writable by updateResource, which FlagResource and the removal of
 	// finalizers rely on.
 	clientset := fake.NewClientset()
-	for resourceType := range DeleteResourceCmd(context.Background()) {
-		object, err := getResource(context.Background(), clientset, testNamespace, resourceType, "missing")
+	for kind := range DeleteResourceCmd(context.Background()) {
+		object, err := getResource(context.Background(), clientset, testNamespace, kind, "missing")
 		if !apierrors.IsNotFound(err) {
-			t.Errorf("Expected a not found error from getResource for %s, got %v", resourceType, err)
+			t.Errorf("Expected a not found error from getResource for %s, got %v", kind, err)
 			continue
 		}
 		object.(metav1.Object).SetName("missing")
-		if _, err := updateResource(context.Background(), clientset, testNamespace, resourceType, object); !apierrors.IsNotFound(err) {
-			t.Errorf("Expected a not found error from updateResource for %s, got %v", resourceType, err)
+		if _, err := updateResource(context.Background(), clientset, testNamespace, kind, object); !apierrors.IsNotFound(err) {
+			t.Errorf("Expected a not found error from updateResource for %s, got %v", kind, err)
 		}
 	}
 }
@@ -515,14 +516,14 @@ func TestFlagResourceUsesTheListedAPIVersions(t *testing.T) {
 		return metav1.ObjectMeta{Name: name, Namespace: namespace}
 	}
 	tests := []struct {
-		resourceType string
-		namespace    string
-		name         string
-		object       runtime.Object
-		labels       func(clientset kubernetes.Interface, namespace, name string) (map[string]string, error)
+		kind      kinds.Kind
+		namespace string
+		name      string
+		object    runtime.Object
+		labels    func(clientset kubernetes.Interface, namespace, name string) (map[string]string, error)
 	}{
 		{
-			resourceType: "HPA", namespace: testNamespace, name: "hpa-1",
+			kind: kinds.HorizontalPodAutoscaler, namespace: testNamespace, name: "hpa-1",
 			object: &autoscalingv2.HorizontalPodAutoscaler{ObjectMeta: meta(testNamespace, "hpa-1")},
 			labels: func(c kubernetes.Interface, namespace, name string) (map[string]string, error) {
 				obj, err := c.AutoscalingV2().HorizontalPodAutoscalers(namespace).Get(context.TODO(), name, metav1.GetOptions{})
@@ -533,7 +534,7 @@ func TestFlagResourceUsesTheListedAPIVersions(t *testing.T) {
 			},
 		},
 		{
-			resourceType: "PDB", namespace: testNamespace, name: "pdb-1",
+			kind: kinds.PodDisruptionBudget, namespace: testNamespace, name: "pdb-1",
 			object: &policyv1.PodDisruptionBudget{ObjectMeta: meta(testNamespace, "pdb-1")},
 			labels: func(c kubernetes.Interface, namespace, name string) (map[string]string, error) {
 				obj, err := c.PolicyV1().PodDisruptionBudgets(namespace).Get(context.TODO(), name, metav1.GetOptions{})
@@ -544,7 +545,7 @@ func TestFlagResourceUsesTheListedAPIVersions(t *testing.T) {
 			},
 		},
 		{
-			resourceType: "VolumeAttachment", name: "va-1",
+			kind: kinds.VolumeAttachment, name: "va-1",
 			object: &storagev1.VolumeAttachment{ObjectMeta: meta("", "va-1")},
 			labels: func(c kubernetes.Interface, _, name string) (map[string]string, error) {
 				obj, err := c.StorageV1().VolumeAttachments().Get(context.TODO(), name, metav1.GetOptions{})
@@ -555,7 +556,7 @@ func TestFlagResourceUsesTheListedAPIVersions(t *testing.T) {
 			},
 		},
 		{
-			resourceType: "PriorityClass", name: "pc-1",
+			kind: kinds.PriorityClass, name: "pc-1",
 			object: &schedulingv1.PriorityClass{ObjectMeta: meta("", "pc-1")},
 			labels: func(c kubernetes.Interface, _, name string) (map[string]string, error) {
 				obj, err := c.SchedulingV1().PriorityClasses().Get(context.TODO(), name, metav1.GetOptions{})
@@ -568,9 +569,9 @@ func TestFlagResourceUsesTheListedAPIVersions(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		t.Run(tc.resourceType, func(t *testing.T) {
+		t.Run(string(tc.kind), func(t *testing.T) {
 			clientset := fake.NewClientset(tc.object)
-			if err := FlagResource(context.Background(), clientset, tc.namespace, tc.resourceType, tc.name); err != nil {
+			if err := FlagResource(context.Background(), clientset, tc.namespace, tc.kind, tc.name); err != nil {
 				t.Fatalf("Expected no error, got %v", err)
 			}
 			labels, err := tc.labels(clientset, tc.namespace, tc.name)
@@ -601,7 +602,7 @@ func TestProcessNetworkPoliciesWithDeleteReturnsDeletedEntries(t *testing.T) {
 		t.Errorf("Expected [%v], got %v", expected, diff)
 	}
 	if _, err := clientset.NetworkingV1().NetworkPolicies(testNamespace).Get(context.TODO(), "unused-netpol", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
-		t.Errorf("Expected the network policy to be deleted, got %v", err)
+		t.Errorf("Expected the NetworkPolicy to be deleted, got %v", err)
 	}
 }
 
@@ -682,7 +683,7 @@ func assertNoMutation(t *testing.T, clientset *fake.Clientset) {
 }
 
 type pendingDeletionCase struct {
-	resourceType string
+	kind kinds.Kind
 	// resource is the plural resource name of the API call
 	resource  string
 	namespace string
@@ -704,7 +705,7 @@ func pendingDeletionCases() []pendingDeletionCase {
 	return []pendingDeletionCase{
 		{
 			// namespaced, core client
-			resourceType: "ConfigMap", resource: "configmaps", namespace: testNamespace, name: "stuck-configmap",
+			kind: kinds.ConfigMap, resource: "configmaps", namespace: testNamespace, name: "stuck-configmap",
 			object: func(meta metav1.ObjectMeta) runtime.Object { return &corev1.ConfigMap{ObjectMeta: meta} },
 			finalizers: func(t *testing.T, c kubernetes.Interface, namespace, name string) []string {
 				obj, err := c.CoreV1().ConfigMaps(namespace).Get(context.TODO(), name, metav1.GetOptions{})
@@ -713,7 +714,7 @@ func pendingDeletionCases() []pendingDeletionCase {
 		},
 		{
 			// namespaced, apps client
-			resourceType: "Deployment", resource: "deployments", namespace: testNamespace, name: "stuck-deployment",
+			kind: kinds.Deployment, resource: "deployments", namespace: testNamespace, name: "stuck-deployment",
 			object: func(meta metav1.ObjectMeta) runtime.Object { return &appsv1.Deployment{ObjectMeta: meta} },
 			finalizers: func(t *testing.T, c kubernetes.Interface, namespace, name string) []string {
 				obj, err := c.AppsV1().Deployments(namespace).Get(context.TODO(), name, metav1.GetOptions{})
@@ -722,7 +723,7 @@ func pendingDeletionCases() []pendingDeletionCase {
 		},
 		{
 			// namespaced, the collector lists autoscaling/v2
-			resourceType: "HPA", resource: "horizontalpodautoscalers", namespace: testNamespace, name: "stuck-hpa",
+			kind: kinds.HorizontalPodAutoscaler, resource: "horizontalpodautoscalers", namespace: testNamespace, name: "stuck-hpa",
 			object: func(meta metav1.ObjectMeta) runtime.Object {
 				return &autoscalingv2.HorizontalPodAutoscaler{ObjectMeta: meta}
 			},
@@ -733,7 +734,7 @@ func pendingDeletionCases() []pendingDeletionCase {
 		},
 		{
 			// namespaced, the collector lists policy/v1
-			resourceType: "PDB", resource: "poddisruptionbudgets", namespace: testNamespace, name: "stuck-pdb",
+			kind: kinds.PodDisruptionBudget, resource: "poddisruptionbudgets", namespace: testNamespace, name: "stuck-pdb",
 			object: func(meta metav1.ObjectMeta) runtime.Object { return &policyv1.PodDisruptionBudget{ObjectMeta: meta} },
 			finalizers: func(t *testing.T, c kubernetes.Interface, namespace, name string) []string {
 				obj, err := c.PolicyV1().PodDisruptionBudgets(namespace).Get(context.TODO(), name, metav1.GetOptions{})
@@ -742,7 +743,7 @@ func pendingDeletionCases() []pendingDeletionCase {
 		},
 		{
 			// cluster-scoped, core client
-			resourceType: "PV", resource: "persistentvolumes", namespace: "", name: "stuck-pv",
+			kind: kinds.PersistentVolume, resource: "persistentvolumes", namespace: "", name: "stuck-pv",
 			object: func(meta metav1.ObjectMeta) runtime.Object { return &corev1.PersistentVolume{ObjectMeta: meta} },
 			finalizers: func(t *testing.T, c kubernetes.Interface, _, name string) []string {
 				obj, err := c.CoreV1().PersistentVolumes().Get(context.TODO(), name, metav1.GetOptions{})
@@ -751,7 +752,7 @@ func pendingDeletionCases() []pendingDeletionCase {
 		},
 		{
 			// cluster-scoped, rbac client
-			resourceType: "ClusterRole", resource: "clusterroles", namespace: "", name: "stuck-clusterrole",
+			kind: kinds.ClusterRole, resource: "clusterroles", namespace: "", name: "stuck-clusterrole",
 			object: func(meta metav1.ObjectMeta) runtime.Object { return &rbacv1.ClusterRole{ObjectMeta: meta} },
 			finalizers: func(t *testing.T, c kubernetes.Interface, _, name string) []string {
 				obj, err := c.RbacV1().ClusterRoles().Get(context.TODO(), name, metav1.GetOptions{})
@@ -760,7 +761,7 @@ func pendingDeletionCases() []pendingDeletionCase {
 		},
 		{
 			// cluster-scoped, scheduling client
-			resourceType: "PriorityClass", resource: "priorityclasses", namespace: "", name: "stuck-priorityclass",
+			kind: kinds.PriorityClass, resource: "priorityclasses", namespace: "", name: "stuck-priorityclass",
 			object: func(meta metav1.ObjectMeta) runtime.Object { return &schedulingv1.PriorityClass{ObjectMeta: meta} },
 			finalizers: func(t *testing.T, c kubernetes.Interface, _, name string) []string {
 				obj, err := c.SchedulingV1().PriorityClasses().Get(context.TODO(), name, metav1.GetOptions{})
@@ -769,7 +770,7 @@ func pendingDeletionCases() []pendingDeletionCase {
 		},
 		{
 			// cluster-scoped, storage client
-			resourceType: "VolumeAttachment", resource: "volumeattachments", namespace: "", name: "stuck-volumeattachment",
+			kind: kinds.VolumeAttachment, resource: "volumeattachments", namespace: "", name: "stuck-volumeattachment",
 			object: func(meta metav1.ObjectMeta) runtime.Object { return &storagev1.VolumeAttachment{ObjectMeta: meta} },
 			finalizers: func(t *testing.T, c kubernetes.Interface, _, name string) []string {
 				obj, err := c.StorageV1().VolumeAttachments().Get(context.TODO(), name, metav1.GetOptions{})
@@ -781,11 +782,11 @@ func pendingDeletionCases() []pendingDeletionCase {
 
 func TestDeleteResourceClearsFinalizersOfPendingDeletion(t *testing.T) {
 	for _, tc := range pendingDeletionCases() {
-		t.Run(tc.resourceType, func(t *testing.T) {
+		t.Run(string(tc.kind), func(t *testing.T) {
 			clientset := fake.NewClientset(tc.object(stuckMeta(tc.namespace, tc.name)))
 			diff := []ResourceInfo{{Name: tc.name, Reason: pendingDeletionReason}}
 
-			result, err := DeleteResource(context.Background(), diff, clientset, tc.namespace, tc.resourceType, true)
+			result, err := DeleteResource(context.Background(), diff, clientset, tc.namespace, tc.kind, true)
 			if err != nil {
 				t.Fatalf("Expected no error, got %v", err)
 			}
@@ -823,14 +824,14 @@ func TestDeleteResourceClearsFinalizersOfPendingDeletion(t *testing.T) {
 
 func TestDeleteResourceDeletesObjectsNotPendingDeletion(t *testing.T) {
 	for _, tc := range pendingDeletionCases() {
-		t.Run(tc.resourceType, func(t *testing.T) {
+		t.Run(string(tc.kind), func(t *testing.T) {
 			// A finalizer without a deletion timestamp is not stuck, and neither is
 			// an entry with another reason, so both take the regular delete path.
 			meta := metav1.ObjectMeta{Name: tc.name, Namespace: tc.namespace, Finalizers: []string{"example.com/finalizer"}}
 			clientset := fake.NewClientset(tc.object(meta))
 			diff := []ResourceInfo{{Name: tc.name, Reason: "Marked with unused label"}}
 
-			result, err := DeleteResource(context.Background(), diff, clientset, tc.namespace, tc.resourceType, true)
+			result, err := DeleteResource(context.Background(), diff, clientset, tc.namespace, tc.kind, true)
 			if err != nil {
 				t.Fatalf("Expected no error, got %v", err)
 			}
@@ -854,12 +855,12 @@ func TestDeleteResourceFallsBackToDeleteWhenNotTerminating(t *testing.T) {
 	// Job whose condition message equals the finalizer reason) is deleted as
 	// usual and keeps its place in the result, and no finalizer is touched.
 	for _, tc := range pendingDeletionCases() {
-		t.Run(tc.resourceType, func(t *testing.T) {
+		t.Run(string(tc.kind), func(t *testing.T) {
 			meta := metav1.ObjectMeta{Name: tc.name, Namespace: tc.namespace, Finalizers: []string{"example.com/finalizer"}}
 			clientset := fake.NewClientset(tc.object(meta))
 			diff := []ResourceInfo{{Name: tc.name, Reason: pendingDeletionReason}}
 
-			result, err := DeleteResource(context.Background(), diff, clientset, tc.namespace, tc.resourceType, true)
+			result, err := DeleteResource(context.Background(), diff, clientset, tc.namespace, tc.kind, true)
 			if err != nil {
 				t.Fatalf("Expected no error, got %v", err)
 			}
@@ -999,7 +1000,7 @@ func TestDeleteResourceStuckPathErrors(t *testing.T) {
 			clientset := fake.NewClientset(tc.object(stuckMeta(tc.namespace, tc.name)))
 			c.setup(clientset, tc)
 
-			result, err := DeleteResource(context.Background(), []ResourceInfo{stuckEntry}, clientset, tc.namespace, tc.resourceType, true)
+			result, err := DeleteResource(context.Background(), []ResourceInfo{stuckEntry}, clientset, tc.namespace, tc.kind, true)
 			if err != nil {
 				t.Fatalf("Expected no error, got %v", err)
 			}
@@ -1032,7 +1033,7 @@ func TestDeleteResourceInteractivePendingDeletion(t *testing.T) {
 		clientset := fake.NewClientset(tc.object(stuckMeta(tc.namespace, tc.name)))
 		var result []ResourceInfo
 		withStdin(t, "y\n", func() {
-			result, _ = DeleteResource(context.Background(), diff, clientset, tc.namespace, tc.resourceType, false)
+			result, _ = DeleteResource(context.Background(), diff, clientset, tc.namespace, tc.kind, false)
 		})
 
 		if len(result) != 1 || result[0].Name != tc.name+"-DELETED" {
@@ -1051,7 +1052,7 @@ func TestDeleteResourceInteractivePendingDeletion(t *testing.T) {
 		var result []ResourceInfo
 		// decline the removal, then decline flagging the resource as in use
 		withStdin(t, "n\nn\n", func() {
-			result, _ = DeleteResource(context.Background(), diff, clientset, tc.namespace, tc.resourceType, false)
+			result, _ = DeleteResource(context.Background(), diff, clientset, tc.namespace, tc.kind, false)
 		})
 
 		if len(result) != 1 || result[0] != diff[0] {
@@ -1067,7 +1068,7 @@ func TestDeleteResourceInteractivePendingDeletion(t *testing.T) {
 		clientset := fake.NewClientset(tc.object(stuckMeta(tc.namespace, tc.name)))
 		var result []ResourceInfo
 		withStdin(t, "n\ny\n", func() {
-			result, _ = DeleteResource(context.Background(), diff, clientset, tc.namespace, tc.resourceType, false)
+			result, _ = DeleteResource(context.Background(), diff, clientset, tc.namespace, tc.kind, false)
 		})
 
 		if len(result) != 1 || result[0] != diff[0] {
@@ -1075,10 +1076,10 @@ func TestDeleteResourceInteractivePendingDeletion(t *testing.T) {
 		}
 		cm, err := clientset.CoreV1().ConfigMaps(tc.namespace).Get(context.TODO(), tc.name, metav1.GetOptions{})
 		if err != nil {
-			t.Fatalf("Error getting configmap: %v", err)
+			t.Fatalf("Error getting ConfigMap: %v", err)
 		}
 		if cm.Labels["kor/used"] != "true" {
-			t.Errorf("Expected the configmap to be flagged as used, got labels %v", cm.Labels)
+			t.Errorf("Expected the ConfigMap to be flagged as used, got labels %v", cm.Labels)
 		}
 		if len(cm.Finalizers) != 1 {
 			t.Errorf("Expected finalizers to be untouched, got %v", cm.Finalizers)
@@ -1104,7 +1105,7 @@ func TestProcessWithDeleteClearsFinalizersOfPendingDeletion(t *testing.T) {
 	}
 	deployment, err := clientset.AppsV1().Deployments(testNamespace).Get(context.TODO(), "stuck-deployment", metav1.GetOptions{})
 	if err != nil {
-		t.Fatalf("Error getting deployment: %v", err)
+		t.Fatalf("Error getting Deployment: %v", err)
 	}
 	if len(deployment.Finalizers) != 0 {
 		t.Errorf("Expected finalizers to be cleared, got %v", deployment.Finalizers)

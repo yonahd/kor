@@ -84,11 +84,11 @@ func createTestPods(t *testing.T) *fake.Clientset {
 		pod6,
 	}
 
-	// Add test pods to the clientset
+	// Add test Pods to the clientset
 	for _, pod := range pods {
 		_, err = clientset.CoreV1().Pods(pod.Namespace).Create(context.TODO(), pod, v1.CreateOptions{})
 		if err != nil {
-			t.Fatalf("Error creating fake pod: %v", err)
+			t.Fatalf("Error creating fake Pod: %v", err)
 		}
 	}
 
@@ -109,12 +109,12 @@ func TestProcessNamespacePods(t *testing.T) {
 	}
 
 	if len(evictedPods) != len(expectedEvictedPods) {
-		t.Errorf("Expected %d evicted pods, got %d", len(expectedEvictedPods), len(evictedPods))
+		t.Errorf("Expected %d evicted Pods, got %d", len(expectedEvictedPods), len(evictedPods))
 	}
 
 	for i, pod := range evictedPods {
 		if pod.Name != expectedEvictedPods[i] {
-			t.Errorf("Expected evicted pod %s, got %s", expectedEvictedPods[i], pod)
+			t.Errorf("Expected evicted Pod %s, got %s", expectedEvictedPods[i], pod)
 		}
 	}
 }
@@ -169,15 +169,15 @@ func TestFilterOwnerReferencedPods(t *testing.T) {
 		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
 	}
 
-	// Create two pods - one owned by deployment, one standalone
-	// Pod owned by deployment (failed)
+	// Create two Pods - one owned by Deployment, one standalone
+	// Pod owned by Deployment (failed)
 	ownedPod := CreateTestPod(testNamespace, "owned-pod", "", nil, AppLabels)
 	ownedPod.Status = corev1.PodStatus{
 		Phase:   corev1.PodFailed,
 		Reason:  "Evicted",
 		Message: "",
 	}
-	// Add owner reference to deployment
+	// Add owner reference to Deployment
 	ownedPod.OwnerReferences = []v1.OwnerReference{
 		{
 			Kind: "ReplicaSet",
@@ -195,19 +195,19 @@ func TestFilterOwnerReferencedPods(t *testing.T) {
 
 	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), ownedPod, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake pod: %v", err)
+		t.Fatalf("Error creating fake Pod: %v", err)
 	}
 
 	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), standalonePod, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake pod: %v", err)
+		t.Fatalf("Error creating fake Pod: %v", err)
 	}
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
 	unusedWithoutFilter, err := processNamespacePods(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused pods: %v", err)
+		t.Fatalf("Error retrieving unused Pods: %v", err)
 	}
 
 	if len(unusedWithoutFilter) != 2 {
@@ -218,7 +218,7 @@ func TestFilterOwnerReferencedPods(t *testing.T) {
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
 	unusedWithFilter, err := processNamespacePods(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused pods: %v", err)
+		t.Fatalf("Error retrieving unused Pods: %v", err)
 	}
 
 	if len(unusedWithFilter) != 1 {
@@ -261,21 +261,21 @@ func TestProcessNamespacePodsPropagatesCancellation(t *testing.T) {
 	select {
 	case <-requestStarted:
 	case <-time.After(2 * time.Second):
-		t.Fatal("pod list request did not start")
+		t.Fatal("Pod list request did not start")
 	}
 	cancel()
 
 	select {
 	case <-requestCanceled:
 	case <-time.After(2 * time.Second):
-		t.Fatal("pod list request did not receive cancellation")
+		t.Fatal("Pod list request did not receive cancellation")
 	}
 	select {
 	case err := <-done:
 		if err == nil {
-			t.Fatal("expected canceled pod list to return an error")
+			t.Fatal("expected canceled Pod list to return an error")
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("pod listing did not return after cancellation")
+		t.Fatal("Pod listing did not return after cancellation")
 	}
 }

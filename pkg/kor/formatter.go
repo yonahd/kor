@@ -12,6 +12,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/yonahd/kor/pkg/common"
+	"github.com/yonahd/kor/pkg/kinds"
 	"github.com/yonahd/kor/pkg/utils"
 )
 
@@ -150,9 +151,13 @@ func formatOutputForNamespace(namespace string, resources map[string][]ResourceI
 }
 
 func formatOutputForResource(resource string, resources map[string][]ResourceInfo, opts common.Opts) string {
+	kind, known := kinds.FromResultName(resource)
+	if !known {
+		kind = kinds.Kind(resource)
+	}
 	if len(resources) == 0 {
 		if opts.Verbose {
-			return fmt.Sprintf("No unused %s found\n", ResourceKindList[strings.ToLower(resource)].Plural)
+			return fmt.Sprintf("No unused %s found\n", kind.DisplayPlural())
 		}
 		return ""
 	}
@@ -171,7 +176,7 @@ func formatOutputForResource(resource string, resources map[string][]ResourceInf
 		}
 	}
 	_ = table.Render()
-	return fmt.Sprintf("Unused %s:\n%s\n", ResourceKindList[strings.ToLower(resource)].Plural, buf.String())
+	return fmt.Sprintf("Unused %s:\n%s\n", kind.DisplayPlural(), buf.String())
 }
 
 func appendResources(resources map[string]map[string][]ResourceInfo, resourceType, namespace string, diff []ResourceInfo) {
@@ -238,7 +243,7 @@ func FormatOutputAll(namespace string, allDiffs []ResourceDiff, opts common.Opts
 	var index int
 	for _, data := range allDiffs {
 		for _, info := range data.diff {
-			row := getTableRowResourceInfo(index, data.resourceType, info, opts.ShowReason)
+			row := getTableRowResourceInfo(index, data.kind.ResultName(), info, opts.ShowReason)
 			_ = table.Append(row)
 			allEmpty = false
 			index++

@@ -37,7 +37,7 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 
 	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake job: %v", err)
+		t.Fatalf("Error creating fake Job: %v", err)
 	}
 
 	job2 := CreateTestJob(testNamespace, "test-job2", &batchv1.JobStatus{
@@ -48,7 +48,7 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 
 	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job2, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake job: %v", err)
+		t.Fatalf("Error creating fake Job: %v", err)
 	}
 
 	job3 := CreateTestJob(testNamespace, "test-job3", &batchv1.JobStatus{
@@ -58,7 +58,7 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 
 	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job3, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake job: %v", err)
+		t.Fatalf("Error creating fake Job: %v", err)
 	}
 
 	job4 := CreateTestJob(testNamespace, "test-job4", &batchv1.JobStatus{
@@ -69,7 +69,7 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 
 	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job4, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake job: %v", err)
+		t.Fatalf("Error creating fake Job: %v", err)
 	}
 
 	job5 := CreateTestJob(testNamespace, "test-job5", &batchv1.JobStatus{
@@ -87,7 +87,7 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 
 	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job5, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake job: %v", err)
+		t.Fatalf("Error creating fake Job: %v", err)
 	}
 
 	job6 := CreateTestJob(testNamespace, "test-job6", &batchv1.JobStatus{
@@ -105,7 +105,7 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 
 	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job6, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake job: %v", err)
+		t.Fatalf("Error creating fake Job: %v", err)
 	}
 
 	job7 := CreateTestJob(testNamespace, "test-job7", &batchv1.JobStatus{
@@ -123,7 +123,7 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 
 	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job7, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake job: %v", err)
+		t.Fatalf("Error creating fake Job: %v", err)
 	}
 
 	job8 := CreateTestJob(testNamespace, "test-job8", &batchv1.JobStatus{
@@ -141,7 +141,7 @@ func createTestJobs(t *testing.T) *fake.Clientset {
 
 	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), job8, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake job: %v", err)
+		t.Fatalf("Error creating fake Job: %v", err)
 	}
 
 	return clientset
@@ -158,7 +158,7 @@ func TestProcessNamespaceJobs(t *testing.T) {
 	expectedJobsNames := []string{"test-job2", "test-job4", "test-job5", "test-job6", "test-job7", "test-job8"}
 
 	if len(unusedJobs) != len(expectedJobsNames) {
-		t.Errorf("Expected %d jobs unused got %d", len(expectedJobsNames), len(unusedJobs))
+		t.Errorf("Expected %d Jobs unused got %d", len(expectedJobsNames), len(unusedJobs))
 	}
 
 	for i, job := range unusedJobs {
@@ -219,14 +219,14 @@ func TestFilterCronJobOwnedJobs(t *testing.T) {
 		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
 	}
 
-	// Create two jobs - one owned by cronjob, one standalone
-	// Job owned by cronjob (completed)
+	// Create two Jobs - one owned by CronJob, one standalone
+	// Job owned by CronJob (completed)
 	ownedJob := CreateTestJob(testNamespace, "cronjob-owned-job", &batchv1.JobStatus{
 		Succeeded:      1,
 		Failed:         0,
 		CompletionTime: &v1.Time{Time: time.Now()},
 	}, AppLabels)
-	// Add owner reference to cronjob
+	// Add owner reference to CronJob
 	ownedJob.OwnerReferences = []v1.OwnerReference{
 		{
 			Kind: "CronJob",
@@ -243,19 +243,19 @@ func TestFilterCronJobOwnedJobs(t *testing.T) {
 
 	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), ownedJob, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake job: %v", err)
+		t.Fatalf("Error creating fake Job: %v", err)
 	}
 
 	_, err = clientset.BatchV1().Jobs(testNamespace).Create(context.TODO(), standaloneJob, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake job: %v", err)
+		t.Fatalf("Error creating fake Job: %v", err)
 	}
 
 	// Test without filter - should return both (both are completed)
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
 	unusedWithoutFilter, err := processNamespaceJobs(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused jobs: %v", err)
+		t.Fatalf("Error retrieving unused Jobs: %v", err)
 	}
 
 	if len(unusedWithoutFilter) != 2 {
@@ -266,7 +266,7 @@ func TestFilterCronJobOwnedJobs(t *testing.T) {
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
 	unusedWithFilter, err := processNamespaceJobs(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused jobs: %v", err)
+		t.Fatalf("Error retrieving unused Jobs: %v", err)
 	}
 
 	if len(unusedWithFilter) != 1 {
@@ -293,12 +293,12 @@ func TestResumedJobsAreNotReportedAsSuspended(t *testing.T) {
 		expected []ResourceInfo
 	}{
 		{
-			name:     "running job that was resumed is in use",
+			name:     "running Job that was resumed is in use",
 			status:   batchv1.JobStatus{Active: 1, Conditions: []batchv1.JobCondition{resumed}},
 			expected: nil,
 		},
 		{
-			name: "resumed job that failed keeps the failure reason",
+			name: "resumed Job that failed keeps the failure reason",
 			status: batchv1.JobStatus{Failed: 1, Conditions: []batchv1.JobCondition{resumed, {
 				Type:    batchv1.JobFailed,
 				Status:  corev1.ConditionTrue,
@@ -315,7 +315,7 @@ func TestResumedJobsAreNotReportedAsSuspended(t *testing.T) {
 
 			unused, err := processNamespaceJobs(clientset, testNamespace, &filters.Options{}, common.Opts{})
 			if err != nil {
-				t.Fatalf("Error retrieving unused jobs: %v", err)
+				t.Fatalf("Error retrieving unused Jobs: %v", err)
 			}
 
 			if !reflect.DeepEqual(unused, tt.expected) {

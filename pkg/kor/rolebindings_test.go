@@ -113,7 +113,7 @@ func TestProcessNamespaceRoleBindings(t *testing.T) {
 	expectedRoleBindingNames := []string{"test-rb1", "test-rb2", "test-rb3"}
 
 	if len(unusedRoleBindings) != len(expectedRoleBindingNames) {
-		t.Errorf("Expected %d unused role bindings, got %d", len(expectedRoleBindingNames), len(unusedRoleBindings))
+		t.Errorf("Expected %d unused RoleBindings, got %d", len(expectedRoleBindingNames), len(unusedRoleBindings))
 	}
 
 	for i, rb := range unusedRoleBindings {
@@ -227,7 +227,7 @@ func TestProcessNamespaceRoleBindingsServiceAccountNamespace(t *testing.T) {
 
 	expected := []string{"cross-namespace-missing", "implicit-namespace-missing"}
 	if !stringSlicesEqual(got, expected) {
-		t.Errorf("Expected unused role bindings %v, got %v", expected, got)
+		t.Errorf("Expected unused RoleBindings %v, got %v", expected, got)
 	}
 }
 
@@ -241,7 +241,7 @@ func TestProcessNamespaceRoleBindingsServiceAccountLookupError(t *testing.T) {
 		t.Fatalf("Error creating fake Role: %v", err)
 	}
 
-	// Reading service accounts of the other namespace is not allowed, so we cannot tell if "builder" exists.
+	// Reading ServiceAccounts of the other namespace is not allowed, so we cannot tell if "builder" exists.
 	clientset.PrependReactor("get", "serviceaccounts", func(action clienttesting.Action) (bool, runtime.Object, error) {
 		if action.GetNamespace() != otherNamespace {
 			return false, nil, nil
@@ -262,7 +262,7 @@ func TestProcessNamespaceRoleBindingsServiceAccountLookupError(t *testing.T) {
 	}
 
 	if len(unusedRoleBindings) != 0 {
-		t.Errorf("Expected no unused role bindings when the service account lookup fails, got %v", unusedRoleBindings)
+		t.Errorf("Expected no unused RoleBindings when the ServiceAccount lookup fails, got %v", unusedRoleBindings)
 	}
 }
 
@@ -371,7 +371,7 @@ func TestProcessNamespaceRoleBindingsReferenceExistenceIgnoresFilters(t *testing
 				got[rb.Name] = rb.Reason
 			}
 			if !reflect.DeepEqual(got, expected) {
-				t.Errorf("Expected unused role bindings %v, got %v", expected, got)
+				t.Errorf("Expected unused RoleBindings %v, got %v", expected, got)
 			}
 		})
 	}
@@ -449,7 +449,7 @@ func TestProcessNamespaceRoleBindingsWithoutSubjects(t *testing.T) {
 		"no-subjects-missing-role": "RoleBinding references a non-existing Role",
 	}
 	if !reflect.DeepEqual(got, expected) {
-		t.Errorf("Expected unused role bindings %v, got %v", expected, got)
+		t.Errorf("Expected unused RoleBindings %v, got %v", expected, got)
 	}
 }
 

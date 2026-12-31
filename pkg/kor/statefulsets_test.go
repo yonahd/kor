@@ -31,25 +31,25 @@ func createTestStatefulSets(t *testing.T) *fake.Clientset {
 	sts1 := CreateTestStatefulSet(testNamespace, "test-sts1", 0, AppLabels)
 	_, err = clientset.AppsV1().StatefulSets(testNamespace).Create(context.TODO(), sts1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake %s: %v", "statefulSet", err)
+		t.Fatalf("Error creating fake %s: %v", "StatefulSet", err)
 	}
 
 	sts2 := CreateTestStatefulSet(testNamespace, "test-sts2", 1, AppLabels)
 	_, err = clientset.AppsV1().StatefulSets(testNamespace).Create(context.TODO(), sts2, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake %s: %v", "statefulSet", err)
+		t.Fatalf("Error creating fake %s: %v", "StatefulSet", err)
 	}
 
 	sts3 := CreateTestStatefulSet(testNamespace, "test-sts3", 1, UsedLabels)
 	_, err = clientset.AppsV1().StatefulSets(testNamespace).Create(context.TODO(), sts3, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake %s: %v", "statefulSet", err)
+		t.Fatalf("Error creating fake %s: %v", "StatefulSet", err)
 	}
 
 	sts4 := CreateTestStatefulSet(testNamespace, "test-sts4", 1, UnusedLabels)
 	_, err = clientset.AppsV1().StatefulSets(testNamespace).Create(context.TODO(), sts4, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake %s: %v", "statefulSet", err)
+		t.Fatalf("Error creating fake %s: %v", "StatefulSet", err)
 	}
 
 	return clientset
@@ -64,7 +64,7 @@ func TestProcessNamespaceStatefulSets(t *testing.T) {
 	}
 
 	if len(statefulSetsWithoutReplicas) != 2 {
-		t.Errorf("Expected 2 deployment without replicas, got %d", len(statefulSetsWithoutReplicas))
+		t.Errorf("Expected 2 Deployment without replicas, got %d", len(statefulSetsWithoutReplicas))
 	}
 
 	if statefulSetsWithoutReplicas[0].Name != "test-sts1" || statefulSetsWithoutReplicas[1].Name != "test-sts4" {
@@ -91,14 +91,14 @@ func TestProcessNamespaceStatefulSetExceptions(t *testing.T) {
 		opts := common.Opts{DeleteFlag: tc.deleteFlag, NoInteractive: true}
 		got, err := processNamespaceStatefulSets(clientset, namespace, &filters.Options{}, opts)
 		if err != nil {
-			t.Fatalf("Error retrieving unused statefulsets: %v", err)
+			t.Fatalf("Error retrieving unused StatefulSets: %v", err)
 		}
 		if len(got) != 1 || got[0].Name != tc.want {
 			t.Errorf("Expected only %q, got %v", tc.want, got)
 		}
 	}
 	if _, err := clientset.AppsV1().StatefulSets(namespace).Get(t.Context(), excepted, v1.GetOptions{}); err != nil {
-		t.Errorf("Expected statefulset %q to remain: %v", excepted, err)
+		t.Errorf("Expected StatefulSet %q to remain: %v", excepted, err)
 	}
 }
 

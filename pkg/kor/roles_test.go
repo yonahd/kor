@@ -70,7 +70,7 @@ func TestRetrieveUsedRoles(t *testing.T) {
 	}
 
 	if len(usedRoles) != 1 {
-		t.Errorf("Expected 1 used role, got %d", len(usedRoles))
+		t.Errorf("Expected 1 used Role, got %d", len(usedRoles))
 	}
 
 	if usedRoles[0] != "test-role1" {
@@ -86,7 +86,7 @@ func TestRetrieveRoleNames(t *testing.T) {
 	}
 
 	if len(allRoles) != 2 {
-		t.Errorf("Expected 2 roles, got %d", len(allRoles))
+		t.Errorf("Expected 2 Roles, got %d", len(allRoles))
 	}
 }
 
@@ -99,7 +99,7 @@ func TestProcessNamespaceRoles(t *testing.T) {
 	}
 
 	if len(unusedRoles) != 2 {
-		t.Fatalf("Expected 2 unused roles, got %d", len(unusedRoles))
+		t.Fatalf("Expected 2 unused Roles, got %d", len(unusedRoles))
 	}
 
 	if unusedRoles[0].Name != "test-role2" || unusedRoles[1].Name != "test-role4" {
@@ -158,7 +158,7 @@ func TestFilterOwnerReferencedRoles(t *testing.T) {
 		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
 	}
 
-	// Create two roles - one owned by another resource, one standalone
+	// Create two Roles - one owned by another resource, one standalone
 	// Role owned by another resource
 	ownedRole := CreateTestRole(testNamespace, "owned-role", AppLabels)
 	// Add owner reference to another resource

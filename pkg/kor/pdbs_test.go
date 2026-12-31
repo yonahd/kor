@@ -17,7 +17,7 @@ import (
 
 var testNamespace2 = "test-namespace2"
 
-func createTestPdbs(t *testing.T) *fake.Clientset {
+func createTestPDBs(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 	namespaces := []string{testNamespace, testNamespace2}
 	var err error
@@ -43,46 +43,46 @@ func createTestPdbs(t *testing.T) *fake.Clientset {
 	// Empty selector
 	appLabels3 := map[string]string{}
 
-	pdb1 := CreateTestPdb(testNamespace, "test-pdb1", appLabels1, AppLabels)
+	pdb1 := CreateTestPDB(testNamespace, "test-pdb1", appLabels1, AppLabels)
 	_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pdb", err)
 	}
 
-	pdb2 := CreateTestPdb(testNamespace, "test-pdb2", appLabels1, AppLabels)
+	pdb2 := CreateTestPDB(testNamespace, "test-pdb2", appLabels1, AppLabels)
 	_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pdb", err)
 	}
 
 	// Unused PDB - no matching templates / workloads
-	pdb3 := CreateTestPdb(testNamespace, "test-pdb3", appLabels2, AppLabels)
+	pdb3 := CreateTestPDB(testNamespace, "test-pdb3", appLabels2, AppLabels)
 	_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pdb", err)
 	}
 
-	pdb4 := CreateTestPdb(testNamespace, "test-pdb4", AppLabels, UsedLabels)
+	pdb4 := CreateTestPDB(testNamespace, "test-pdb4", AppLabels, UsedLabels)
 	_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb4, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pdb", err)
 	}
 
 	// Unused PDB - kor/used: false
-	pdb5 := CreateTestPdb(testNamespace, "test-pdb5", AppLabels, UnusedLabels)
+	pdb5 := CreateTestPDB(testNamespace, "test-pdb5", AppLabels, UnusedLabels)
 	_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb5, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pdb", err)
 	}
 
-	pdb6 := CreateTestPdb(testNamespace, "test-pdb6", appLabels3, AppLabels)
+	pdb6 := CreateTestPDB(testNamespace, "test-pdb6", appLabels3, AppLabels)
 	_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb6, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pdb", err)
 	}
 
-	// Unused PDB - empty selector with 0 pods running
-	pdb7 := CreateTestPdb(testNamespace2, "test-pdb7", appLabels3, AppLabels)
+	// Unused PDB - empty selector with 0 Pods running
+	pdb7 := CreateTestPDB(testNamespace2, "test-pdb7", appLabels3, AppLabels)
 	_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace2).Create(context.TODO(), pdb7, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pdb", err)
@@ -91,7 +91,7 @@ func createTestPdbs(t *testing.T) *fake.Clientset {
 	deployment1 := CreateTestDeployment(testNamespace, "test-deployment2", 1, appLabels1)
 	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake deployment: %v", err)
+		t.Fatalf("Error creating fake Deployment: %v", err)
 	}
 
 	sts1 := CreateTestStatefulSet(testNamespace, "test-sts2", 1, appLabels1)
@@ -109,111 +109,111 @@ func createTestPdbs(t *testing.T) *fake.Clientset {
 	return clientset
 }
 
-func TestProcessNamespacePdbs(t *testing.T) {
-	clientset := createTestPdbs(t)
+func TestProcessNamespacePDBs(t *testing.T) {
+	clientset := createTestPDBs(t)
 	namespaces := []string{testNamespace, testNamespace2}
-	expectedUnusedPdbs := []string{"test-pdb3", "test-pdb5", "test-pdb7"}
-	totalUnusedPdbs := []ResourceInfo{}
+	expectedUnusedPDBs := []string{"test-pdb3", "test-pdb5", "test-pdb7"}
+	totalUnusedPDBs := []ResourceInfo{}
 
 	for _, ns := range namespaces {
-		unusedPdbs, err := processNamespacePdbs(clientset, ns, &filters.Options{}, common.Opts{})
+		unusedPDBs, err := processNamespacePDBs(clientset, ns, &filters.Options{}, common.Opts{})
 		if err != nil {
 			t.Errorf("Expected no error, got %v", err)
 		}
 
-		totalUnusedPdbs = append(totalUnusedPdbs, unusedPdbs...)
+		totalUnusedPDBs = append(totalUnusedPDBs, unusedPDBs...)
 	}
 
-	if len(totalUnusedPdbs) != len(expectedUnusedPdbs) {
-		t.Errorf("Expected %d unused pdbs, got %d", len(expectedUnusedPdbs), len(totalUnusedPdbs))
+	if len(totalUnusedPDBs) != len(expectedUnusedPDBs) {
+		t.Errorf("Expected %d unused PDBs, got %d", len(expectedUnusedPDBs), len(totalUnusedPDBs))
 	}
 
-	for i, expected := range expectedUnusedPdbs {
-		if totalUnusedPdbs[i].Name != expected {
-			t.Errorf("Expected '%s' in unused pdbs, got '%s'", expected, totalUnusedPdbs[i].Name)
+	for i, expected := range expectedUnusedPDBs {
+		if totalUnusedPDBs[i].Name != expected {
+			t.Errorf("Expected '%s' in unused PDBs, got '%s'", expected, totalUnusedPDBs[i].Name)
 		}
 	}
 }
 
-func TestProcessNamespacePdbsMatchExpressions(t *testing.T) {
+func TestProcessNamespacePDBsMatchExpressions(t *testing.T) {
 	for _, withRunningPod := range []bool{false, true} {
-		t.Run(fmt.Sprintf("running pod %t", withRunningPod), func(t *testing.T) {
+		t.Run(fmt.Sprintf("running Pod %t", withRunningPod), func(t *testing.T) {
 			clientset := fake.NewClientset()
 
-			// Scaled to zero, so only its pod template can match a selector
+			// Scaled to zero, so only its Pod template can match a selector
 			deployment := CreateTestDeployment(testNamespace, "test-deployment", 0, map[string]string{"app": "my-app"})
 			_, err := clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment, v1.CreateOptions{})
 			if err != nil {
-				t.Fatalf("Error creating fake deployment: %v", err)
+				t.Fatalf("Error creating fake Deployment: %v", err)
 			}
 
 			if withRunningPod {
 				pod := CreateTestPod(testNamespace, "test-other-pod", "", nil, map[string]string{"app": "other"})
 				_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod, v1.CreateOptions{})
 				if err != nil {
-					t.Fatalf("Error creating fake pod: %v", err)
+					t.Fatalf("Error creating fake Pod: %v", err)
 				}
 			}
 
 			for name, app := range map[string]string{"test-pdb-used": "my-app", "test-pdb-unused": "missing-app"} {
-				pdb := CreateTestPdb(testNamespace, name, nil, AppLabels)
+				pdb := CreateTestPDB(testNamespace, name, nil, AppLabels)
 				pdb.Spec.Selector.MatchExpressions = []v1.LabelSelectorRequirement{
 					{Key: "app", Operator: v1.LabelSelectorOpIn, Values: []string{app}},
 				}
 				_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb, v1.CreateOptions{})
 				if err != nil {
-					t.Fatalf("Error creating fake pdb: %v", err)
+					t.Fatalf("Error creating fake PDB: %v", err)
 				}
 			}
 
-			unusedPdbs, err := processNamespacePdbs(clientset, testNamespace, &filters.Options{}, common.Opts{})
+			unusedPDBs, err := processNamespacePDBs(clientset, testNamespace, &filters.Options{}, common.Opts{})
 			if err != nil {
 				t.Fatalf("Expected no error, got %v", err)
 			}
 
-			expected := []ResourceInfo{{Name: "test-pdb-unused", Reason: "Pdb is not referencing any deployments, statefulsets or pods"}}
-			if !reflect.DeepEqual(unusedPdbs, expected) {
-				t.Errorf("Expected %v, got %v", expected, unusedPdbs)
+			expected := []ResourceInfo{{Name: "test-pdb-unused", Reason: "PDB is not referencing any Deployments, StatefulSets or Pods"}}
+			if !reflect.DeepEqual(unusedPDBs, expected) {
+				t.Errorf("Expected %v, got %v", expected, unusedPDBs)
 			}
 		})
 	}
 }
 
-func TestProcessNamespacePdbsNilSelector(t *testing.T) {
+func TestProcessNamespacePDBsNilSelector(t *testing.T) {
 	for _, withRunningPod := range []bool{false, true} {
-		t.Run(fmt.Sprintf("running pod %t", withRunningPod), func(t *testing.T) {
+		t.Run(fmt.Sprintf("running Pod %t", withRunningPod), func(t *testing.T) {
 			clientset := fake.NewClientset()
 
 			if withRunningPod {
 				pod := CreateTestPod(testNamespace, "test-pod", "", nil, AppLabels)
 				_, err := clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), pod, v1.CreateOptions{})
 				if err != nil {
-					t.Fatalf("Error creating fake pod: %v", err)
+					t.Fatalf("Error creating fake Pod: %v", err)
 				}
 			}
 
-			pdb := CreateTestPdb(testNamespace, "test-pdb", nil, AppLabels)
+			pdb := CreateTestPDB(testNamespace, "test-pdb", nil, AppLabels)
 			pdb.Spec.Selector = nil
 			_, err := clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb, v1.CreateOptions{})
 			if err != nil {
-				t.Fatalf("Error creating fake pdb: %v", err)
+				t.Fatalf("Error creating fake PDB: %v", err)
 			}
 
-			unusedPdbs, err := processNamespacePdbs(clientset, testNamespace, &filters.Options{}, common.Opts{})
+			unusedPDBs, err := processNamespacePDBs(clientset, testNamespace, &filters.Options{}, common.Opts{})
 			if err != nil {
 				t.Fatalf("Expected no error, got %v", err)
 			}
 
-			expected := []ResourceInfo{{Name: "test-pdb", Reason: "Pdb has no selector, so it matches no pods"}}
-			if !reflect.DeepEqual(unusedPdbs, expected) {
-				t.Errorf("Expected %v, got %v", expected, unusedPdbs)
+			expected := []ResourceInfo{{Name: "test-pdb", Reason: "PDB has no selector, so it matches no Pods"}}
+			if !reflect.DeepEqual(unusedPDBs, expected) {
+				t.Errorf("Expected %v, got %v", expected, unusedPDBs)
 			}
 		})
 	}
 }
 
-func TestGetUnusedPdbsStructured(t *testing.T) {
-	clientset := createTestPdbs(t)
+func TestGetUnusedPDBsStructured(t *testing.T) {
+	clientset := createTestPDBs(t)
 
 	opts := common.Opts{
 		WebhookURL:    "",
@@ -224,7 +224,7 @@ func TestGetUnusedPdbsStructured(t *testing.T) {
 		GroupBy:       "namespace",
 	}
 
-	output, err := GetUnusedPdbs(&filters.Options{}, clientset, "json", opts)
+	output, err := GetUnusedPDBs(&filters.Options{}, clientset, "json", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedPdbsStructured: %v", err)
 	}
@@ -253,7 +253,7 @@ func TestGetUnusedPdbsStructured(t *testing.T) {
 	}
 }
 
-func TestFilterOwnerReferencedPdbs(t *testing.T) {
+func TestFilterOwnerReferencedPDBs(t *testing.T) {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
@@ -266,9 +266,9 @@ func TestFilterOwnerReferencedPdbs(t *testing.T) {
 
 	// Create two PDBs - one owned by another resource, one standalone
 	// PDB owned by another resource
-	ownedPdb := CreateTestPdb(testNamespace, "owned-pdb", AppLabels, AppLabels)
+	ownedPDB := CreateTestPDB(testNamespace, "owned-pdb", AppLabels, AppLabels)
 	// Add owner reference to another resource
-	ownedPdb.OwnerReferences = []v1.OwnerReference{
+	ownedPDB.OwnerReferences = []v1.OwnerReference{
 		{
 			Kind: "Application",
 			Name: "test-application",
@@ -276,21 +276,21 @@ func TestFilterOwnerReferencedPdbs(t *testing.T) {
 	}
 
 	// Standalone PDB
-	standalonePdb := CreateTestPdb(testNamespace, "standalone-pdb", AppLabels, AppLabels)
+	standalonePDB := CreateTestPDB(testNamespace, "standalone-pdb", AppLabels, AppLabels)
 
-	_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), ownedPdb, v1.CreateOptions{})
+	_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), ownedPDB, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PDB: %v", err)
 	}
 
-	_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), standalonePdb, v1.CreateOptions{})
+	_, err = clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), standalonePDB, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PDB: %v", err)
 	}
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
-	unusedWithoutFilter, err := processNamespacePdbs(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
+	unusedWithoutFilter, err := processNamespacePDBs(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused PDBs: %v", err)
 	}
@@ -301,7 +301,7 @@ func TestFilterOwnerReferencedPdbs(t *testing.T) {
 
 	// Test with filter - should return only standalone
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
-	unusedWithFilter, err := processNamespacePdbs(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
+	unusedWithFilter, err := processNamespacePDBs(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
 		t.Fatalf("Error retrieving unused PDBs: %v", err)
 	}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 func processNamespaceReplicaSets(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
@@ -16,7 +17,7 @@ func processNamespaceReplicaSets(clientset kubernetes.Interface, namespace strin
 	}
 
 	unused, err := findUnused(replicaSetList.Items, commonChecks{filterOpts: filterOpts}, func(replicaSet *appsv1.ReplicaSet) (string, bool, error) {
-		// if the replicaSet is specified 0 replica and current available & ready & fullyLabeled replica count is all 0, think the replicaSet is completed
+		// if the ReplicaSet is specified 0 replica and current available & ready & fullyLabeled replica count is all 0, think the ReplicaSet is completed
 		completed := *replicaSet.Spec.Replicas == 0 && replicaSet.Status.AvailableReplicas == 0 && replicaSet.Status.ReadyReplicas == 0 && replicaSet.Status.FullyLabeledReplicas == 0
 		return "ReplicaSet is not in use", completed, nil
 	})
@@ -24,9 +25,9 @@ func processNamespaceReplicaSets(clientset kubernetes.Interface, namespace strin
 		return nil, err
 	}
 
-	return deleteUnused("ReplicaSet", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.ReplicaSet, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedReplicaSets(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("ReplicaSet", processNamespaceReplicaSets, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.ReplicaSet, processNamespaceReplicaSets, filterOpts, clientset, outputFormat, opts)
 }

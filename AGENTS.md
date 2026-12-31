@@ -8,10 +8,12 @@ Go CLI (cobra) that finds unused Kubernetes resources. Module: `github.com/yonah
 - `make lint` / `make lint-fix` — golangci-lint (v2 config, `.golangci.yaml`). `gci` enforces import grouping: stdlib, external, then `prefix(github.com/yonahd/kor)`. Put `github.com/yonahd/kor/...` imports in their own group or lint fails.
 - `make test` — `go test -race -coverprofile=coverage.txt -shuffle on ./...` (randomized test order).
 - Single test/package: `go test -run 'TestName' ./pkg/kor/...`
+- `make validate-naming` — checks the casing of resource names in code, comments, messages and docs and that Go code takes them from `pkg/kinds` (also part of `make test`). Rules: `CONTRIBUTING.md` "Resource Naming Convention".
 - Exception JSON helpers (require `jq`): `make sort-exception-files`, `make dedup-exception-files`. CI runs `make validate-exception-sorting` and `make validate-exception-duplications` on PRs touching `pkg/kor/exceptions/**` and will fail if run is skipped.
 
 ## Layout
 
+- `pkg/kinds` — the only place that defines resource names. Use `kinds.ConfigMap` and its methods (`DisplayName`, `DisplayPlural`, `ResultName`, `CommandName`, `CommandAliases`) instead of string literals in non-test code. `ResultName` is output that users depend on: never change it.
 - `pkg/kor/<resource>s.go` — detection logic: `GetUnusedXxxs(filterOpts, clientset, outputFormat, opts)` → string, backed by `processNamespaceXxx`. Both only hold what is specific to the resource and hand the rest to `pkg/kor/scan.go`.
 - `pkg/kor/scan.go` — shared scan logic: `findUnused` (or `splitCandidates` + `unreferenced` for resources found by references to their name) runs the `commonChecks` on each listed item, `deleteUnused` handles `--delete`, and `getUnusedNamespaced` / `getUnusedClusterScoped` iterate, group and format.
 - `pkg/kor/all.go` (`kor all`), `multi.go` (comma-separated resources), `delete.go`, `formatter.go` (table/json/yaml, `--group-by`).
@@ -20,7 +22,7 @@ Go CLI (cobra) that finds unused Kubernetes resources. Module: `github.com/yonah
 
 ## Adding a new resource type
 
-An orphaned-resource addition touches many files; follow `CONTRIBUTING.md` "Repository Structure": detection in `pkg/kor/<r>s.go`, tests in `<r>s_test.go`, a `CreateTestXxx` helper in `pkg/kor/create_test_resources.go`, wiring in `pkg/kor/all.go`, `delete.go`, `multi.go`, a command in `cmd/kor/<r>s.go` registered in `New` (`cmd/kor/root.go`), RBAC in `charts/kor/templates/role.yaml`, and README docs.
+An orphaned-resource addition touches many files; follow `CONTRIBUTING.md` "Repository Structure": names in `pkg/kinds/kinds.go`, detection in `pkg/kor/<r>s.go`, tests in `<r>s_test.go`, a `CreateTestXxx` helper in `pkg/kor/create_test_resources.go`, wiring in `pkg/kor/all.go`, `delete.go`, `multi.go`, a command in `cmd/kor/<r>s.go` registered in `New` (`cmd/kor/root.go`), RBAC in `charts/kor/templates/role.yaml`, and README docs.
 
 ## Exceptions JSON
 

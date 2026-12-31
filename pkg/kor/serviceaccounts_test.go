@@ -99,12 +99,12 @@ func TestServiceAccountsBoundAcrossNamespaces(t *testing.T) {
 	forOtherNamespace.Subjects[0].Namespace = "other"
 	for _, rb := range []*rbacv1.RoleBinding{fromOtherNamespace, forOtherNamespace} {
 		if _, err := clientset.RbacV1().RoleBindings(rb.Namespace).Create(context.TODO(), rb, v1.CreateOptions{}); err != nil {
-			t.Fatalf("Error creating fake %s: %v", "roleBinding", err)
+			t.Fatalf("Error creating fake %s: %v", "RoleBinding", err)
 		}
 	}
 	crb := CreateTestClusterRoleBinding("other", "test-crb", "test-sa2")
 	if _, err := clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), crb, v1.CreateOptions{}); err != nil {
-		t.Fatalf("Error creating fake %s: %v", "clusterRoleBinding", err)
+		t.Fatalf("Error creating fake %s: %v", "ClusterRoleBinding", err)
 	}
 
 	output, err := GetUnusedServiceAccounts(&filters.Options{IncludeNamespaces: []string{testNamespace}}, clientset, "json", common.Opts{GroupBy: "namespace"})
@@ -122,25 +122,25 @@ func TestServiceAccountsBoundAcrossNamespaces(t *testing.T) {
 	}
 }
 
-func TestRetrieveUsedSA(t *testing.T) {
+func TestRetrieveUsedServiceAccounts(t *testing.T) {
 	var volumeList []corev1.Volume
 	clientset := createTestServiceAccounts(t)
 
 	testVolume := CreateTestVolume("test-volume1", "test-pvc")
 	volumeList = append(volumeList, *testVolume)
 
-	podWithSA := CreateTestPod(testNamespace, "test-pod1", "test-sa1", volumeList, AppLabels)
-	_, err := clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), podWithSA, v1.CreateOptions{})
+	podWithServiceAccount := CreateTestPod(testNamespace, "test-pod1", "test-sa1", volumeList, AppLabels)
+	_, err := clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), podWithServiceAccount, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pod", err)
 	}
-	serviceAccountUsedByPod, err := retrieveUsedSA(context.Background(), clientset, testNamespace)
+	serviceAccountUsedByPod, err := retrieveUsedServiceAccounts(context.Background(), clientset, testNamespace)
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
 
 	if len(serviceAccountUsedByPod) != 1 {
-		t.Errorf("Expected 2 serviceAccount Used by pod, got %d", len(serviceAccountUsedByPod))
+		t.Errorf("Expected 2 ServiceAccount Used by Pod, got %d", len(serviceAccountUsedByPod))
 	}
 
 	if serviceAccountUsedByPod[0] != "test-sa1" {
@@ -156,11 +156,11 @@ func TestRetrieveServiceAccountNames(t *testing.T) {
 		t.Fatalf("Expected no error, got %v", err)
 	}
 	if len(serviceAccountNames) != 2 {
-		t.Errorf("Expected 2 serviceAccounts , got %d", len(serviceAccountNames))
+		t.Errorf("Expected 2 ServiceAccounts , got %d", len(serviceAccountNames))
 	}
 }
 
-func TestProcessNamespaceSA(t *testing.T) {
+func TestProcessNamespaceServiceAccounts(t *testing.T) {
 	clientset := createTestServiceAccounts(t)
 	var volumeList []corev1.Volume
 
@@ -172,22 +172,22 @@ func TestProcessNamespaceSA(t *testing.T) {
 	roleBinding1 := CreateTestRoleBinding(testNamespace, "test-crb1", "test-sa1", testRoleRef)
 	_, err := clientset.RbacV1().RoleBindings(testNamespace).Create(context.TODO(), roleBinding1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake %s: %v", "roleBinding", err)
+		t.Fatalf("Error creating fake %s: %v", "RoleBinding", err)
 	}
 
-	podWithSA := CreateTestPod(testNamespace, "test-pod1", "test-sa1", volumeList, AppLabels)
-	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), podWithSA, v1.CreateOptions{})
+	podWithServiceAccount := CreateTestPod(testNamespace, "test-pod1", "test-sa1", volumeList, AppLabels)
+	_, err = clientset.CoreV1().Pods(testNamespace).Create(context.TODO(), podWithServiceAccount, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Pod", err)
 	}
 
-	unusedServiceAccounts, err := processNamespaceSA(clientset, testNamespace, []string{"test-sa1"}, &filters.Options{}, common.Opts{})
+	unusedServiceAccounts, err := processNamespaceServiceAccounts(clientset, testNamespace, []string{"test-sa1"}, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
 
 	if len(unusedServiceAccounts) != 2 {
-		t.Errorf("Expected 2 serviceAccount Used by pod, got %d", len(unusedServiceAccounts))
+		t.Errorf("Expected 2 ServiceAccount Used by Pod, got %d", len(unusedServiceAccounts))
 	}
 
 	if unusedServiceAccounts[0].Name != "test-sa2" {
@@ -201,7 +201,7 @@ func TestGetUnusedServiceAccountsStructured(t *testing.T) {
 	clusterRoleBinding1 := CreateTestClusterRoleBinding(testNamespace, "test-crb1", "test-sa1")
 	_, err := clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), clusterRoleBinding1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake %s: %v", "clusterRoleBinding", err)
+		t.Fatalf("Error creating fake %s: %v", "ClusterRoleBinding", err)
 	}
 
 	opts := common.Opts{
@@ -273,11 +273,11 @@ func createTestServiceAccountsWithOwnerReferences(t *testing.T) *fake.Clientset 
 	return clientset
 }
 
-func TestProcessNamespaceSAWithOwnerReferences(t *testing.T) {
+func TestProcessNamespaceServiceAccountsWithOwnerReferences(t *testing.T) {
 	clientset := createTestServiceAccountsWithOwnerReferences(t)
 
 	// Test with --ignore-owner-references=false (default behavior)
-	unusedServiceAccounts, err := processNamespaceSA(clientset, testNamespace, nil, &filters.Options{}, common.Opts{})
+	unusedServiceAccounts, err := processNamespaceServiceAccounts(clientset, testNamespace, nil, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -288,7 +288,7 @@ func TestProcessNamespaceSAWithOwnerReferences(t *testing.T) {
 	}
 
 	// Test with --ignore-owner-references=true
-	unusedServiceAccounts, err = processNamespaceSA(clientset, testNamespace, nil, &filters.Options{IgnoreOwnerReferences: true}, common.Opts{})
+	unusedServiceAccounts, err = processNamespaceServiceAccounts(clientset, testNamespace, nil, &filters.Options{IgnoreOwnerReferences: true}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}

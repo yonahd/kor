@@ -12,6 +12,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 func validateServiceBackend(ctx context.Context, clientset kubernetes.Interface, namespace string, backend *v1.IngressBackend) bool {
@@ -88,12 +89,12 @@ func processNamespaceIngresses(clientset kubernetes.Interface, namespace string,
 		return nil, err
 	}
 
-	diff := unreferenced(usedIngresses, ingressNames, "Ingress does not have a valid backend service")
+	diff := unreferenced(usedIngresses, ingressNames, "Ingress does not have a valid backend Service")
 	diff = append(diff, unusedIngressNames...)
 
-	return deleteUnused("Ingress", diff, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.Ingress, diff, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedIngresses(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Ingress", processNamespaceIngresses, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.Ingress, processNamespaceIngresses, filterOpts, clientset, outputFormat, opts)
 }

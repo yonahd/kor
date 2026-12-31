@@ -9,10 +9,11 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/daemonsets/daemonsets.json
-var daemonsetsConfig []byte
+var daemonSetsConfig []byte
 
 func processNamespaceDaemonSets(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 	daemonSetsList, err := clientset.AppsV1().DaemonSets(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
@@ -20,7 +21,7 @@ func processNamespaceDaemonSets(clientset kubernetes.Interface, namespace string
 		return nil, err
 	}
 
-	config, err := unmarshalConfig(daemonsetsConfig)
+	config, err := unmarshalConfig(daemonSetsConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -32,9 +33,9 @@ func processNamespaceDaemonSets(clientset kubernetes.Interface, namespace string
 		return nil, err
 	}
 
-	return deleteUnused("DaemonSet", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.DaemonSet, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedDaemonSets(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("DaemonSet", processNamespaceDaemonSets, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.DaemonSet, processNamespaceDaemonSets, filterOpts, clientset, outputFormat, opts)
 }

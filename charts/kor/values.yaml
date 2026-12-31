@@ -13,7 +13,7 @@ cronJob:
   image:
     repository: yonahdissen/kor
     tag: latest
-  # e.g. kor configmap --include-namespaces default,other-ns
+  # e.g. `kor configmap --include-namespaces default,other-ns`
   command:
     - kor
   args:
@@ -87,7 +87,7 @@ prometheusExporter:
     enabled: true
     # -- Set the namespace the ServiceMonitor should be deployed, if empty namespace will be `.Release.Namespace`
     namespace: ""
-    # -- Service monitor labels
+    # -- ServiceMonitor labels
     labels: {}
     # -- Set how frequently Prometheus should scrape
     interval: 30s
@@ -104,11 +104,11 @@ prometheusExporter:
 additionalLabels: {}
 
 serviceAccount:
-  # -- Specifies whether a service account should be created
+  # -- Specifies whether a ServiceAccount should be created
   create: true
-  # -- Annotations to add to the service account
+  # -- Annotations to add to the ServiceAccount
   annotations: {}
-  # -- The name of the service account to use.
+  # -- The name of the ServiceAccount to use.
   # -- If not set and create is true, a name is generated using the fullname template
   name: ""
 

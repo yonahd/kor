@@ -15,6 +15,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 var exceptionSecretTypes = []string{
@@ -34,7 +35,7 @@ func retrieveIngressTLS(ctx context.Context, clientset kubernetes.Interface, nam
 		return nil, fmt.Errorf("failed to retrieve Ingress resources: %v", err)
 	}
 
-	// Extract secret names from Ingress TLS
+	// Extract Secret names from Ingress TLS
 	for _, ingress := range ingressList.Items {
 		for _, tls := range ingress.Spec.TLS {
 			secretNames = append(secretNames, tls.SecretName)
@@ -96,13 +97,13 @@ func retrieveUsedSecret(ctx context.Context, clientset kubernetes.Interface, nam
 	var pullSecrets []string
 	var initContainerEnvSecrets []string
 
-	// Retrieve pods in the specified namespace, and the pod templates of its CronJobs
+	// Retrieve Pods in the specified namespace, and the Pod templates of its CronJobs
 	pods, err := listPodsAndCronJobPods(ctx, clientset, namespace)
 	if err != nil {
 		return nil, nil, nil, nil, nil, nil, err
 	}
 
-	// Extract volume and environment information from pods
+	// Extract volume and environment information from Pods
 	for _, pod := range pods {
 		for _, container := range pod.Spec.Containers {
 			for _, env := range container.Env {
@@ -235,10 +236,10 @@ func processNamespaceSecret(clientset kubernetes.Interface, namespace string, pv
 		usedSecrets = append(usedSecrets, slice...)
 	}
 
-	diff := unreferenced(usedSecrets, secretNames, "Secret is not used in any pod, container, or ingress")
+	diff := unreferenced(usedSecrets, secretNames, "Secret is not used in any Pod, container, or Ingress")
 	diff = append(diff, unusedSecretNames...)
 
-	return deleteUnused("Secret", diff, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.Secret, diff, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedSecrets(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
@@ -250,5 +251,5 @@ func GetUnusedSecrets(filterOpts *filters.Options, clientset kubernetes.Interfac
 	scan := func(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 		return processNamespaceSecret(clientset, namespace, pvSecrets[namespace], filterOpts, opts)
 	}
-	return getUnusedNamespaced("Secret", scan, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.Secret, scan, filterOpts, clientset, outputFormat, opts)
 }

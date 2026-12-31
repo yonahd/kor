@@ -31,7 +31,7 @@ func New(cfg *Config) *cobra.Command {
 		Use:   execName(),
 		Short: "kor - a CLI to discover unused Kubernetes resources",
 		Long: `kor is a CLI to discover unused Kubernetes resources
-	kor can currently discover unused configmaps and secrets`,
+	kor can currently discover unused ConfigMaps and Secrets`,
 		Args: cobra.MinimumNArgs(1),
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			if cfg.Opts.Timeout < 0 {
@@ -78,20 +78,20 @@ func New(cfg *Config) *cobra.Command {
 		NewClusterRoleBindingCmd(cfg),
 		NewClusterRoleCmd(cfg),
 		NewConfigMapCmd(cfg),
-		NewCrdCmd(cfg),
+		NewCRDCmd(cfg),
 		NewDaemonSetCmd(cfg),
 		NewDeploymentCmd(cfg),
 		NewExporterCmd(cfg),
-		NewHpaCmd(cfg),
+		NewHPACmd(cfg),
 		NewIngressCmd(cfg),
 		NewJobCmd(cfg),
 		NewNetworkPolicyCmd(cfg),
 		NewNodeCmd(cfg),
-		NewPdbCmd(cfg),
+		NewPDBCmd(cfg),
 		NewPodCmd(cfg),
 		NewPriorityClassCmd(cfg),
-		NewPvCmd(cfg),
-		NewPvcCmd(cfg),
+		NewPVCmd(cfg),
+		NewPVCCmd(cfg),
 		NewReplicaSetCmd(cfg),
 		NewRoleBindingCmd(cfg),
 		NewRoleCmd(cfg),
@@ -142,7 +142,7 @@ func initFlags(cmd *cobra.Command, cfg *Config) {
 	cmd.PersistentFlags().BoolVarP(&cfg.Opts.Verbose, "verbose", "v", false, "Verbose output (print empty namespaces)")
 	cmd.PersistentFlags().StringVar(&cfg.Opts.GroupBy, "group-by", "namespace", "Group output by (namespace, resource)")
 	cmd.PersistentFlags().DurationVar(&cfg.Opts.Timeout, "timeout", 0, "Maximum time for Kubernetes API calls, e.g. 30s or 5m (0 means no limit). Applies to the whole run, including waiting for --delete confirmation; for the exporter, to each collection cycle")
-	cmd.PersistentFlags().DurationVar(&cfg.Opts.NotReadyThreshold, "not-ready-threshold", 15*time.Minute, "How long a node must be NotReady before it can be reported as unused")
+	cmd.PersistentFlags().DurationVar(&cfg.Opts.NotReadyThreshold, "not-ready-threshold", 15*time.Minute, "How long a Node must be NotReady before it can be reported as unused")
 	cmd.PersistentFlags().BoolVar(&cfg.Opts.ShowReason, "show-reason", false, "Print reason resource is considered unused")
 }
 

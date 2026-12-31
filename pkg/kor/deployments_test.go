@@ -31,25 +31,25 @@ func createTestDeployments(t *testing.T) *fake.Clientset {
 	deployment1 := CreateTestDeployment(testNamespace, "test-deployment1", 0, AppLabels)
 	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake deployment: %v", err)
+		t.Fatalf("Error creating fake Deployment: %v", err)
 	}
 
 	deployment2 := CreateTestDeployment(testNamespace, "test-deployment2", 1, AppLabels)
 	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment2, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake deployment: %v", err)
+		t.Fatalf("Error creating fake Deployment: %v", err)
 	}
 
 	deployment3 := CreateTestDeployment(testNamespace, "test-deployment3", 0, UsedLabels)
 	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment3, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake deployment: %v", err)
+		t.Fatalf("Error creating fake Deployment: %v", err)
 	}
 
 	deployment4 := CreateTestDeployment(testNamespace, "test-deployment4", 1, UnusedLabels)
 	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment4, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake deployment: %v", err)
+		t.Fatalf("Error creating fake Deployment: %v", err)
 	}
 
 	return clientset
@@ -64,7 +64,7 @@ func TestProcessNamespaceDeployments(t *testing.T) {
 	}
 
 	if len(deploymentsWithoutReplicas) != 2 {
-		t.Errorf("Expected 1 deployment without replicas, got %d", len(deploymentsWithoutReplicas))
+		t.Errorf("Expected 1 Deployment without replicas, got %d", len(deploymentsWithoutReplicas))
 	}
 
 	if deploymentsWithoutReplicas[0].Name != "test-deployment1" && deploymentsWithoutReplicas[1].Name != "test-deployment4" {
@@ -91,14 +91,14 @@ func TestProcessNamespaceDeploymentExceptions(t *testing.T) {
 		opts := common.Opts{DeleteFlag: tc.deleteFlag, NoInteractive: true}
 		got, err := processNamespaceDeployments(clientset, namespace, &filters.Options{}, opts)
 		if err != nil {
-			t.Fatalf("Error retrieving unused deployments: %v", err)
+			t.Fatalf("Error retrieving unused Deployments: %v", err)
 		}
 		if len(got) != 1 || got[0].Name != tc.want {
 			t.Errorf("Expected only %q, got %v", tc.want, got)
 		}
 	}
 	if _, err := clientset.AppsV1().Deployments(namespace).Get(t.Context(), excepted, v1.GetOptions{}); err != nil {
-		t.Errorf("Expected deployment %q to remain: %v", excepted, err)
+		t.Errorf("Expected Deployment %q to remain: %v", excepted, err)
 	}
 }
 
@@ -149,7 +149,7 @@ func TestFilterOwnerReferencedDeployments(t *testing.T) {
 		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
 	}
 
-	// Create two deployments - one owned by another resource, one standalone
+	// Create two Deployments - one owned by another resource, one standalone
 	// Deployment owned by another resource
 	ownedDeployment := CreateTestDeployment(testNamespace, "owned-deployment", 0, AppLabels)
 	// Add owner reference to another resource
@@ -165,19 +165,19 @@ func TestFilterOwnerReferencedDeployments(t *testing.T) {
 
 	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), ownedDeployment, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake deployment: %v", err)
+		t.Fatalf("Error creating fake Deployment: %v", err)
 	}
 
 	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), standaloneDeployment, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake deployment: %v", err)
+		t.Fatalf("Error creating fake Deployment: %v", err)
 	}
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
 	unusedWithoutFilter, err := processNamespaceDeployments(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused deployments: %v", err)
+		t.Fatalf("Error retrieving unused Deployments: %v", err)
 	}
 
 	if len(unusedWithoutFilter) != 2 {
@@ -188,7 +188,7 @@ func TestFilterOwnerReferencedDeployments(t *testing.T) {
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
 	unusedWithFilter, err := processNamespaceDeployments(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused deployments: %v", err)
+		t.Fatalf("Error retrieving unused Deployments: %v", err)
 	}
 
 	if len(unusedWithFilter) != 1 {

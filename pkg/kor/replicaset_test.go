@@ -29,14 +29,14 @@ func createTestReplicaSets(t *testing.T) *fake.Clientset {
 	}
 
 	var count1 int32 = 1
-	replicaSet1 := CreateTestReplicaSet(testNamespace, "test-replicaSet1", &count1, &appsv1.ReplicaSetStatus{
+	replicaSet1 := CreateTestReplicaSet(testNamespace, "test-replicaset1", &count1, &appsv1.ReplicaSetStatus{
 		Replicas:             count1,
 		AvailableReplicas:    count1,
 		ReadyReplicas:        count1,
 		FullyLabeledReplicas: count1,
 	})
 	var count2 int32 = 0
-	replicaSet2 := CreateTestReplicaSet(testNamespace, "test-replicaSet2", &count2, &appsv1.ReplicaSetStatus{
+	replicaSet2 := CreateTestReplicaSet(testNamespace, "test-replicaset2", &count2, &appsv1.ReplicaSetStatus{
 		Replicas:             count2,
 		AvailableReplicas:    count2,
 		ReadyReplicas:        count2,
@@ -45,12 +45,12 @@ func createTestReplicaSets(t *testing.T) *fake.Clientset {
 
 	_, err = clientset.AppsV1().ReplicaSets(testNamespace).Create(context.TODO(), replicaSet1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake replicaSet: %v", err)
+		t.Fatalf("Error creating fake ReplicaSet: %v", err)
 	}
 
 	_, err = clientset.AppsV1().ReplicaSets(testNamespace).Create(context.TODO(), replicaSet2, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake replicaSet: %v", err)
+		t.Fatalf("Error creating fake ReplicaSet: %v", err)
 	}
 	return clientset
 }
@@ -74,7 +74,7 @@ func TestProcessNamespaceReplicaSets(t *testing.T) {
 
 	expectedOutput := map[string]map[string][]string{
 		testNamespace: {
-			"ReplicaSet": {"test-replicaSet2"},
+			"ReplicaSet": {"test-replicaset2"},
 		},
 	}
 
@@ -99,24 +99,24 @@ func TestFilterDeploymentOwnedReplicaSets(t *testing.T) {
 		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
 	}
 
-	// Create a deployment
+	// Create a Deployment
 	deployment := CreateTestDeployment(testNamespace, "test-deployment", 1, AppLabels)
 	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake deployment: %v", err)
+		t.Fatalf("Error creating fake Deployment: %v", err)
 	}
 
-	// Create two replicasets - one owned by deployment, one standalone
+	// Create two ReplicaSets - one owned by Deployment, one standalone
 	var count int32 = 0
 
-	// ReplicaSet owned by deployment
+	// ReplicaSet owned by Deployment
 	ownedRS := CreateTestReplicaSet(testNamespace, "owned-rs", &count, &appsv1.ReplicaSetStatus{
 		Replicas:             count,
 		AvailableReplicas:    count,
 		ReadyReplicas:        count,
 		FullyLabeledReplicas: count,
 	})
-	// Add owner reference to deployment
+	// Add owner reference to Deployment
 	ownedRS.OwnerReferences = []v1.OwnerReference{
 		{
 			Kind: "Deployment",
@@ -134,19 +134,19 @@ func TestFilterDeploymentOwnedReplicaSets(t *testing.T) {
 
 	_, err = clientset.AppsV1().ReplicaSets(testNamespace).Create(context.TODO(), ownedRS, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake replicaSet: %v", err)
+		t.Fatalf("Error creating fake ReplicaSet: %v", err)
 	}
 
 	_, err = clientset.AppsV1().ReplicaSets(testNamespace).Create(context.TODO(), standaloneRS, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake replicaSet: %v", err)
+		t.Fatalf("Error creating fake ReplicaSet: %v", err)
 	}
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
 	unusedWithoutFilter, err := processNamespaceReplicaSets(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused replica sets: %v", err)
+		t.Fatalf("Error retrieving unused ReplicaSets: %v", err)
 	}
 
 	if len(unusedWithoutFilter) != 2 {
@@ -157,7 +157,7 @@ func TestFilterDeploymentOwnedReplicaSets(t *testing.T) {
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
 	unusedWithFilter, err := processNamespaceReplicaSets(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused replica sets: %v", err)
+		t.Fatalf("Error retrieving unused ReplicaSets: %v", err)
 	}
 
 	if len(unusedWithFilter) != 1 {

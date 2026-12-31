@@ -16,6 +16,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 var promptPattern = regexp.MustCompile(`Do you want (to delete|flag the resource) (\S+) (\S+) in namespace (\S+?)(?: as In Use)?\? \(Y/N\): `)
@@ -113,8 +114,8 @@ func createTwoNamespacesWithUnusedResources() *fake.Clientset {
 	return fake.NewClientset(
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns1"}},
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns2"}},
-		CreateTestConfigmap("ns1", "cm-1", AppLabels),
-		CreateTestConfigmap("ns2", "cm-2", AppLabels),
+		CreateTestConfigMap("ns1", "cm-1", AppLabels),
+		CreateTestConfigMap("ns2", "cm-2", AppLabels),
 		CreateTestSecret("ns1", "secret-1", AppLabels),
 		CreateTestSecret("ns2", "secret-2", AppLabels),
 	)
@@ -159,7 +160,7 @@ func TestGetUnusedAllNamespacedInteractiveDeletePromptsOneAtATime(t *testing.T) 
 		parts := strings.Split(resource, "/")
 		namespace, kind, name := parts[0], parts[1], parts[2]
 
-		object, err := getResource(context.Background(), clientset, namespace, kind, name)
+		object, err := getResource(context.Background(), clientset, namespace, kinds.Kind(kind), name)
 		if deleted[resource] {
 			if !apierrors.IsNotFound(err) {
 				t.Errorf("Expected %s to be deleted, got error %v", resource, err)

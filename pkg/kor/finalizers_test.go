@@ -63,21 +63,21 @@ func TestProcessReportsResourcesPendingDeletion(t *testing.T) {
 			return processClusterRoleBindings(fake.NewClientset(obj), &filters.Options{}, common.Opts{})
 		}},
 		{"ClusterRole", CreateTestClusterRole("test-cluster-role", AppLabels), clusterScoped(processClusterRoles)},
-		{"ConfigMap", CreateTestConfigmap(testNamespace, "test-configmap", AppLabels), namespaced(processNamespaceCM)},
+		{"ConfigMap", CreateTestConfigMap(testNamespace, "test-configmap", AppLabels), namespaced(processNamespaceConfigMaps)},
 		{"CRD", &apiextensionsv1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: "testresources.example.com"}}, func(obj runtime.Object) ([]ResourceInfo, error) {
-			return processCrds(apiextensionsfake.NewClientset(obj), fakedynamic.NewSimpleDynamicClient(runtime.NewScheme()), &filters.Options{})
+			return processCRDs(apiextensionsfake.NewClientset(obj), fakedynamic.NewSimpleDynamicClient(runtime.NewScheme()), &filters.Options{})
 		}},
 		{"DaemonSet", CreateTestDaemonSet(testNamespace, "test-daemonset", AppLabels, &appsv1.DaemonSetStatus{CurrentNumberScheduled: 1}), namespaced(processNamespaceDaemonSets)},
 		{"Deployment", CreateTestDeployment(testNamespace, "test-deployment", 1, AppLabels), namespaced(processNamespaceDeployments)},
-		{"HPA", CreateTestHpa(testNamespace, "test-hpa", "test-deployment", 1, 1, AppLabels), namespaced(processNamespaceHpas)},
+		{"HPA", CreateTestHPA(testNamespace, "test-hpa", "test-deployment", 1, 1, AppLabels), namespaced(processNamespaceHPAs)},
 		{"Ingress", CreateTestIngress(testNamespace, "test-ingress", "test-service", "test-secret", AppLabels), namespaced(processNamespaceIngresses)},
 		{"Job", CreateTestJob(testNamespace, "test-job", &batchv1.JobStatus{}, AppLabels), namespaced(processNamespaceJobs)},
 		{"NetworkPolicy", CreateTestNetworkPolicy("test-netpol", testNamespace, AppLabels, metav1.LabelSelector{}, nil, nil), namespaced(processNamespaceNetworkPolicies)},
-		{"PDB", CreateTestPdb(testNamespace, "test-pdb", AppLabels, AppLabels), namespaced(processNamespacePdbs)},
+		{"PDB", CreateTestPDB(testNamespace, "test-pdb", AppLabels, AppLabels), namespaced(processNamespacePDBs)},
 		{"Pod", CreateTestPod(testNamespace, "test-pod", "", nil, AppLabels), namespaced(processNamespacePods)},
 		{"PriorityClass", CreateTestPriorityClass("test-priority-class", 1000), clusterScoped(processPriorityClasses)},
-		{"PV", CreateTestPv("test-pv", "Bound", AppLabels, "test-sc"), clusterScoped(processPvs)},
-		{"PVC", CreateTestPvc(testNamespace, "test-pvc", AppLabels, "test-sc"), namespaced(processNamespacePvcs)},
+		{"PV", CreateTestPV("test-pv", "Bound", AppLabels, "test-sc"), clusterScoped(processPVs)},
+		{"PVC", CreateTestPVC(testNamespace, "test-pvc", AppLabels, "test-sc"), namespaced(processNamespacePVCs)},
 		{"ReplicaSet", CreateTestReplicaSet(testNamespace, "test-replicaset", ptrToInt32(1), &appsv1.ReplicaSetStatus{Replicas: 1}), namespaced(processNamespaceReplicaSets)},
 		{"Role", CreateTestRole(testNamespace, "test-role", AppLabels), namespaced(processNamespaceRoles)},
 		{"RoleBinding", CreateTestRoleBinding(testNamespace, "test-rb", "test-sa", CreateTestRoleRef("test-role")), func(obj runtime.Object) ([]ResourceInfo, error) {
@@ -88,7 +88,7 @@ func TestProcessReportsResourcesPendingDeletion(t *testing.T) {
 		}},
 		{"Service", CreateTestService(testNamespace, "test-service"), namespaced(processNamespaceServices)},
 		{"ServiceAccount", CreateTestServiceAccount(testNamespace, "test-sa", AppLabels), func(obj runtime.Object) ([]ResourceInfo, error) {
-			return processNamespaceSA(fake.NewClientset(obj), testNamespace, nil, &filters.Options{}, common.Opts{})
+			return processNamespaceServiceAccounts(fake.NewClientset(obj), testNamespace, nil, &filters.Options{}, common.Opts{})
 		}},
 		{"StatefulSet", CreateTestStatefulSet(testNamespace, "test-statefulset", 1, AppLabels), namespaced(processNamespaceStatefulSets)},
 		{"StorageClass", CreateTestStorageClass("test-sc", "test-provisioner"), clusterScoped(processStorageClasses)},

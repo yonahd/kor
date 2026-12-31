@@ -16,7 +16,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-// Options represents the flags and options for filtering unused Kubernetes resources, such as pods, services, or configmaps.
+// Options represents the flags and options for filtering unused Kubernetes resources, such as Pods, Services, or ConfigMaps.
 // A resource is considered unused if it meets the following conditions:
 //   - Its age (measured from the last modified time) is within the range specified by older-than and newer-than flags.
 //     If older-than or newer-than is zero, no age limit is applied.

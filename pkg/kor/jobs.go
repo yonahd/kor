@@ -11,6 +11,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/jobs/jobs.json
@@ -28,14 +29,14 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 	}
 
 	unused, err := findUnused(jobsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionJobs}, func(job *batchv1.Job) (string, bool, error) {
-		// if the job has completionTime and succeeded count greater than zero, think the job is completed
+		// if the Job has completionTime and succeeded count greater than zero, think the Job is completed
 		if job.Status.CompletionTime != nil && job.Status.Succeeded > 0 {
 			return "Job has completed", true, nil
 		}
 
 		failureReasons := []string{"BackoffLimitExceeded", "DeadlineExceeded", "FailedIndexes"}
 
-		// Check if the job has a condition indicating it has failed
+		// Check if the Job has a condition indicating it has failed
 		for _, condition := range job.Status.Conditions {
 			if condition.Type == batchv1.JobFailed && slices.Contains(failureReasons, condition.Reason) {
 				return condition.Message, true, nil
@@ -51,9 +52,9 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	return deleteUnused("Job", unused, clientset, namespace, filterOpts, opts), nil
+	return deleteUnused(kinds.Job, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedJobs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Job", processNamespaceJobs, filterOpts, clientset, outputFormat, opts)
+	return getUnusedNamespaced(kinds.Job, processNamespaceJobs, filterOpts, clientset, outputFormat, opts)
 }
