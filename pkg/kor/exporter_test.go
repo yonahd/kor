@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -239,19 +240,19 @@ func TestServeMetricsStopsWhenContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- serveMetrics(ctx, ln, DefaultExporterMetricsPath) }()
+	go func() { done <- serveMetrics(ctx, ln, "/kor/metrics") }()
 
-	resp, err := http.Get("http://" + ln.Addr().String() + "/metrics")
+	resp, err := http.Get("http://" + ln.Addr().String() + "/kor/metrics")
 	if err != nil {
-		t.Fatalf("GET /metrics: %v", err)
+		t.Fatalf("GET /kor/metrics: %v", err)
 	}
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /metrics: status %d", resp.StatusCode)
+		t.Fatalf("GET /kor/metrics: status %d", resp.StatusCode)
 	}
 	if !strings.Contains(string(body), "go_goroutines") {
-		t.Fatalf("GET /metrics: unexpected body %q", body)
+		t.Fatalf("GET /kor/metrics: unexpected body %q", body)
 	}
 
 	cancel()
@@ -281,34 +282,18 @@ func TestServeMetricsReturnsServeError(t *testing.T) {
 	}
 }
 
-func TestServeMetricsCustomPath(t *testing.T) {
+func TestMetricsHandlerPath(t *testing.T) {
 	for _, metricsPath := range []string{"/", "/custom/kor-metrics", "/{braces"} {
 		t.Run(metricsPath, func(t *testing.T) {
-			ln, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatalf("listen: %v", err)
-			}
-			ctx, cancel := context.WithCancel(context.Background())
-			done := make(chan error, 1)
-			go func() { done <- serveMetrics(ctx, ln, metricsPath) }()
-			defer func() {
-				cancel()
-				if err := <-done; err != nil {
-					t.Errorf("serveMetrics: %v", err)
-				}
-			}()
-
+			handler := metricsHandler(metricsPath)
 			for path, want := range map[string]int{
 				metricsPath:                http.StatusOK,
 				DefaultExporterMetricsPath: http.StatusNotFound,
 			} {
-				resp, err := http.Get("http://" + ln.Addr().String() + path)
-				if err != nil {
-					t.Fatalf("GET %s: %v", path, err)
-				}
-				_ = resp.Body.Close()
-				if resp.StatusCode != want {
-					t.Errorf("GET %s: expected status %d, got %d", path, want, resp.StatusCode)
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+				if rec.Code != want {
+					t.Errorf("GET %s: expected status %d, got %d", path, want, rec.Code)
 				}
 			}
 		})

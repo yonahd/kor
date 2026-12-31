@@ -77,20 +77,25 @@ func Exporter(filterOptions *filters.Options, clientset kubernetes.Interface, ap
 	}
 }
 
-// serveMetrics serves the metrics at metricsPath on ln until ctx is done, then shuts the server
-// down gracefully. It returns nil after a shutdown triggered by ctx.
-func serveMetrics(ctx context.Context, ln net.Listener, metricsPath string) error {
+// metricsHandler serves the metrics at metricsPath and nothing else. The path is
+// compared directly, since a ServeMux gives characters such as "{" a special
+// meaning.
+func metricsHandler(metricsPath string) http.Handler {
 	metrics := promhttp.Handler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != metricsPath {
+			http.NotFound(w, r)
+			return
+		}
+		metrics.ServeHTTP(w, r)
+	})
+}
+
+// serveMetrics serves the metrics at metricsPath on ln until ctx is done, then
+// shuts the server down gracefully. It returns nil after a shutdown triggered by ctx.
+func serveMetrics(ctx context.Context, ln net.Listener, metricsPath string) error {
 	srv := &http.Server{
-		// Compared directly, since a ServeMux gives characters such as "{"
-		// in a path a special meaning.
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != metricsPath {
-				http.NotFound(w, r)
-				return
-			}
-			metrics.ServeHTTP(w, r)
-		}),
+		Handler:           metricsHandler(metricsPath),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
