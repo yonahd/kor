@@ -85,6 +85,13 @@ func createTestClusterRoles(t *testing.T) *fake.Clientset {
 		t.Fatalf("Error creating fake %s: %v", "ClusterRole", err)
 	}
 
+	// Binds a Role that has the name of an unused ClusterRole
+	sameNameBinding := CreateTestRoleBinding(testNamespace, "test-rb-role", "test-sa", CreateTestRoleRef("test-clusterrole1"))
+	_, err = clientset.RbacV1().RoleBindings(testNamespace).Create(context.TODO(), sameNameBinding, v1.CreateOptions{})
+	if err != nil {
+		t.Fatalf("Error creating fake %s: %v", "RoleBinding", err)
+	}
+
 	return clientset
 }
 

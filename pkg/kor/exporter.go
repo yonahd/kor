@@ -59,8 +59,14 @@ func ValidateMetricsPath(path string) error {
 
 // Exporter serves Prometheus metrics on the given port and path and refreshes
 // them in the background until the command context is cancelled
-// (SIGINT/SIGTERM), then shuts the HTTP server down and returns.
+// (SIGINT/SIGTERM), then shuts the HTTP server down and returns. If
+// opts.ShowReason is set, it logs a warning and ignores it.
 func Exporter(filterOptions *filters.Options, clientset kubernetes.Interface, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts, resourceList []string, port uint16, metricsPath string) {
+	if opts.ShowReason {
+		fmt.Fprintln(os.Stderr, "Warning: --show-reason is not supported by the exporter, ignoring it")
+		opts.ShowReason = false
+	}
+
 	// Taken before collection starts: each cycle replaces filterOptions.Context
 	// with its own, possibly deadlined, context.
 	ctx := filterOptions.RequestContext()
