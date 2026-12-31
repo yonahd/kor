@@ -78,7 +78,7 @@ func createTestNetworkPolicies(t *testing.T) *fake.Clientset {
 				},
 			},
 		}}, nil),
-		// ingress matches 0 Pods
+		// ingress peers match 0 Pods, still in use because selected Pods are isolated
 		CreateTestNetworkPolicy("netpol-7", testNamespace, AppLabels, *v1.SetAsLabelSelector(podLabels1), []networkingv1.NetworkPolicyIngressRule{{
 			From: []networkingv1.NetworkPolicyPeer{
 				{
@@ -108,7 +108,7 @@ func createTestNetworkPolicies(t *testing.T) *fake.Clientset {
 				},
 			},
 		},
-	}}) // egress only - matches 0 Pods
+	}}) // egress only - peers match 0 Pods, still in use because selected Pods are isolated
 	netpol9.Spec.PolicyTypes = []networkingv1.PolicyType{networkingv1.PolicyTypeEgress}
 	netpols = append(netpols, netpol9)
 
@@ -185,59 +185,6 @@ func TestRetrievePodsForSelector(t *testing.T) {
 	}
 }
 
-func TestIsAnyPodMatchedInSources(t *testing.T) {
-	clientset := createTestNetworkPolicies(t)
-
-	sources := []networkingv1.NetworkPolicyPeer{
-		{
-			PodSelector: &v1.LabelSelector{
-				MatchLabels: map[string]string{
-					"app.kubernetes.io/version": "v1",
-				},
-			},
-		},
-	}
-
-	matched, err := isAnyPodMatchedInSources(context.Background(), clientset, sources)
-	if err != nil {
-		t.Errorf("Error checking if sources match any Pods: %v", err)
-	}
-
-	if !matched {
-		t.Error("Expected matching Pods, got none")
-	}
-}
-
-func TestIsAnyIngressRuleUsed(t *testing.T) {
-	clientset := createTestNetworkPolicies(t)
-
-	netpol := CreateTestNetworkPolicy("netpol-0", testNamespace, AppLabels, v1.LabelSelector{}, nil, nil)
-
-	used, err := isAnyIngressRuleUsed(context.Background(), clientset, *netpol)
-	if err != nil {
-		t.Errorf("Error checking if any ingress rule is used: %v", err)
-	}
-
-	if !used {
-		t.Error("Expected ingress rules in use, got none")
-	}
-}
-
-func TestIsAnyEgressRuleUsed(t *testing.T) {
-	clientset := createTestNetworkPolicies(t)
-
-	netpol := CreateTestNetworkPolicy("netpol-0", testNamespace, AppLabels, v1.LabelSelector{}, nil, nil)
-
-	used, err := isAnyEgressRuleUsed(context.Background(), clientset, *netpol)
-	if err != nil {
-		t.Errorf("Error checking if any egress rule is used: %v", err)
-	}
-
-	if used {
-		t.Error("Expected ingress rules not in use, got used rules")
-	}
-}
-
 func TestProcessNamespaceNetworkPolicies(t *testing.T) {
 	clientset := createTestNetworkPolicies(t)
 
@@ -249,17 +196,18 @@ func TestProcessNamespaceNetworkPolicies(t *testing.T) {
 	expectedUnusedNetpols := []string{
 		"netpol-2",
 		"netpol-3",
-		"netpol-7",
-		"netpol-9",
 	}
 
 	if len(unusedNetpols) != len(expectedUnusedNetpols) {
-		t.Errorf("Expected %d unused NetworkPolicies, got %d", len(expectedUnusedNetpols), len(unusedNetpols))
+		t.Fatalf("Expected %d unused NetworkPolicies, got %d", len(expectedUnusedNetpols), len(unusedNetpols))
 	}
 
 	for i, netpol := range unusedNetpols {
 		if netpol.Name != expectedUnusedNetpols[i] {
 			t.Errorf("Expected unused NetworkPolicy %s, got %s", expectedUnusedNetpols[i], netpol)
+		}
+		if netpol.Name == "netpol-3" && netpol.Reason != "NetworkPolicy applies to 0 Pods" {
+			t.Errorf("Expected reason %q for netpol-3, got %q", "NetworkPolicy applies to 0 Pods", netpol.Reason)
 		}
 	}
 }
@@ -311,8 +259,6 @@ func TestGetUnusedNetworkPolicies(t *testing.T) {
 			"NetworkPolicy": []string{
 				"netpol-2",
 				"netpol-3",
-				"netpol-7",
-				"netpol-9",
 			},
 		},
 	}
