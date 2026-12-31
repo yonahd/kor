@@ -70,7 +70,9 @@ func NewFilterOptions() *Options {
 }
 
 // validateLabelSelector checks that s is a label selector in the documented
-// key=value form (the '=', '==' and '!=' operators are supported).
+// key=value form (the '=', '==' and '!=' operators are supported). It is
+// only used for --exclude-labels: --include-labels accepts any valid
+// selector, so it is checked with labels.Parse alone.
 func validateLabelSelector(s string) error {
 	if !strings.Contains(s, "=") {
 		return fmt.Errorf("invalid label format: %s", s)
@@ -96,7 +98,7 @@ func (o *Options) Validate() error {
 		}
 	}
 	if o.IncludeLabels != "" {
-		if err := validateLabelSelector(o.IncludeLabels); err != nil {
+		if _, err := labels.Parse(o.IncludeLabels); err != nil {
 			return err
 		}
 	}

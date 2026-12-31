@@ -79,6 +79,14 @@ func TestOptionsValidate(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "include label with set-based selector",
+			opts: &Options{IncludeLabels: "env in (a,b)"},
+		},
+		{
+			name: "include label with existence selector",
+			opts: &Options{IncludeLabels: "app"},
+		},
+		{
 			name:    "invalid include label",
 			opts:    &Options{IncludeLabels: "=test"},
 			wantErr: true,
