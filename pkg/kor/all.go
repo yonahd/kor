@@ -63,8 +63,12 @@ func getUnusedSecrets(clientset kubernetes.Interface, namespace string, pvSecret
 	return newResourceDiff("Secret", "secrets", namespace, secretDiff, err)
 }
 
-func getUnusedServiceAccounts(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
-	diff, err := processNamespaceSA(clientset, namespace, filterOpts, opts)
+func getUnusedServiceAccounts(clientset kubernetes.Interface, namespace string, boundServiceAccounts func() (map[string][]string, error), filterOpts *filters.Options, opts common.Opts) ResourceDiff {
+	bound, err := boundServiceAccounts()
+	if err != nil {
+		return newResourceDiff("ServiceAccount", "serviceaccounts", namespace, nil, err)
+	}
+	diff, err := processNamespaceSA(clientset, namespace, bound[namespace], filterOpts, opts)
 	return newResourceDiff("ServiceAccount", "serviceaccounts", namespace, diff, err)
 }
 
@@ -181,6 +185,7 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 	maxWorkers := utils.MaxParallelWorkers()
 	namespaces := filterOpts.Namespaces(clientset)
 	pvSecrets := persistentVolumeSecretsOnce(filterOpts.RequestContext(), clientset)
+	boundServiceAccounts := boundServiceAccountsOnce(filterOpts.RequestContext(), clientset)
 	clusterRoleNames := existingClusterRoleNamesOnce(filterOpts.RequestContext(), clientset)
 
 	// The collectors run in parallel, so letting them delete on their own would
@@ -205,7 +210,9 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 				func() ResourceDiff { return getUnusedCMs(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedSVCs(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedSecrets(clientset, ns, pvSecrets, filterOpts, collectOpts) },
-				func() ResourceDiff { return getUnusedServiceAccounts(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff {
+					return getUnusedServiceAccounts(clientset, ns, boundServiceAccounts, filterOpts, collectOpts)
+				},
 				func() ResourceDiff { return getUnusedDeployments(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedStatefulSets(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedRoles(clientset, ns, filterOpts, collectOpts) },

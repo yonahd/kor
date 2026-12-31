@@ -903,6 +903,33 @@ func TestProcessNamespaceJobsWithPendingDeletionReasonButNotTerminating(t *testi
 	}
 }
 
+// The API keeps the Pods of a deleted Job unless the request asks to delete them.
+func TestProcessNamespaceJobsWithDeleteAlsoDeletesPods(t *testing.T) {
+	job := CreateTestJob(testNamespace, "completed-job", &batchv1.JobStatus{
+		Succeeded:      1,
+		CompletionTime: &metav1.Time{Time: time.Now()},
+	}, AppLabels)
+	clientset := fake.NewClientset(job)
+
+	if _, err := processNamespaceJobs(clientset, testNamespace, &filters.Options{}, common.Opts{DeleteFlag: true, NoInteractive: true}); err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+
+	var deletes []k8stesting.DeleteAction
+	for _, action := range clientset.Actions() {
+		if deleteAction, ok := action.(k8stesting.DeleteAction); ok {
+			deletes = append(deletes, deleteAction)
+		}
+	}
+	if len(deletes) != 1 {
+		t.Fatalf("Expected 1 delete call, got actions %v", actionVerbs(clientset))
+	}
+	policy := deletes[0].GetDeleteOptions().PropagationPolicy
+	if policy == nil || *policy != metav1.DeletePropagationBackground {
+		t.Errorf("Expected propagation policy %s, got %v", metav1.DeletePropagationBackground, policy)
+	}
+}
+
 // failuresCase is a stuck ConfigMap where one API call is made to misbehave.
 type failuresCase struct {
 	name string

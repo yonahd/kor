@@ -78,7 +78,7 @@ func TestResourcesOfCronJobsWithoutPodsAreUsed(t *testing.T) {
 			return processNamespaceSecret(c, testNamespace, nil, &filters.Options{}, common.Opts{})
 		}, "unused-secret"},
 		{"ServiceAccount", func(c kubernetes.Interface) ([]ResourceInfo, error) {
-			return processNamespaceSA(c, testNamespace, &filters.Options{}, common.Opts{})
+			return processNamespaceSA(c, testNamespace, nil, &filters.Options{}, common.Opts{})
 		}, "unused-sa"},
 		{"PVC", func(c kubernetes.Interface) ([]ResourceInfo, error) {
 			return processNamespacePvcs(c, testNamespace, &filters.Options{}, common.Opts{})
