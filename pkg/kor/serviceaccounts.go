@@ -74,7 +74,7 @@ func retrieveUsedServiceAccounts(ctx context.Context, clientset kubernetes.Inter
 
 	var podServiceAccounts []string
 
-	pods, err := listPodsAndCronJobPods(ctx, clientset, namespace)
+	pods, err := listPodsAndTemplatePods(ctx, clientset, namespace)
 	if err != nil {
 		return nil, err
 	}

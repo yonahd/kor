@@ -97,8 +97,8 @@ func retrieveUsedSecret(ctx context.Context, clientset kubernetes.Interface, nam
 	var pullSecrets []string
 	var initContainerEnvSecrets []string
 
-	// Retrieve Pods in the specified namespace, and the Pod templates of its CronJobs
-	pods, err := listPodsAndCronJobPods(ctx, clientset, namespace)
+	// Retrieve Pods in the specified namespace, and the Pod templates of its workloads
+	pods, err := listPodsAndTemplatePods(ctx, clientset, namespace)
 	if err != nil {
 		return nil, nil, nil, nil, nil, nil, err
 	}

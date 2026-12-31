@@ -20,7 +20,7 @@ import (
 var priorityClassesConfig []byte
 
 func retrieveUsedPriorityClasses(ctx context.Context, clientset kubernetes.Interface) ([]string, error) {
-	pods, err := listPodsAndCronJobPods(ctx, clientset, metav1.NamespaceAll)
+	pods, err := listPodsAndTemplatePods(ctx, clientset, metav1.NamespaceAll)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list Pods: %v", err)
 	}

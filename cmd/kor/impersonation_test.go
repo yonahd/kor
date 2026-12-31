@@ -88,6 +88,14 @@ func TestImpersonationCLI(t *testing.T) {
 					response = `{"apiVersion":"v1","kind":"PersistentVolumeClaimList","items":[{"metadata":{"name":"unused","namespace":"test"}}]}`
 				case "/api/v1/namespaces/test/pods":
 					response = `{"apiVersion":"v1","kind":"PodList","items":[]}`
+				case "/apis/apps/v1/namespaces/test/deployments":
+					response = `{"apiVersion":"apps/v1","kind":"DeploymentList","items":[]}`
+				case "/apis/apps/v1/namespaces/test/statefulsets":
+					response = `{"apiVersion":"apps/v1","kind":"StatefulSetList","items":[]}`
+				case "/apis/apps/v1/namespaces/test/daemonsets":
+					response = `{"apiVersion":"apps/v1","kind":"DaemonSetList","items":[]}`
+				case "/apis/batch/v1/namespaces/test/jobs":
+					response = `{"apiVersion":"batch/v1","kind":"JobList","items":[]}`
 				case "/apis/batch/v1/namespaces/test/cronjobs":
 					response = `{"apiVersion":"batch/v1","kind":"CronJobList","items":[]}`
 				case "/api/v1/namespaces/test/persistentvolumeclaims/unused":
