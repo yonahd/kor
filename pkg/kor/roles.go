@@ -27,7 +27,10 @@ func retrieveUsedRoles(ctx context.Context, clientset kubernetes.Interface, name
 
 	usedRoles := make(map[string]bool)
 	for _, rb := range roleBindings.Items {
-		usedRoles[rb.RoleRef.Name] = true
+		// A RoleBinding can also reference a ClusterRole, which may have the name of a Role
+		if rb.RoleRef.Kind == string(kinds.Role) {
+			usedRoles[rb.RoleRef.Name] = true
+		}
 	}
 
 	var usedRoleNames []string
