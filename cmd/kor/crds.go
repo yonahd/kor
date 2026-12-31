@@ -6,18 +6,18 @@ import (
 	"github.com/yonahd/kor/pkg/kor"
 )
 
-// NewCrdCmd returns the command that finds unused crds.
-func NewCrdCmd(cfg *Config) *cobra.Command {
+// NewCRDCmd returns the command that finds unused CRDs.
+func NewCRDCmd(cfg *Config) *cobra.Command {
 	return &cobra.Command{
 		Use:     "customresourcedefinition",
 		Aliases: []string{"crd", "crds", "customresourcedefinitions"},
-		Short:   "Gets unused crds",
+		Short:   "Gets unused CRDs",
 		Args:    cobra.NoArgs,
 		Run: func(cmd *cobra.Command, args []string) {
 			apiExtClient := kor.GetAPIExtensionsClient(cfg.Kubeconfig)
 			dynamicClient := kor.GetDynamicClient(cfg.Kubeconfig)
 
-			response, err := kor.GetUnusedCrds(&cfg.FilterOptions, apiExtClient, dynamicClient, cfg.OutputFormat, cfg.Opts)
+			response, err := kor.GetUnusedCRDs(&cfg.FilterOptions, apiExtClient, dynamicClient, cfg.OutputFormat, cfg.Opts)
 			cfg.printResponse(response, err)
 		},
 	}

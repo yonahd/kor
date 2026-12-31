@@ -6,13 +6,13 @@ import (
 	"github.com/yonahd/kor/pkg/kor"
 )
 
-// NewPvCmd returns the command that finds unused pvs.
-func NewPvCmd(cfg *Config) *cobra.Command {
+// NewPVCmd returns the command that finds unused PVs.
+func NewPVCmd(cfg *Config) *cobra.Command {
 	return &cobra.Command{
 		Use:     "persistentvolume",
 		Aliases: []string{"pv", "persistentvolumes"},
-		Short:   "Gets unused pvs",
+		Short:   "Gets unused PVs",
 		Args:    cobra.NoArgs,
-		Run:     runUnused(cfg, kor.GetUnusedPvs),
+		Run:     runUnused(cfg, kor.GetUnusedPVs),
 	}
 }

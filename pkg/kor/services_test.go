@@ -67,7 +67,7 @@ func TestGetEndpointsWithoutSubsets(t *testing.T) {
 	}
 
 	if len(servicesWithoutEndpoints) != 2 {
-		t.Errorf("Expected 2 service without endpoint, got %d", len(servicesWithoutEndpoints))
+		t.Errorf("Expected 2 Service without endpoint, got %d", len(servicesWithoutEndpoints))
 	}
 
 	if servicesWithoutEndpoints[0].Name != "test-endpoint1" || servicesWithoutEndpoints[1].Name != "test-endpoint4" {
@@ -122,10 +122,10 @@ func TestFilterOwnerReferencedServices(t *testing.T) {
 		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
 	}
 
-	// Create two services - one owned by deployment, one standalone
-	// Service owned by deployment
+	// Create two Services - one owned by Deployment, one standalone
+	// Service owned by Deployment
 	ownedService := CreateTestService(testNamespace, "owned-service")
-	// Add owner reference to deployment
+	// Add owner reference to Deployment
 	ownedService.OwnerReferences = []v1.OwnerReference{
 		{
 			Kind: "Deployment",
@@ -138,16 +138,16 @@ func TestFilterOwnerReferencedServices(t *testing.T) {
 
 	_, err = clientset.CoreV1().Services(testNamespace).Create(context.TODO(), ownedService, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake service: %v", err)
+		t.Fatalf("Error creating fake Service: %v", err)
 	}
 
 	_, err = clientset.CoreV1().Services(testNamespace).Create(context.TODO(), standaloneService, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake service: %v", err)
+		t.Fatalf("Error creating fake Service: %v", err)
 	}
 
-	// Create EndpointSlices for the services
-	// EndpointSlice for owned service (with endpoints)
+	// Create EndpointSlices for the Services
+	// EndpointSlice for owned Service (with endpoints)
 	ownedEndpointSlice := CreateTestEndpoint(testNamespace, "owned-service-endpoints", 1, AppLabels)
 	ownedEndpointSlice.Labels["kubernetes.io/service-name"] = "owned-service"
 	ownedEndpointSlice.OwnerReferences = []v1.OwnerReference{
@@ -157,39 +157,39 @@ func TestFilterOwnerReferencedServices(t *testing.T) {
 		},
 	}
 
-	// EndpointSlice for standalone service (with endpoints)
+	// EndpointSlice for standalone Service (with endpoints)
 	standaloneEndpointSlice := CreateTestEndpoint(testNamespace, "standalone-service-endpoints", 1, AppLabels)
 	standaloneEndpointSlice.Labels["kubernetes.io/service-name"] = "standalone-service"
 
 	_, err = clientset.DiscoveryV1().EndpointSlices(testNamespace).Create(context.TODO(), ownedEndpointSlice, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake endpoint slice: %v", err)
+		t.Fatalf("Error creating fake EndpointSlice: %v", err)
 	}
 
 	_, err = clientset.DiscoveryV1().EndpointSlices(testNamespace).Create(context.TODO(), standaloneEndpointSlice, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake endpoint slice: %v", err)
+		t.Fatalf("Error creating fake EndpointSlice: %v", err)
 	}
 
 	// Test without filter - should return both
 	filterOptsNoSkip := &filters.Options{IgnoreOwnerReferences: false}
 	unusedWithoutFilter, err := processNamespaceServices(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused services: %v", err)
+		t.Fatalf("Error retrieving unused Services: %v", err)
 	}
 
 	if len(unusedWithoutFilter) != 0 {
 		t.Errorf("Expected 0 unused Service objects without filter (both have endpoints), got %d", len(unusedWithoutFilter))
 	}
 
-	// Remove the EndpointSlices that have endpoints, so only empty ones are left and both services are unused
+	// Remove the EndpointSlices that have endpoints, so only empty ones are left and both Services are unused
 	for _, name := range []string{"owned-service-endpoints", "standalone-service-endpoints"} {
 		if err := clientset.DiscoveryV1().EndpointSlices(testNamespace).Delete(context.TODO(), name, v1.DeleteOptions{}); err != nil {
-			t.Fatalf("Error deleting fake endpoint slice: %v", err)
+			t.Fatalf("Error deleting fake EndpointSlice: %v", err)
 		}
 	}
 
-	// EndpointSlice for owned service (without endpoints)
+	// EndpointSlice for owned Service (without endpoints)
 	ownedEndpointSliceNoEndpoints := CreateTestEndpoint(testNamespace, "owned-service-endpoints-empty", 0, AppLabels)
 	ownedEndpointSliceNoEndpoints.Labels["kubernetes.io/service-name"] = "owned-service"
 	ownedEndpointSliceNoEndpoints.OwnerReferences = []v1.OwnerReference{
@@ -199,24 +199,24 @@ func TestFilterOwnerReferencedServices(t *testing.T) {
 		},
 	}
 
-	// EndpointSlice for standalone service (without endpoints)
+	// EndpointSlice for standalone Service (without endpoints)
 	standaloneEndpointSliceNoEndpoints := CreateTestEndpoint(testNamespace, "standalone-service-endpoints-empty", 0, AppLabels)
 	standaloneEndpointSliceNoEndpoints.Labels["kubernetes.io/service-name"] = "standalone-service"
 
 	_, err = clientset.DiscoveryV1().EndpointSlices(testNamespace).Create(context.TODO(), ownedEndpointSliceNoEndpoints, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake endpoint slice: %v", err)
+		t.Fatalf("Error creating fake EndpointSlice: %v", err)
 	}
 
 	_, err = clientset.DiscoveryV1().EndpointSlices(testNamespace).Create(context.TODO(), standaloneEndpointSliceNoEndpoints, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake endpoint slice: %v", err)
+		t.Fatalf("Error creating fake EndpointSlice: %v", err)
 	}
 
 	// Test without filter - should return both
 	unusedWithoutFilter2, err := processNamespaceServices(clientset, testNamespace, filterOptsNoSkip, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused services: %v", err)
+		t.Fatalf("Error retrieving unused Services: %v", err)
 	}
 
 	if len(unusedWithoutFilter2) != 2 {
@@ -227,7 +227,7 @@ func TestFilterOwnerReferencedServices(t *testing.T) {
 	filterOptsWithSkip := &filters.Options{IgnoreOwnerReferences: true}
 	unusedWithFilter, err := processNamespaceServices(clientset, testNamespace, filterOptsWithSkip, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused services: %v", err)
+		t.Fatalf("Error retrieving unused Services: %v", err)
 	}
 
 	if len(unusedWithFilter) != 1 {
@@ -252,14 +252,14 @@ func createTestServiceEndpoints(t *testing.T, clientset *fake.Clientset, service
 	endpoint := CreateTestEndpoint(testNamespace, serviceName+"-slice", endpointCount, map[string]string{})
 	endpoint.Labels["kubernetes.io/service-name"] = serviceName
 	if _, err := clientset.DiscoveryV1().EndpointSlices(testNamespace).Create(context.TODO(), endpoint, v1.CreateOptions{}); err != nil {
-		t.Fatalf("Error creating fake endpoint slice: %v", err)
+		t.Fatalf("Error creating fake EndpointSlice: %v", err)
 	}
 }
 
 func createTestServiceObject(t *testing.T, clientset *fake.Clientset, service *corev1.Service) {
 	t.Helper()
 	if _, err := clientset.CoreV1().Services(testNamespace).Create(context.TODO(), service, v1.CreateOptions{}); err != nil {
-		t.Fatalf("Error creating fake service: %v", err)
+		t.Fatalf("Error creating fake Service: %v", err)
 	}
 }
 
@@ -275,7 +275,7 @@ func TestProcessNamespaceServicesPendingDeletion(t *testing.T) {
 		expected   []ResourceInfo
 	}{
 		{
-			name:       "stuck service with endpoints is reported with the finalizer reason",
+			name:       "stuck Service with endpoints is reported with the finalizer reason",
 			filterOpts: &filters.Options{},
 			setup: func(t *testing.T, clientset *fake.Clientset) {
 				createTestServiceObject(t, clientset, createTestPendingDeletionService("stuck-svc", map[string]string{}))
@@ -284,7 +284,7 @@ func TestProcessNamespaceServicesPendingDeletion(t *testing.T) {
 			expected: []ResourceInfo{stuckInfo("stuck-svc")},
 		},
 		{
-			name:       "stuck service without an endpointslice object is reported",
+			name:       "stuck Service without an EndpointSlice object is reported",
 			filterOpts: &filters.Options{},
 			setup: func(t *testing.T, clientset *fake.Clientset) {
 				createTestServiceObject(t, clientset, createTestPendingDeletionService("stuck-svc", map[string]string{}))
@@ -292,7 +292,7 @@ func TestProcessNamespaceServicesPendingDeletion(t *testing.T) {
 			expected: []ResourceInfo{stuckInfo("stuck-svc")},
 		},
 		{
-			name:       "stuck service without endpoints is reported once",
+			name:       "stuck Service without endpoints is reported once",
 			filterOpts: &filters.Options{},
 			setup: func(t *testing.T, clientset *fake.Clientset) {
 				createTestServiceObject(t, clientset, createTestPendingDeletionService("stuck-svc", map[string]string{}))
@@ -301,7 +301,7 @@ func TestProcessNamespaceServicesPendingDeletion(t *testing.T) {
 			expected: []ResourceInfo{stuckInfo("stuck-svc")},
 		},
 		{
-			name:       "stuck service marked unused is reported once with the finalizer reason",
+			name:       "stuck Service marked unused is reported once with the finalizer reason",
 			filterOpts: &filters.Options{},
 			setup: func(t *testing.T, clientset *fake.Clientset) {
 				createTestServiceObject(t, clientset, createTestPendingDeletionService("stuck-svc", map[string]string{"kor/used": "false"}))
@@ -310,7 +310,7 @@ func TestProcessNamespaceServicesPendingDeletion(t *testing.T) {
 			expected: []ResourceInfo{stuckInfo("stuck-svc")},
 		},
 		{
-			name:       "service with a deletion timestamp but no finalizers is not reported as stuck",
+			name:       "Service with a deletion timestamp but no finalizers is not reported as stuck",
 			filterOpts: &filters.Options{},
 			setup: func(t *testing.T, clientset *fake.Clientset) {
 				service := createTestPendingDeletionService("svc", map[string]string{})
@@ -321,7 +321,7 @@ func TestProcessNamespaceServicesPendingDeletion(t *testing.T) {
 			expected: nil,
 		},
 		{
-			name:       "unused service keeps its reason next to a stuck one",
+			name:       "unused Service keeps its reason next to a stuck one",
 			filterOpts: &filters.Options{},
 			setup: func(t *testing.T, clientset *fake.Clientset) {
 				createTestServiceObject(t, clientset, createTestPendingDeletionService("stuck-svc", map[string]string{}))
@@ -331,7 +331,7 @@ func TestProcessNamespaceServicesPendingDeletion(t *testing.T) {
 				createTestServiceObject(t, clientset, CreateTestService(testNamespace, "used-svc"))
 				createTestServiceEndpoints(t, clientset, "used-svc", 1)
 			},
-			expected: []ResourceInfo{stuckInfo("stuck-svc"), {Name: "empty-svc", Reason: "Service has no endpointslices"}},
+			expected: []ResourceInfo{stuckInfo("stuck-svc"), {Name: "empty-svc", Reason: "Service has no EndpointSlices"}},
 		},
 		{
 			name:       "owner references are skipped when ignoring them",
@@ -372,7 +372,7 @@ func TestProcessNamespaceServicesPendingDeletion(t *testing.T) {
 			expected: []ResourceInfo{stuckInfo("stuck-svc")},
 		},
 		{
-			name:       "services newer than the age filter allows are skipped",
+			name:       "Services newer than the age filter allows are skipped",
 			filterOpts: &filters.Options{OlderThan: "1h"},
 			setup: func(t *testing.T, clientset *fake.Clientset) {
 				service := createTestPendingDeletionService("stuck-svc", map[string]string{})
@@ -418,7 +418,7 @@ func TestServiceExceptionsMatchServiceName(t *testing.T) {
 		slice.Name = s.service + "-abcde"
 		_, err := clientset.DiscoveryV1().EndpointSlices(s.namespace).Create(context.TODO(), slice, v1.CreateOptions{})
 		if err != nil {
-			t.Fatalf("Error creating fake endpoint slice: %v", err)
+			t.Fatalf("Error creating fake EndpointSlice: %v", err)
 		}
 	}
 
@@ -433,7 +433,7 @@ func TestServiceExceptionsMatchServiceName(t *testing.T) {
 	for _, tt := range tests {
 		unused, err := processNamespaceServices(clientset, tt.namespace, &filters.Options{}, common.Opts{})
 		if err != nil {
-			t.Fatalf("Error retrieving unused services: %v", err)
+			t.Fatalf("Error retrieving unused Services: %v", err)
 		}
 
 		var names []string
@@ -441,7 +441,7 @@ func TestServiceExceptionsMatchServiceName(t *testing.T) {
 			names = append(names, r.Name)
 		}
 		if !reflect.DeepEqual(names, tt.expected) {
-			t.Errorf("Namespace %s: expected unused services %v, got %v", tt.namespace, tt.expected, names)
+			t.Errorf("Namespace %s: expected unused Services %v, got %v", tt.namespace, tt.expected, names)
 		}
 	}
 }
@@ -453,13 +453,13 @@ func TestServiceExceptionsSkipPendingDeletion(t *testing.T) {
 		service := createTestPendingDeletionService(name, map[string]string{})
 		service.Namespace = "kube-system"
 		if _, err := clientset.CoreV1().Services("kube-system").Create(context.TODO(), service, v1.CreateOptions{}); err != nil {
-			t.Fatalf("Error creating fake service: %v", err)
+			t.Fatalf("Error creating fake Service: %v", err)
 		}
 	}
 
 	unused, err := processNamespaceServices(clientset, "kube-system", &filters.Options{}, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused services: %v", err)
+		t.Fatalf("Error retrieving unused Services: %v", err)
 	}
 
 	expected := []ResourceInfo{{Name: "stuck-svc", Reason: pendingDeletionReason}}
@@ -478,17 +478,17 @@ func TestEndpointSlicesWithoutServiceNameAreSkipped(t *testing.T) {
 		slice := CreateTestEndpoint(testNamespace, name, 0, map[string]string{})
 		slice.Labels = labels
 		if _, err := clientset.DiscoveryV1().EndpointSlices(testNamespace).Create(context.TODO(), slice, v1.CreateOptions{}); err != nil {
-			t.Fatalf("Error creating fake endpoint slice: %v", err)
+			t.Fatalf("Error creating fake EndpointSlice: %v", err)
 		}
 	}
 
 	unused, err := processNamespaceServices(clientset, testNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
-		t.Fatalf("Error retrieving unused services: %v", err)
+		t.Fatalf("Error retrieving unused Services: %v", err)
 	}
 
 	if len(unused) != 0 {
-		t.Errorf("Expected no unused services, got %v", unused)
+		t.Errorf("Expected no unused Services, got %v", unused)
 	}
 }
 
@@ -501,7 +501,7 @@ func TestServicesWithSeveralEndpointSlices(t *testing.T) {
 		slice.Name = service + "-" + suffix
 		slice.OwnerReferences = []v1.OwnerReference{{APIVersion: "v1", Kind: "Service", Name: service}}
 		if _, err := clientset.DiscoveryV1().EndpointSlices(testNamespace).Create(context.TODO(), slice, v1.CreateOptions{}); err != nil {
-			t.Fatalf("Error creating fake endpoint slice: %v", err)
+			t.Fatalf("Error creating fake EndpointSlice: %v", err)
 		}
 	}
 
@@ -521,23 +521,23 @@ func TestServicesWithSeveralEndpointSlices(t *testing.T) {
 	addSlice(t, clientset, "marked-svc", "ipv6", 0, map[string]string{"kor/used": "false"})
 	addSlice(t, clientset, "owned-svc", "ipv4", 0, map[string]string{})
 
-	empty := ResourceInfo{Name: "empty-svc", Reason: "Service has no endpointslices"}
+	empty := ResourceInfo{Name: "empty-svc", Reason: "Service has no EndpointSlices"}
 	marked := ResourceInfo{Name: "marked-svc", Reason: "Marked with unused label"}
-	owned := ResourceInfo{Name: "owned-svc", Reason: "Service has no endpointslices"}
+	owned := ResourceInfo{Name: "owned-svc", Reason: "Service has no EndpointSlices"}
 
 	tests := []struct {
 		name       string
 		filterOpts *filters.Options
 		expected   []ResourceInfo
 	}{
-		{"each unused service is reported once", &filters.Options{}, []ResourceInfo{empty, marked, owned}},
-		{"only the owner of the service counts when ignoring owned resources", &filters.Options{IgnoreOwnerReferences: true}, []ResourceInfo{empty, marked}},
+		{"each unused Service is reported once", &filters.Options{}, []ResourceInfo{empty, marked, owned}},
+		{"only the owner of the Service counts when ignoring owned resources", &filters.Options{IgnoreOwnerReferences: true}, []ResourceInfo{empty, marked}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			unused, err := processNamespaceServices(clientset, testNamespace, tt.filterOpts, common.Opts{})
 			if err != nil {
-				t.Fatalf("Error retrieving unused services: %v", err)
+				t.Fatalf("Error retrieving unused Services: %v", err)
 			}
 
 			if !slices.Equal(unused, tt.expected) {

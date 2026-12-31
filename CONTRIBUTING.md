@@ -66,6 +66,33 @@ As adding new orphaned resources capabilities requires the addition or modificat
 - `charts/kor/templates/role.yaml` - grant get/list/watch permissions to the new resource in a namespaces/cluster-scoped level.
 - `README.md` - introduce your added capabilities to `kor`.
 
+### Resource Naming Convention
+
+Write the name of a Kubernetes resource the same way everywhere. What is right depends on where the name is used:
+
+| Where | Convention | Examples |
+| ----- | ---------- | -------- |
+| Text for people: docs, comments, logs, errors, reasons, command descriptions | The `kind` of the Kubernetes API, in PascalCase and as one word. Plurals follow the same casing | `DaemonSet`, `ConfigMaps`, `NetworkPolicies`, `Pods` |
+| Exported Go identifiers | PascalCase | `GetUnusedDaemonSets`, `NewConfigMapCmd` |
+| Unexported Go identifiers | camelCase, only the first letter changes | `daemonSet`, `usedConfigMaps`, `processNamespaceDaemonSets` |
+| Commands, aliases, file and directory names, resource names in RBAC rules, names of test objects | All lowercase, without separators inside the kind | `kor daemonset`, `configmaps.go`, `test-configmap` |
+| Helm values | camelCase, like the fields of the Kubernetes API | `cronJob`, `serviceAccount` |
+
+Abbreviations:
+
+- Only `CRD`, `HPA`, `PDB`, `PV` and `PVC` may be used instead of the full kind. They are written in upper case, with a lowercase `s` for the plural: `PVCs`, `GetUnusedPVCs`, `usedPVCs`. At the start of an unexported Go identifier they are all lowercase: `pvcNames`.
+- Do not use other abbreviations, such as `DS`, `SA`, `CM` or `CRB`, in text or in the names of functions. The short names of `kubectl` are fine as command aliases (`kor ds`), and in lowercase as local variables (`cm`, `sa`).
+
+For the resource `DaemonSet`, this means that `Daemonset`, `daemon set` and `DS` are always wrong, `daemonSet` is only right in Go code and Helm values, and `daemonset` only in commands, files and object names.
+
+Good to know:
+
+- Everyday words are only capitalized when they mean the Kubernetes resource: "the Service has no endpoints", but "an ingress rule of a NetworkPolicy". `namespace` stays lowercase, as it is a scope and not a resource that `kor` reports.
+- Put literal values, such as commands and field names, in backticks: `kor configmap`, `serviceAccountName`.
+- The results of `kor` name five types `Crd`, `Hpa`, `Pdb`, `Pv` and `Pvc`. These names are the keys of the JSON and YAML output and the `kind` label of the metrics, so they are kept to not break existing users. The same goes for the keys of the exception files (`exceptionCrds`, `exceptionPdbs`). Use the kind or its upper case abbreviation for new types.
+
+`make validate-naming` checks this convention, and is part of `make test`. It cannot tell whether an everyday word such as "service" or "job" means the resource, so check those yourself. For a new resource type, add its kind to the list in `hack/naming/naming_test.go`.
+
 ### Code of Conduct
 
 Our project follows the [MIT License](https://github.com/yonahd/kor/blob/main/LICENSE), allowing for open collaboration and distribution. We expect all participants to engage respectfully and professionally in discussions and contributions, ensuring a respectful and inclusive environment for everyone involved. Failure to comply may result in appropriate actions determined by project maintainers.

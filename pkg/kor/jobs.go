@@ -28,14 +28,14 @@ func processNamespaceJobs(clientset kubernetes.Interface, namespace string, filt
 	}
 
 	unused, err := findUnused(jobsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionJobs}, func(job *batchv1.Job) (string, bool, error) {
-		// if the job has completionTime and succeeded count greater than zero, think the job is completed
+		// if the Job has completionTime and succeeded count greater than zero, think the Job is completed
 		if job.Status.CompletionTime != nil && job.Status.Succeeded > 0 {
 			return "Job has completed", true, nil
 		}
 
 		failureReasons := []string{"BackoffLimitExceeded", "DeadlineExceeded", "FailedIndexes"}
 
-		// Check if the job has a condition indicating it has failed
+		// Check if the Job has a condition indicating it has failed
 		for _, condition := range job.Status.Conditions {
 			if condition.Type == batchv1.JobFailed && slices.Contains(failureReasons, condition.Reason) {
 				return condition.Message, true, nil

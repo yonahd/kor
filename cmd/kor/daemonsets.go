@@ -6,12 +6,12 @@ import (
 	"github.com/yonahd/kor/pkg/kor"
 )
 
-// NewDaemonSetCmd returns the command that finds unused daemonSets.
+// NewDaemonSetCmd returns the command that finds unused DaemonSets.
 func NewDaemonSetCmd(cfg *Config) *cobra.Command {
 	return &cobra.Command{
 		Use:     "daemonset",
 		Aliases: []string{"ds", "daemonsets"},
-		Short:   "Gets unused daemonSets",
+		Short:   "Gets unused DaemonSets",
 		Args:    cobra.ExactArgs(0),
 		Run:     runUnused(cfg, kor.GetUnusedDaemonSets),
 	}

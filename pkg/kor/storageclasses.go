@@ -67,7 +67,7 @@ func processStorageClasses(clientset kubernetes.Interface, filterOpts *filters.O
 		return nil, err
 	}
 
-	// Skip default StorageClasses as they are used by PVCs without an explicit storage class
+	// Skip default StorageClasses as they are used by PVCs without an explicit StorageClass
 	items := slices.DeleteFunc(scs.Items, isDefaultStorageClass)
 
 	storageClassNames, unusedStorageClasses, err := splitCandidates(items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionStorageClasses})

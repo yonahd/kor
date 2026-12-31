@@ -6,13 +6,13 @@ import (
 	"github.com/yonahd/kor/pkg/kor"
 )
 
-// NewPdbCmd returns the command that finds unused pdbs.
-func NewPdbCmd(cfg *Config) *cobra.Command {
+// NewPDBCmd returns the command that finds unused PDBs.
+func NewPDBCmd(cfg *Config) *cobra.Command {
 	return &cobra.Command{
 		Use:     "poddisruptionbudget",
 		Aliases: []string{"pdb", "poddisruptionbudgets"},
-		Short:   "Gets unused pdbs",
+		Short:   "Gets unused PDBs",
 		Args:    cobra.NoArgs,
-		Run:     runUnused(cfg, kor.GetUnusedPdbs),
+		Run:     runUnused(cfg, kor.GetUnusedPDBs),
 	}
 }

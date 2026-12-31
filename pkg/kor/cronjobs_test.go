@@ -53,11 +53,11 @@ func createTestCronJobReferences(t *testing.T) *fake.Clientset {
 		CreateTestServiceAccount(testNamespace, "unused-sa", AppLabels),
 		CreateTestPriorityClass("used-pc", 1000),
 		CreateTestPriorityClass("unused-pc", 1000),
-		CreateTestPvc(testNamespace, "used-pvc", AppLabels, ""),
-		CreateTestPvc(testNamespace, "unused-pvc", AppLabels, ""),
+		CreateTestPVC(testNamespace, "used-pvc", AppLabels, ""),
+		CreateTestPVC(testNamespace, "unused-pvc", AppLabels, ""),
 	}
 	for _, name := range []string{"used-init-cm", "used-env-cm", "used-volume-cm", "unused-cm"} {
-		objects = append(objects, CreateTestConfigmap(testNamespace, name, AppLabels))
+		objects = append(objects, CreateTestConfigMap(testNamespace, name, AppLabels))
 	}
 	for _, name := range []string{"used-init-secret", "used-env-secret", "used-volume-secret", "unused-secret"} {
 		objects = append(objects, CreateTestSecret(testNamespace, name, AppLabels))
@@ -72,16 +72,16 @@ func TestResourcesOfCronJobsWithoutPodsAreUsed(t *testing.T) {
 		expected string
 	}{
 		{"ConfigMap", func(c kubernetes.Interface) ([]ResourceInfo, error) {
-			return processNamespaceCM(c, testNamespace, &filters.Options{}, common.Opts{})
+			return processNamespaceConfigMaps(c, testNamespace, &filters.Options{}, common.Opts{})
 		}, "unused-cm"},
 		{"Secret", func(c kubernetes.Interface) ([]ResourceInfo, error) {
 			return processNamespaceSecret(c, testNamespace, nil, &filters.Options{}, common.Opts{})
 		}, "unused-secret"},
 		{"ServiceAccount", func(c kubernetes.Interface) ([]ResourceInfo, error) {
-			return processNamespaceSA(c, testNamespace, nil, &filters.Options{}, common.Opts{})
+			return processNamespaceServiceAccounts(c, testNamespace, nil, &filters.Options{}, common.Opts{})
 		}, "unused-sa"},
 		{"PVC", func(c kubernetes.Interface) ([]ResourceInfo, error) {
-			return processNamespacePvcs(c, testNamespace, &filters.Options{}, common.Opts{})
+			return processNamespacePVCs(c, testNamespace, &filters.Options{}, common.Opts{})
 		}, "unused-pvc"},
 		{"PriorityClass", func(c kubernetes.Interface) ([]ResourceInfo, error) {
 			return processPriorityClasses(c, &filters.Options{})

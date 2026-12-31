@@ -23,7 +23,7 @@ import (
 func createTestClusterRoles(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
-	var AggregatedLabels = map[string]string{"rbac.authorization.k8s.io/aggregate-to-test-clusterRole1": "true"}
+	var AggregatedLabels = map[string]string{"rbac.authorization.k8s.io/aggregate-to-test-clusterrole1": "true"}
 	var matchLabels = v1.LabelSelector{
 		MatchLabels: AggregatedLabels,
 	}
@@ -35,54 +35,54 @@ func createTestClusterRoles(t *testing.T) *fake.Clientset {
 		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
 	}
 
-	clusterRole1 := CreateTestClusterRole("test-clusterRole1", AppLabels)
+	clusterRole1 := CreateTestClusterRole("test-clusterrole1", AppLabels)
 	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake %s: %v", "clusterRole", err)
+		t.Fatalf("Error creating fake %s: %v", "ClusterRole", err)
 	}
 
-	clusterRole2 := CreateTestClusterRole("test-clusterRole2", AppLabels, matchLabels)
+	clusterRole2 := CreateTestClusterRole("test-clusterrole2", AppLabels, matchLabels)
 	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole2, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake %s: %v", "clusterRole", err)
+		t.Fatalf("Error creating fake %s: %v", "ClusterRole", err)
 	}
 
-	clusterRole3 := CreateTestClusterRole("test-clusterRole3", AppLabels)
+	clusterRole3 := CreateTestClusterRole("test-clusterrole3", AppLabels)
 	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Role", err)
 	}
 
-	clusterRole4 := CreateTestClusterRole("test-clusterRole4", UsedLabels)
+	clusterRole4 := CreateTestClusterRole("test-clusterrole4", UsedLabels)
 	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole4, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake %s: %v", "clusterRole", err)
+		t.Fatalf("Error creating fake %s: %v", "ClusterRole", err)
 	}
 
-	clusterRole5 := CreateTestClusterRole("test-clusterRole5", UnusedLabels)
+	clusterRole5 := CreateTestClusterRole("test-clusterrole5", UnusedLabels)
 	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole5, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Role", err)
 	}
 
-	clusterRole6 := CreateTestClusterRole("test-clusterRole6", AggregatedLabels)
+	clusterRole6 := CreateTestClusterRole("test-clusterrole6", AggregatedLabels)
 	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRole6, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Role", err)
 	}
 
-	testRoleRef2 := CreateTestRoleRefForClusterRole("test-clusterRole2")
+	testRoleRef2 := CreateTestRoleRefForClusterRole("test-clusterrole2")
 	testClusterRoleBinding := CreateTestClusterRoleBindingRoleRef(testNamespace, "test-rb2", "test-sa", testRoleRef2)
 	_, err = clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), testClusterRoleBinding, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "Role", err)
 	}
 
-	testRoleRef3 := CreateTestRoleRefForClusterRole("test-clusterRole3")
+	testRoleRef3 := CreateTestRoleRefForClusterRole("test-clusterrole3")
 	testRoleBinding := CreateTestRoleBinding(testNamespace, "test-rb", "test-sa", testRoleRef3)
 	_, err = clientset.RbacV1().RoleBindings(testNamespace).Create(context.TODO(), testRoleBinding, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake %s: %v", "clusterRole", err)
+		t.Fatalf("Error creating fake %s: %v", "ClusterRole", err)
 	}
 
 	return clientset
@@ -100,7 +100,7 @@ func createTestClusterRolesWithOwnerReferences(t *testing.T) *fake.Clientset {
 	}
 
 	// ClusterRole with ownerReferences (should be ignored when --ignore-owner-references is true)
-	clusterRoleWithOwner := CreateTestClusterRole("test-clusterRole-with-owner", AppLabels)
+	clusterRoleWithOwner := CreateTestClusterRole("test-clusterrole-with-owner", AppLabels)
 	clusterRoleWithOwner.OwnerReferences = []v1.OwnerReference{
 		{
 			APIVersion: "rbac.authorization.k8s.io/v1",
@@ -115,7 +115,7 @@ func createTestClusterRolesWithOwnerReferences(t *testing.T) *fake.Clientset {
 	}
 
 	// ClusterRole without ownerReferences (should be included)
-	clusterRoleWithoutOwner := CreateTestClusterRole("test-clusterRole-without-owner", AppLabels)
+	clusterRoleWithoutOwner := CreateTestClusterRole("test-clusterrole-without-owner", AppLabels)
 	_, err = clientset.RbacV1().ClusterRoles().Create(context.TODO(), clusterRoleWithoutOwner, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake ClusterRole without ownerReferences: %v", err)
@@ -132,13 +132,13 @@ func TestRetrieveUsedClusterRoles(t *testing.T) {
 		t.Errorf("Expected no error, got %v", err)
 	}
 	if len(usedClusterRoles) != 3 {
-		t.Errorf("Expected 3 used cluster role, got %d", len(usedClusterRoles))
+		t.Errorf("Expected 3 used ClusterRole, got %d", len(usedClusterRoles))
 	}
 
 	expectedRoles := []string{
-		"test-clusterRole2",
-		"test-clusterRole3",
-		"test-clusterRole6",
+		"test-clusterrole2",
+		"test-clusterrole3",
+		"test-clusterrole6",
 	}
 	sort.Strings(usedClusterRoles)
 	t.Log(usedClusterRoles)
@@ -154,7 +154,7 @@ func TestRetrieveClusterRoleNames(t *testing.T) {
 		t.Errorf("Expected no error, got %v", err)
 	}
 	if len(allRoles) != 4 {
-		t.Errorf("Expected 4 roles, got %d", len(allRoles))
+		t.Errorf("Expected 4 Roles, got %d", len(allRoles))
 	}
 }
 
@@ -167,10 +167,10 @@ func TestProcessClusterRoles(t *testing.T) {
 	}
 
 	if len(unusedClusterRoles) != 2 {
-		t.Errorf("Expected 2 unused role, got %d", len(unusedClusterRoles))
+		t.Errorf("Expected 2 unused Role, got %d", len(unusedClusterRoles))
 	}
 
-	if unusedClusterRoles[0].Name != "test-clusterRole1" && unusedClusterRoles[1].Name != "test-clusterRole5" {
+	if unusedClusterRoles[0].Name != "test-clusterrole1" && unusedClusterRoles[1].Name != "test-clusterrole5" {
 		t.Errorf("Expected 'test-clusterRole1', 'test-clusterRole5', got %s, %s", unusedClusterRoles[0], unusedClusterRoles[1])
 	}
 }
@@ -241,7 +241,7 @@ func TestProcessClusterRolesWithOwnerReferences(t *testing.T) {
 		t.Errorf("Expected 1 unused ClusterRole when ignoring ownerReferences, got %d", len(unusedClusterRoles))
 	}
 
-	if unusedClusterRoles[0].Name != "test-clusterRole-without-owner" {
+	if unusedClusterRoles[0].Name != "test-clusterrole-without-owner" {
 		t.Errorf("Expected 'test-clusterRole-without-owner', got %s", unusedClusterRoles[0].Name)
 	}
 }
@@ -266,8 +266,8 @@ func TestGetUnusedClusterRolesStructured(t *testing.T) {
 	expectedOutput := map[string]map[string][]string{
 		"": {
 			"ClusterRole": {
-				"test-clusterRole1",
-				"test-clusterRole5",
+				"test-clusterrole1",
+				"test-clusterrole5",
 			},
 		},
 	}
@@ -303,7 +303,7 @@ func TestGetUnusedClusterRolesStructuredWithOwnerReferences(t *testing.T) {
 	expectedOutput := map[string]map[string][]string{
 		"": {
 			"ClusterRole": {
-				"test-clusterRole-without-owner",
+				"test-clusterrole-without-owner",
 			},
 		},
 	}
@@ -344,18 +344,18 @@ func TestRetrieveUsedClusterRoles_NonBooleanAggregationLabel(t *testing.T) {
 	// Aggregator ClusterRole selects the non-boolean label; it is "used" via a binding.
 	aggregator := CreateTestClusterRole("emissary-aggregator", AppLabels, selector)
 	if _, err := clientset.RbacV1().ClusterRoles().Create(context.TODO(), aggregator, v1.CreateOptions{}); err != nil {
-		t.Fatalf("Error creating aggregator clusterRole: %v", err)
+		t.Fatalf("Error creating aggregator ClusterRole: %v", err)
 	}
 	// Member ClusterRole carries the matching non-boolean label.
 	member := CreateTestClusterRole("emissary-member", nonBoolLabel)
 	if _, err := clientset.RbacV1().ClusterRoles().Create(context.TODO(), member, v1.CreateOptions{}); err != nil {
-		t.Fatalf("Error creating member clusterRole: %v", err)
+		t.Fatalf("Error creating member ClusterRole: %v", err)
 	}
 	// Bind the aggregator so it lands in usedClusterRoles and the aggregation loop runs.
 	ref := CreateTestRoleRefForClusterRole("emissary-aggregator")
 	crb := CreateTestClusterRoleBindingRoleRef(testNamespace, "emissary-rb", "test-sa", ref)
 	if _, err := clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), crb, v1.CreateOptions{}); err != nil {
-		t.Fatalf("Error creating clusterRoleBinding: %v", err)
+		t.Fatalf("Error creating ClusterRoleBinding: %v", err)
 	}
 
 	used, err := retrieveUsedClusterRoles(clientset, &filters.Options{})

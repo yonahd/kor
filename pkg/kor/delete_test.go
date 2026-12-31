@@ -33,15 +33,15 @@ import (
 func TestDeleteResource(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	configmap1 := CreateTestConfigmap(testNamespace, "configmap-1", AppLabels)
-	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configmap1, metav1.CreateOptions{})
+	configMap1 := CreateTestConfigMap(testNamespace, "configmap-1", AppLabels)
+	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configMap1, metav1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
-	configmap2 := CreateTestConfigmap(testNamespace, "configmap-2", AppLabels)
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configmap2, metav1.CreateOptions{})
+	configMap2 := CreateTestConfigMap(testNamespace, "configmap-2", AppLabels)
+	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configMap2, metav1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
 
 	tests := []struct {
@@ -54,13 +54,13 @@ func TestDeleteResource(t *testing.T) {
 		{
 			name: "Test deletion confirmation",
 			diff: []ResourceInfo{
-				{Name: configmap1.Name, Reason: "ConfigMap is not used in any pod or container"},
-				{Name: configmap2.Name, Reason: "Marked with unused label"},
+				{Name: configMap1.Name, Reason: "ConfigMap is not used in any Pod or container"},
+				{Name: configMap2.Name, Reason: "Marked with unused label"},
 			},
 			resourceType: "ConfigMap",
 			expectedDiff: []ResourceInfo{
-				{Name: configmap1.Name + "-DELETED", Reason: "ConfigMap is not used in any pod or container"},
-				{Name: configmap2.Name + "-DELETED", Reason: "Marked with unused label"},
+				{Name: configMap1.Name + "-DELETED", Reason: "ConfigMap is not used in any Pod or container"},
+				{Name: configMap2.Name + "-DELETED", Reason: "Marked with unused label"},
 			},
 			expectedError: false,
 		},
@@ -94,7 +94,7 @@ func TestDeleteResourceCmd(t *testing.T) {
 		{
 			name: "ConfigMap",
 			create: func(clientset kubernetes.Interface) (string, error) {
-				cm := CreateTestConfigmap(testNamespace, "configmap-1", AppLabels)
+				cm := CreateTestConfigMap(testNamespace, "configmap-1", AppLabels)
 				_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), cm, metav1.CreateOptions{})
 				return cm.Name, err
 			},
@@ -218,7 +218,7 @@ func TestDeleteResourceCmd(t *testing.T) {
 		{
 			name: "PVC",
 			create: func(clientset kubernetes.Interface) (string, error) {
-				pvc := CreateTestPvc(testNamespace, "pvc-1", AppLabels, "standard")
+				pvc := CreateTestPVC(testNamespace, "pvc-1", AppLabels, "standard")
 				_, err := clientset.CoreV1().PersistentVolumeClaims(testNamespace).Create(context.TODO(), pvc, metav1.CreateOptions{})
 				return pvc.Name, err
 			},
@@ -254,7 +254,7 @@ func TestDeleteResourceCmd(t *testing.T) {
 		{
 			name: "PV",
 			create: func(clientset kubernetes.Interface) (string, error) {
-				pv := CreateTestPv("pv-1", "Bound", AppLabels, "standard")
+				pv := CreateTestPV("pv-1", "Bound", AppLabels, "standard")
 				_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv, metav1.CreateOptions{})
 				return pv.Name, err
 			},
@@ -411,9 +411,9 @@ func TestDeleteResourceUnsupportedType(t *testing.T) {
 
 func TestGetResource(t *testing.T) {
 	clientset := fake.NewClientset()
-	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigmap(testNamespace, "configmap-1", AppLabels), metav1.CreateOptions{})
+	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigMap(testNamespace, "configmap-1", AppLabels), metav1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
 
 	resource, err := getResource(context.Background(), clientset, testNamespace, "ConfigMap", "configmap-1")
@@ -437,9 +437,9 @@ func TestGetResource(t *testing.T) {
 
 func TestFlagResource(t *testing.T) {
 	clientset := fake.NewClientset()
-	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigmap(testNamespace, "configmap-1", AppLabels), metav1.CreateOptions{})
+	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigMap(testNamespace, "configmap-1", AppLabels), metav1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
 
 	err = FlagResource(context.Background(), clientset, testNamespace, "ConfigMap", "configmap-1")
@@ -449,10 +449,10 @@ func TestFlagResource(t *testing.T) {
 
 	cm, err := clientset.CoreV1().ConfigMaps(testNamespace).Get(context.TODO(), "configmap-1", metav1.GetOptions{})
 	if err != nil {
-		t.Fatalf("Error getting configmap: %v", err)
+		t.Fatalf("Error getting ConfigMap: %v", err)
 	}
 	if cm.Labels["kor/used"] != "true" {
-		t.Errorf("Expected configmap flagged as used, got labels %v", cm.Labels)
+		t.Errorf("Expected ConfigMap flagged as used, got labels %v", cm.Labels)
 	}
 
 	err = FlagResource(context.Background(), clientset, testNamespace, "UnsupportedType", "configmap-1")
@@ -463,9 +463,9 @@ func TestFlagResource(t *testing.T) {
 
 func TestUpdateResource(t *testing.T) {
 	clientset := fake.NewClientset()
-	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigmap(testNamespace, "configmap-1", AppLabels), metav1.CreateOptions{})
+	_, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigMap(testNamespace, "configmap-1", AppLabels), metav1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
 
 	resource, err := getResource(context.Background(), clientset, testNamespace, "ConfigMap", "configmap-1")
@@ -601,7 +601,7 @@ func TestProcessNetworkPoliciesWithDeleteReturnsDeletedEntries(t *testing.T) {
 		t.Errorf("Expected [%v], got %v", expected, diff)
 	}
 	if _, err := clientset.NetworkingV1().NetworkPolicies(testNamespace).Get(context.TODO(), "unused-netpol", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
-		t.Errorf("Expected the network policy to be deleted, got %v", err)
+		t.Errorf("Expected the NetworkPolicy to be deleted, got %v", err)
 	}
 }
 
@@ -1075,10 +1075,10 @@ func TestDeleteResourceInteractivePendingDeletion(t *testing.T) {
 		}
 		cm, err := clientset.CoreV1().ConfigMaps(tc.namespace).Get(context.TODO(), tc.name, metav1.GetOptions{})
 		if err != nil {
-			t.Fatalf("Error getting configmap: %v", err)
+			t.Fatalf("Error getting ConfigMap: %v", err)
 		}
 		if cm.Labels["kor/used"] != "true" {
-			t.Errorf("Expected the configmap to be flagged as used, got labels %v", cm.Labels)
+			t.Errorf("Expected the ConfigMap to be flagged as used, got labels %v", cm.Labels)
 		}
 		if len(cm.Finalizers) != 1 {
 			t.Errorf("Expected finalizers to be untouched, got %v", cm.Finalizers)
@@ -1104,7 +1104,7 @@ func TestProcessWithDeleteClearsFinalizersOfPendingDeletion(t *testing.T) {
 	}
 	deployment, err := clientset.AppsV1().Deployments(testNamespace).Get(context.TODO(), "stuck-deployment", metav1.GetOptions{})
 	if err != nil {
-		t.Fatalf("Error getting deployment: %v", err)
+		t.Fatalf("Error getting Deployment: %v", err)
 	}
 	if len(deployment.Finalizers) != 0 {
 		t.Errorf("Expected finalizers to be cleared, got %v", deployment.Finalizers)

@@ -113,8 +113,8 @@ func createTwoNamespacesWithUnusedResources() *fake.Clientset {
 	return fake.NewClientset(
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns1"}},
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns2"}},
-		CreateTestConfigmap("ns1", "cm-1", AppLabels),
-		CreateTestConfigmap("ns2", "cm-2", AppLabels),
+		CreateTestConfigMap("ns1", "cm-1", AppLabels),
+		CreateTestConfigMap("ns2", "cm-2", AppLabels),
 		CreateTestSecret("ns1", "secret-1", AppLabels),
 		CreateTestSecret("ns2", "secret-2", AppLabels),
 	)

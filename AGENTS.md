@@ -8,6 +8,7 @@ Go CLI (cobra) that finds unused Kubernetes resources. Module: `github.com/yonah
 - `make lint` / `make lint-fix` — golangci-lint (v2 config, `.golangci.yaml`). `gci` enforces import grouping: stdlib, external, then `prefix(github.com/yonahd/kor)`. Put `github.com/yonahd/kor/...` imports in their own group or lint fails.
 - `make test` — `go test -race -coverprofile=coverage.txt -shuffle on ./...` (randomized test order).
 - Single test/package: `go test -run 'TestName' ./pkg/kor/...`
+- `make validate-naming` — checks the casing of resource names in code, comments, messages and docs (also part of `make test`). Rules: `CONTRIBUTING.md` "Resource Naming Convention".
 - Exception JSON helpers (require `jq`): `make sort-exception-files`, `make dedup-exception-files`. CI runs `make validate-exception-sorting` and `make validate-exception-duplications` on PRs touching `pkg/kor/exceptions/**` and will fail if run is skipped.
 
 ## Layout

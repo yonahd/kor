@@ -100,7 +100,7 @@ func processNamespaceServices(clientset kubernetes.Interface, namespace string, 
 		if endpoints.Labels["kor/used"] == "false" {
 			status.Reason = unusedLabelReason
 		} else if !hasEndpoints[status.Name] {
-			status.Reason = "Service has no endpointslices"
+			status.Reason = "Service has no EndpointSlices"
 		} else {
 			continue
 		}

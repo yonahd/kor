@@ -57,8 +57,8 @@ func TestProcessNodes(t *testing.T) {
 	excluded.Namespace = "excluded"
 
 	const longDuration = 3*time.Hour + 20*time.Minute
-	const readyReason = "No workload pods"
-	const notReadyReason = "NotReady for 3h20m, no workload pods"
+	const readyReason = "No workload Pods"
+	const notReadyReason = "NotReady for 3h20m, no workload Pods"
 
 	tests := []struct {
 		name     string
@@ -70,10 +70,10 @@ func TestProcessNodes(t *testing.T) {
 		filters  filters.Options
 		reason   string
 	}{
-		{name: "Ready without pods", status: corev1.ConditionTrue, reason: readyReason},
-		{name: "Ready with DaemonSet and mirror pods", status: corev1.ConditionTrue, pods: []runtime.Object{daemon, mirror}, reason: readyReason},
-		{name: "Ready with terminal pods", status: corev1.ConditionTrue, pods: []runtime.Object{succeeded, failed}, reason: readyReason},
-		{name: "Ready with unbound pod", status: corev1.ConditionTrue, pods: []runtime.Object{unbound}, reason: readyReason},
+		{name: "Ready without Pods", status: corev1.ConditionTrue, reason: readyReason},
+		{name: "Ready with DaemonSet and mirror Pods", status: corev1.ConditionTrue, pods: []runtime.Object{daemon, mirror}, reason: readyReason},
+		{name: "Ready with terminal Pods", status: corev1.ConditionTrue, pods: []runtime.Object{succeeded, failed}, reason: readyReason},
+		{name: "Ready with unbound Pod", status: corev1.ConditionTrue, pods: []runtime.Object{unbound}, reason: readyReason},
 		{name: "NotReady past threshold", status: corev1.ConditionFalse, age: longDuration, reason: notReadyReason},
 		{name: "NotReady within threshold", status: corev1.ConditionFalse, age: time.Minute},
 		{name: "Unknown past threshold", status: corev1.ConditionUnknown, age: longDuration, reason: notReadyReason},
@@ -81,8 +81,8 @@ func TestProcessNodes(t *testing.T) {
 		{name: "No Ready condition past threshold", age: longDuration, reason: notReadyReason},
 		{name: "No Ready condition within threshold", age: time.Minute},
 		{name: "Ready with workload", status: corev1.ConditionTrue, pods: []runtime.Object{workload}},
-		{name: "Ready with pod of a custom DaemonSet kind", status: corev1.ConditionTrue, pods: []runtime.Object{customDaemon}},
-		{name: "Ready with bound Pending pod", status: corev1.ConditionTrue, pods: []runtime.Object{pending}},
+		{name: "Ready with Pod of a custom DaemonSet kind", status: corev1.ConditionTrue, pods: []runtime.Object{customDaemon}},
+		{name: "Ready with bound Pending Pod", status: corev1.ConditionTrue, pods: []runtime.Object{pending}},
 		{name: "NotReady with Terminating workload", status: corev1.ConditionFalse, age: longDuration, pods: []runtime.Object{terminating}},
 		{name: "Unknown with workload", status: corev1.ConditionUnknown, age: longDuration, pods: []runtime.Object{workload}},
 		{name: "Workload in excluded namespace", status: corev1.ConditionTrue, pods: []runtime.Object{excluded}, filters: filters.Options{ExcludeNamespaces: []string{"excluded"}}},
@@ -133,7 +133,7 @@ func TestProcessNodes(t *testing.T) {
 				want = []ResourceInfo{{Name: node.Name, Reason: tt.reason}}
 			}
 			if !slices.Equal(got, want) {
-				t.Errorf("Expected unused nodes %v, got %v", want, got)
+				t.Errorf("Expected unused Nodes %v, got %v", want, got)
 			}
 		})
 	}
@@ -148,7 +148,7 @@ func TestNodeReadinessThresholdBoundary(t *testing.T) {
 	if reason := nodeReadinessReason(*node, now, threshold); reason != "" {
 		t.Errorf("Expected no reason at the threshold, got %q", reason)
 	}
-	if reason := nodeReadinessReason(*node, now.Add(time.Nanosecond), threshold); reason != "NotReady for 15m, no workload pods" {
+	if reason := nodeReadinessReason(*node, now.Add(time.Nanosecond), threshold); reason != "NotReady for 15m, no workload Pods" {
 		t.Errorf("Expected NotReady reason after the threshold, got %q", reason)
 	}
 }
@@ -172,7 +172,7 @@ func TestProcessNodesOnlyWorkloadNodeIsOccupied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []ResourceInfo{{Name: "idle-node", Reason: "No workload pods"}}; !slices.Equal(got, want) {
+	if want := []ResourceInfo{{Name: "idle-node", Reason: "No workload Pods"}}; !slices.Equal(got, want) {
 		t.Errorf("Expected %v, got %v", want, got)
 	}
 }
@@ -221,7 +221,7 @@ func TestGetUnusedMultiNodeAliases(t *testing.T) {
 		}
 	}
 	if podLists != 1 {
-		t.Errorf("Expected one pod list, got %d", podLists)
+		t.Errorf("Expected one Pod list, got %d", podLists)
 	}
 }
 
@@ -229,19 +229,19 @@ func TestGetUnusedNodesPodListError(t *testing.T) {
 	clientset := fake.NewClientset(createTestReadyNode("test-node"), &corev1.Node{
 		ObjectMeta: metav1.ObjectMeta{Name: "forced-node", Labels: UnusedLabels},
 	})
-	listErr := errors.New("pod list failed")
+	listErr := errors.New("Pod list failed")
 	clientset.PrependReactor("list", "pods", func(clienttesting.Action) (bool, runtime.Object, error) {
 		return true, nil, listErr
 	})
 
 	output, err := GetUnusedNodes(&filters.Options{}, clientset, "json", common.Opts{GroupBy: "namespace"})
 	if !errors.Is(err, listErr) || output != "" {
-		t.Errorf("Expected no output and pod list error, got %q, %v", output, err)
+		t.Errorf("Expected no output and Pod list error, got %q, %v", output, err)
 	}
 	actions := clientset.Actions()
 	if len(actions) != 2 || !actions[0].Matches("list", "nodes") ||
 		!actions[1].Matches("list", "pods") || actions[1].GetNamespace() != metav1.NamespaceAll {
-		t.Errorf("Expected a node list followed by one cluster-wide pod list, got %v", actions)
+		t.Errorf("Expected a Node list followed by one cluster-wide Pod list, got %v", actions)
 	}
 }
 
@@ -269,7 +269,7 @@ func TestGetUnusedNodesDelete(t *testing.T) {
 	if err := json.Unmarshal([]byte(output), &got); err != nil {
 		t.Fatal(err)
 	}
-	want := []ResourceInfo{{Name: node.Name, Reason: "No workload pods"}}
+	want := []ResourceInfo{{Name: node.Name, Reason: "No workload Pods"}}
 	if !slices.Equal(got[""]["Node"], want) {
 		t.Errorf("Expected %v in output, got %s", want, output)
 	}
@@ -282,6 +282,6 @@ func TestGetUnusedNodesDelete(t *testing.T) {
 	}
 	remaining, err := clientset.CoreV1().Nodes().Get(context.Background(), node.Name, metav1.GetOptions{})
 	if err != nil || !slices.Equal(remaining.Finalizers, node.Finalizers) {
-		t.Errorf("Expected node with finalizers to remain, got %v, %v", remaining, err)
+		t.Errorf("Expected Node with finalizers to remain, got %v, %v", remaining, err)
 	}
 }

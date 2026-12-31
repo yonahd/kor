@@ -25,12 +25,12 @@ var serviceAccountsConfig []byte
 func retrieveBoundServiceAccounts(ctx context.Context, clientset kubernetes.Interface) (map[string][]string, error) {
 	roleBindings, err := clientset.RbacV1().RoleBindings("").List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("failed to list role bindings: %v", err)
+		return nil, fmt.Errorf("failed to list RoleBindings: %v", err)
 	}
 
 	clusterRoleBindings, err := clientset.RbacV1().ClusterRoleBindings().List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("failed to list cluster role bindings: %v", err)
+		return nil, fmt.Errorf("failed to list ClusterRoleBindings: %v", err)
 	}
 
 	serviceAccounts := make(map[string][]string)
@@ -69,7 +69,7 @@ func boundServiceAccountsOnce(ctx context.Context, clientset kubernetes.Interfac
 	})
 }
 
-func retrieveUsedSA(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
+func retrieveUsedServiceAccounts(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
 
 	var podServiceAccounts []string
 
@@ -78,7 +78,7 @@ func retrieveUsedSA(ctx context.Context, clientset kubernetes.Interface, namespa
 		return nil, err
 	}
 
-	// Extract service account names from pods
+	// Extract ServiceAccount names from Pods
 	for _, pod := range pods {
 		if pod.Spec.ServiceAccountName != "" {
 			podServiceAccounts = append(podServiceAccounts, pod.Spec.ServiceAccountName)
@@ -105,7 +105,7 @@ func existingServiceAccountNames(ctx context.Context, clientset kubernetes.Inter
 }
 
 func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options) ([]string, []ResourceInfo, error) {
-	serviceaccounts, err := clientset.CoreV1().ServiceAccounts(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	serviceAccounts, err := clientset.CoreV1().ServiceAccounts(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -115,14 +115,14 @@ func retrieveServiceAccountNames(clientset kubernetes.Interface, namespace strin
 		return nil, nil, err
 	}
 
-	return splitCandidates(serviceaccounts.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionServiceAccounts})
+	return splitCandidates(serviceAccounts.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionServiceAccounts})
 }
 
-// processNamespaceSA reports the unused ServiceAccounts of namespace. boundServiceAccounts are the
+// processNamespaceServiceAccounts reports the unused ServiceAccounts of namespace. boundServiceAccounts are the
 // ServiceAccounts of namespace that a RoleBinding or ClusterRoleBinding refers to, see
 // retrieveBoundServiceAccounts.
-func processNamespaceSA(clientset kubernetes.Interface, namespace string, boundServiceAccounts []string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	usedServiceAccounts, err := retrieveUsedSA(filterOpts.RequestContext(), clientset, namespace)
+func processNamespaceServiceAccounts(clientset kubernetes.Interface, namespace string, boundServiceAccounts []string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+	usedServiceAccounts, err := retrieveUsedServiceAccounts(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +146,7 @@ func GetUnusedServiceAccounts(filterOpts *filters.Options, clientset kubernetes.
 		return "", err
 	}
 	scan := func(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-		return processNamespaceSA(clientset, namespace, boundServiceAccounts[namespace], filterOpts, opts)
+		return processNamespaceServiceAccounts(clientset, namespace, boundServiceAccounts[namespace], filterOpts, opts)
 	}
 	return getUnusedNamespaced("ServiceAccount", scan, filterOpts, clientset, outputFormat, opts)
 }

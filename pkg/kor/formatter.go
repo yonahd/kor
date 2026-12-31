@@ -149,10 +149,26 @@ func formatOutputForNamespace(namespace string, resources map[string][]ResourceI
 	return fmt.Sprintf("Unused resources in namespace: %q\n%s\n", namespace, buf.String())
 }
 
+// pluralResourceType returns the plural of a type name used in the results, for
+// people to read: "ConfigMaps" for "ConfigMap" and "PVCs" for "Pvc".
+func pluralResourceType(resourceType string) string {
+	switch resourceType {
+	case "Crd", "Hpa", "Pdb", "Pv", "Pvc":
+		return strings.ToUpper(resourceType) + "s"
+	}
+	if stem, found := strings.CutSuffix(resourceType, "y"); found {
+		return stem + "ies"
+	}
+	if strings.HasSuffix(resourceType, "s") {
+		return resourceType + "es"
+	}
+	return resourceType + "s"
+}
+
 func formatOutputForResource(resource string, resources map[string][]ResourceInfo, opts common.Opts) string {
 	if len(resources) == 0 {
 		if opts.Verbose {
-			return fmt.Sprintf("No unused %s found\n", ResourceKindList[strings.ToLower(resource)].Plural)
+			return fmt.Sprintf("No unused %s found\n", pluralResourceType(resource))
 		}
 		return ""
 	}
@@ -171,7 +187,7 @@ func formatOutputForResource(resource string, resources map[string][]ResourceInf
 		}
 	}
 	_ = table.Render()
-	return fmt.Sprintf("Unused %s:\n%s\n", ResourceKindList[strings.ToLower(resource)].Plural, buf.String())
+	return fmt.Sprintf("Unused %s:\n%s\n", pluralResourceType(resource), buf.String())
 }
 
 func appendResources(resources map[string]map[string][]ResourceInfo, resourceType, namespace string, diff []ResourceInfo) {

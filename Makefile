@@ -15,6 +15,9 @@ lint-fix:
 test:
 	go test -race -coverprofile=coverage.txt -shuffle on ./...
 
+validate-naming:
+	go test ./hack/naming
+
 sort-exception-files:
 	@echo "Sorting exception files..."
 	@find $(EXCEPTIONS_DIR) -name '$(EXCEPTIONS_FILE_PATTERN)' | xargs -I{} -P 4 sh -c ' \

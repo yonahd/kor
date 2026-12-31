@@ -17,7 +17,7 @@ import (
 //go:embed exceptions/pdbs/pdbs.json
 var pdbsConfig []byte
 
-func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+func processNamespacePDBs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 	pdbs, err := clientset.PolicyV1().PodDisruptionBudgets(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
@@ -28,18 +28,18 @@ func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	unused, err := findUnused(pdbs.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionPdbs, exceptionsFirst: true}, func(pdb *policyv1.PodDisruptionBudget) (string, bool, error) {
+	unused, err := findUnused(pdbs.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionPDBs, exceptionsFirst: true}, func(pdb *policyv1.PodDisruptionBudget) (string, bool, error) {
 		selector := pdb.Spec.Selector
 
-		// In policy/v1 a nil selector matches no pods, while an empty one matches all of them
+		// In policy/v1 a nil selector matches no Pods, while an empty one matches all of them
 		if selector == nil {
-			return "Pdb has no selector, so it matches no pods", true, nil
+			return "PDB has no selector, so it matches no Pods", true, nil
 		}
 
 		// Validate empty selector
 		if len(selector.MatchLabels) == 0 && len(selector.MatchExpressions) == 0 {
 			hasRunningPods, err := validateRunningPods(filterOpts.RequestContext(), clientset, namespace)
-			return "Pdb matches every pod (empty selector) but 0 pods run", !hasRunningPods, err
+			return "PDB matches every Pod (empty selector) but 0 Pods run", !hasRunningPods, err
 		}
 
 		hasMatchingTemplates, err := validateMatchingTemplates(filterOpts.RequestContext(), clientset, namespace, selector)
@@ -52,7 +52,7 @@ func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filt
 			return "", false, err
 		}
 
-		return "Pdb is not referencing any deployments, statefulsets or pods", !hasMatchingTemplates && !hasMatchingWorkloads, nil
+		return "PDB is not referencing any Deployments, StatefulSets or Pods", !hasMatchingTemplates && !hasMatchingWorkloads, nil
 	})
 	if err != nil {
 		return nil, err
@@ -69,8 +69,8 @@ func validateRunningPods(ctx context.Context, clientset kubernetes.Interface, na
 		return false, err
 	}
 
-	// Field status.phase=Running can still reference Terminating pods
-	// Return true if at least one pod is running
+	// Field status.phase=Running can still reference Terminating Pods
+	// Return true if at least one Pod is running
 	for _, pod := range pods.Items {
 		if pod.DeletionTimestamp == nil {
 			return true, nil
@@ -127,6 +127,6 @@ func validateMatchingWorkloads(ctx context.Context, clientset kubernetes.Interfa
 	return false, nil
 }
 
-func GetUnusedPdbs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	return getUnusedNamespaced("Pdb", processNamespacePdbs, filterOpts, clientset, outputFormat, opts)
+func GetUnusedPDBs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+	return getUnusedNamespaced("Pdb", processNamespacePDBs, filterOpts, clientset, outputFormat, opts)
 }

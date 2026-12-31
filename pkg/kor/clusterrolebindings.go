@@ -18,19 +18,19 @@ import (
 //go:embed exceptions/clusterrolebindings/clusterrolebindings.json
 var clusterRoleBindingsConfig []byte
 
-// Check if any valid service accounts exist in the ClusterRoleBinding by querying directly
+// Check if any valid ServiceAccounts exist in the ClusterRoleBinding by querying directly
 func isUsingValidServiceAccountClusterScoped(ctx context.Context, subjects []v1.Subject, clientset kubernetes.Interface) bool {
 	for _, subject := range subjects {
 		// If we encounter non-ServiceAccount subjects (Users/Groups), assume they exist
 		if subject.Kind != "ServiceAccount" {
 			return true
 		}
-		// Query directly for the service account in its namespace
+		// Query directly for the ServiceAccount in its namespace
 		_, err := clientset.CoreV1().ServiceAccounts(subject.Namespace).Get(ctx, subject.Name, metav1.GetOptions{})
 		if err == nil {
 			return true // At least one ServiceAccount exists
 		}
-		// Only NotFound proves the service account is missing, so do not report the ClusterRoleBinding on other errors.
+		// Only NotFound proves the ServiceAccount is missing, so do not report the ClusterRoleBinding on other errors.
 		if !isMissing(err) {
 			fmt.Fprintf(os.Stderr, "Warning: failed to get ServiceAccount %s/%s, assuming it exists: %v\n", subject.Namespace, subject.Name, err)
 			return true

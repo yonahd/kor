@@ -17,7 +17,7 @@ import (
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-func createTestHpas(t *testing.T) *fake.Clientset {
+func createTestHPAs(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
@@ -34,37 +34,37 @@ func createTestHpas(t *testing.T) *fake.Clientset {
 
 	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake deployment: %v", err)
+		t.Fatalf("Error creating fake Deployment: %v", err)
 	}
 
-	hpa1 := CreateTestHpa(testNamespace, "test-hpa1", deploymentName, 1, 1, AppLabels)
+	hpa1 := CreateTestHPA(testNamespace, "test-hpa1", deploymentName, 1, 1, AppLabels)
 	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpa1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake Hpa: %v", err)
+		t.Fatalf("Error creating fake HPA: %v", err)
 	}
 
-	hpa2 := CreateTestHpa(testNamespace, "test-hpa2", "non-existing-deployment", 1, 1, AppLabels)
+	hpa2 := CreateTestHPA(testNamespace, "test-hpa2", "non-existing-deployment", 1, 1, AppLabels)
 	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpa2, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake Hpa: %v", err)
+		t.Fatalf("Error creating fake HPA: %v", err)
 	}
 
-	hpa3 := CreateTestHpa(testNamespace, "test-hpa3", deploymentName, 1, 1, UsedLabels)
+	hpa3 := CreateTestHPA(testNamespace, "test-hpa3", deploymentName, 1, 1, UsedLabels)
 	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpa3, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake Hpa: %v", err)
+		t.Fatalf("Error creating fake HPA: %v", err)
 	}
 
-	hpa4 := CreateTestHpa(testNamespace, "test-hpa4", "non-existing-deployment", 1, 1, UnusedLabels)
+	hpa4 := CreateTestHPA(testNamespace, "test-hpa4", "non-existing-deployment", 1, 1, UnusedLabels)
 	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpa4, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake Hpa: %v", err)
+		t.Fatalf("Error creating fake HPA: %v", err)
 	}
 
 	return clientset
 }
 
-func createTestHpasWithOwnerReferences(t *testing.T) *fake.Clientset {
+func createTestHPAsWithOwnerReferences(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
 	_, err := clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
@@ -76,7 +76,7 @@ func createTestHpasWithOwnerReferences(t *testing.T) *fake.Clientset {
 	}
 
 	// HPA with ownerReferences (should be ignored when --ignore-owner-references is true)
-	hpaWithOwner := CreateTestHpa(testNamespace, "test-hpa-with-owner", "non-existing-deployment", 1, 1, AppLabels)
+	hpaWithOwner := CreateTestHPA(testNamespace, "test-hpa-with-owner", "non-existing-deployment", 1, 1, AppLabels)
 	hpaWithOwner.OwnerReferences = []v1.OwnerReference{
 		{
 			APIVersion: "autoscaling/v2",
@@ -91,7 +91,7 @@ func createTestHpasWithOwnerReferences(t *testing.T) *fake.Clientset {
 	}
 
 	// HPA without ownerReferences (should be included)
-	hpaWithoutOwner := CreateTestHpa(testNamespace, "test-hpa-without-owner", "non-existing-deployment", 1, 1, AppLabels)
+	hpaWithoutOwner := CreateTestHPA(testNamespace, "test-hpa-without-owner", "non-existing-deployment", 1, 1, AppLabels)
 	_, err = clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpaWithoutOwner, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake HPA without ownerReferences: %v", err)
@@ -100,55 +100,55 @@ func createTestHpasWithOwnerReferences(t *testing.T) *fake.Clientset {
 	return clientset
 }
 
-func TestExtractUnusedHpas(t *testing.T) {
-	clientset := createTestHpas(t)
+func TestExtractUnusedHPAs(t *testing.T) {
+	clientset := createTestHPAs(t)
 
-	unusedHpas, err := processNamespaceHpas(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	unusedHPAs, err := processNamespaceHPAs(clientset, testNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
 
-	if len(unusedHpas) != 2 {
-		t.Errorf("Expected 1 unused HPA, got %d", len(unusedHpas))
+	if len(unusedHPAs) != 2 {
+		t.Errorf("Expected 1 unused HPA, got %d", len(unusedHPAs))
 	}
 
-	if unusedHpas[0].Name != "test-hpa2" && unusedHpas[1].Name != "test-hpa4" {
-		t.Errorf("Expected 'test-hpa2', 'test-hpa4', got %s, %s", unusedHpas[0], unusedHpas[1])
+	if unusedHPAs[0].Name != "test-hpa2" && unusedHPAs[1].Name != "test-hpa4" {
+		t.Errorf("Expected 'test-hpa2', 'test-hpa4', got %s, %s", unusedHPAs[0], unusedHPAs[1])
 	}
 }
 
-func TestProcessNamespaceHpasWithOwnerReferences(t *testing.T) {
-	clientset := createTestHpasWithOwnerReferences(t)
+func TestProcessNamespaceHPAsWithOwnerReferences(t *testing.T) {
+	clientset := createTestHPAsWithOwnerReferences(t)
 
 	// Test with --ignore-owner-references=false (default behavior)
-	unusedHpas, err := processNamespaceHpas(clientset, testNamespace, &filters.Options{}, common.Opts{})
+	unusedHPAs, err := processNamespaceHPAs(clientset, testNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
 
 	// Should include both HPAs (with and without ownerReferences)
-	if len(unusedHpas) != 2 {
-		t.Errorf("Expected 2 unused HPAs, got %d", len(unusedHpas))
+	if len(unusedHPAs) != 2 {
+		t.Errorf("Expected 2 unused HPAs, got %d", len(unusedHPAs))
 	}
 
 	// Test with --ignore-owner-references=true
-	unusedHpas, err = processNamespaceHpas(clientset, testNamespace, &filters.Options{IgnoreOwnerReferences: true}, common.Opts{})
+	unusedHPAs, err = processNamespaceHPAs(clientset, testNamespace, &filters.Options{IgnoreOwnerReferences: true}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
 
 	// Should only include HPA without ownerReferences
-	if len(unusedHpas) != 1 {
-		t.Errorf("Expected 1 unused HPA when ignoring ownerReferences, got %d", len(unusedHpas))
+	if len(unusedHPAs) != 1 {
+		t.Errorf("Expected 1 unused HPA when ignoring ownerReferences, got %d", len(unusedHPAs))
 	}
 
-	if unusedHpas[0].Name != "test-hpa-without-owner" {
-		t.Errorf("Expected 'test-hpa-without-owner', got %s", unusedHpas[0].Name)
+	if unusedHPAs[0].Name != "test-hpa-without-owner" {
+		t.Errorf("Expected 'test-hpa-without-owner', got %s", unusedHPAs[0].Name)
 	}
 }
 
-func TestGetUnusedHpasStructured(t *testing.T) {
-	clientset := createTestHpas(t)
+func TestGetUnusedHPAsStructured(t *testing.T) {
+	clientset := createTestHPAs(t)
 
 	opts := common.Opts{
 		WebhookURL:    "",
@@ -159,7 +159,7 @@ func TestGetUnusedHpasStructured(t *testing.T) {
 		GroupBy:       "namespace",
 	}
 
-	output, err := GetUnusedHpas(&filters.Options{}, clientset, "json", opts)
+	output, err := GetUnusedHPAs(&filters.Options{}, clientset, "json", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedHpasStructured: %v", err)
 	}
@@ -183,8 +183,8 @@ func TestGetUnusedHpasStructured(t *testing.T) {
 	}
 }
 
-func TestGetUnusedHpasStructuredWithOwnerReferences(t *testing.T) {
-	clientset := createTestHpasWithOwnerReferences(t)
+func TestGetUnusedHPAsStructuredWithOwnerReferences(t *testing.T) {
+	clientset := createTestHPAsWithOwnerReferences(t)
 
 	opts := common.Opts{
 		WebhookURL:    "",
@@ -196,7 +196,7 @@ func TestGetUnusedHpasStructuredWithOwnerReferences(t *testing.T) {
 	}
 
 	// Test with --ignore-owner-references=true
-	output, err := GetUnusedHpas(&filters.Options{IgnoreOwnerReferences: true}, clientset, "json", opts)
+	output, err := GetUnusedHPAs(&filters.Options{IgnoreOwnerReferences: true}, clientset, "json", opts)
 	if err != nil {
 		t.Fatalf("Error calling GetUnusedHpasStructured: %v", err)
 	}

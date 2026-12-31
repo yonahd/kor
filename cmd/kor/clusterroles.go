@@ -6,12 +6,12 @@ import (
 	"github.com/yonahd/kor/pkg/kor"
 )
 
-// NewClusterRoleCmd returns the command that finds unused cluster roles.
+// NewClusterRoleCmd returns the command that finds unused ClusterRoles.
 func NewClusterRoleCmd(cfg *Config) *cobra.Command {
 	return &cobra.Command{
 		Use:     "clusterrole",
 		Aliases: []string{"clusterroles"},
-		Short:   "Gets unused cluster roles",
+		Short:   "Gets unused ClusterRoles",
 		Args:    cobra.NoArgs,
 		Run:     runUnused(cfg, kor.GetUnusedClusterRoles),
 	}

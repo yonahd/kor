@@ -16,7 +16,7 @@ func processNamespaceReplicaSets(clientset kubernetes.Interface, namespace strin
 	}
 
 	unused, err := findUnused(replicaSetList.Items, commonChecks{filterOpts: filterOpts}, func(replicaSet *appsv1.ReplicaSet) (string, bool, error) {
-		// if the replicaSet is specified 0 replica and current available & ready & fullyLabeled replica count is all 0, think the replicaSet is completed
+		// if the ReplicaSet is specified 0 replica and current available & ready & fullyLabeled replica count is all 0, think the ReplicaSet is completed
 		completed := *replicaSet.Spec.Replicas == 0 && replicaSet.Status.AvailableReplicas == 0 && replicaSet.Status.ReadyReplicas == 0 && replicaSet.Status.FullyLabeledReplicas == 0
 		return "ReplicaSet is not in use", completed, nil
 	})

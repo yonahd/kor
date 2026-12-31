@@ -64,12 +64,12 @@ func retrieveNoNamespaceDiff(clientset kubernetes.Interface, apiExtClient apiext
 		switch canonicalType {
 		case "customresourcedefinition":
 			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
-				return getUnusedCrds(apiExtClient, dynamicClient, filterOpts)
+				return getUnusedCRDs(apiExtClient, dynamicClient, filterOpts)
 			})
 			markedForRemoval[counter] = true
 		case "persistentvolume":
 			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
-				return getUnusedPvs(clientset, filterOpts)
+				return getUnusedPVs(clientset, filterOpts)
 			})
 			markedForRemoval[counter] = true
 		case "clusterrole":
@@ -123,9 +123,9 @@ func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, re
 		canonicalType := getCanonicalResourceType(resource)
 		switch canonicalType {
 		case "configmap":
-			return getUnusedCMs(clientset, namespace, filterOpts, opts)
+			return getUnusedConfigMaps(clientset, namespace, filterOpts, opts)
 		case "service":
-			return getUnusedSVCs(clientset, namespace, filterOpts, opts)
+			return getUnusedServices(clientset, namespace, filterOpts, opts)
 		case "secret":
 			return getUnusedSecrets(clientset, namespace, pvSecrets, filterOpts, opts)
 		case "serviceaccount":
@@ -137,13 +137,13 @@ func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, re
 		case "role":
 			return getUnusedRoles(clientset, namespace, filterOpts, opts)
 		case "horizontalpodautoscaler":
-			return getUnusedHpas(clientset, namespace, filterOpts, opts)
+			return getUnusedHPAs(clientset, namespace, filterOpts, opts)
 		case "persistentvolumeclaim":
-			return getUnusedPvcs(clientset, namespace, filterOpts, opts)
+			return getUnusedPVCs(clientset, namespace, filterOpts, opts)
 		case "ingress":
 			return getUnusedIngresses(clientset, namespace, filterOpts, opts)
 		case "poddisruptionbudget":
-			return getUnusedPdbs(clientset, namespace, filterOpts, opts)
+			return getUnusedPDBs(clientset, namespace, filterOpts, opts)
 		case "pod":
 			return getUnusedPods(clientset, namespace, filterOpts, opts)
 		case "job":

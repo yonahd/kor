@@ -40,7 +40,7 @@ type Config struct {
 	ExceptionClusterRoles        []ExceptionResource `json:"exceptionClusterRoles"`
 	ExceptionClusterRoleBindings []ExceptionResource `json:"exceptionClusterRoleBindings"`
 	ExceptionConfigMaps          []ExceptionResource `json:"exceptionConfigMaps"`
-	ExceptionCrds                []ExceptionResource `json:"exceptionCrds"`
+	ExceptionCRDs                []ExceptionResource `json:"exceptionCrds"`
 	ExceptionDaemonSets          []ExceptionResource `json:"exceptionDaemonSets"`
 	ExceptionDeployments         []ExceptionResource `json:"exceptionDeployments"`
 	ExceptionRoles               []ExceptionResource `json:"exceptionRoles"`
@@ -50,7 +50,7 @@ type Config struct {
 	ExceptionStatefulSets        []ExceptionResource `json:"exceptionStatefulSets"`
 	ExceptionStorageClasses      []ExceptionResource `json:"exceptionStorageClasses"`
 	ExceptionJobs                []ExceptionResource `json:"exceptionJobs"`
-	ExceptionPdbs                []ExceptionResource `json:"exceptionPdbs"`
+	ExceptionPDBs                []ExceptionResource `json:"exceptionPdbs"`
 	ExceptionRoleBindings        []ExceptionResource `json:"exceptionRoleBindings"`
 	ExceptionPriorityClasses     []ExceptionResource `json:"exceptionPriorityClasses"`
 	// Add other configurations if needed

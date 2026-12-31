@@ -32,7 +32,7 @@ func createTestClusterRoleBindings(t *testing.T) *fake.Clientset {
 		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
 	}
 
-	// Create another namespace for testing cross-namespace service accounts
+	// Create another namespace for testing cross-namespace ServiceAccounts
 	_, err = clientset.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
 		ObjectMeta: v1.ObjectMeta{Name: "other-namespace"},
 	}, v1.CreateOptions{})
@@ -75,7 +75,7 @@ func createTestClusterRoleBindings(t *testing.T) *fake.Clientset {
 		t.Fatalf("Error creating fake %s: %v", "ClusterRoleBinding: crb2", err)
 	}
 
-	// Create test ClusterRoleBinding that should NOT be unused (has valid SA and CR)
+	// Create test ClusterRoleBinding that should NOT be unused (has valid ServiceAccount and ClusterRole)
 	sa3 := CreateTestServiceAccount(testNamespace, "existing-service-account", AppLabels)
 	_, err = clientset.CoreV1().ServiceAccounts(testNamespace).Create(context.TODO(), sa3, v1.CreateOptions{})
 	if err != nil {
@@ -105,7 +105,7 @@ func createTestClusterRoleBindings(t *testing.T) *fake.Clientset {
 			Name: "existing-cluster-role",
 		})
 
-	// Add existing SA to the subjects
+	// Add existing ServiceAccount to the subjects
 	existingSubject := CreateTestRbacSubject(testNamespace, "existing-service-account")
 	crb4.Subjects = append(crb4.Subjects, *existingSubject)
 	_, err = clientset.RbacV1().ClusterRoleBindings().Create(context.TODO(), crb4, v1.CreateOptions{})
@@ -174,15 +174,15 @@ func TestProcessClusterRoleBindings(t *testing.T) {
 		t.Errorf("Expected no error, got %v", err)
 	}
 
-	// We expect crb1 (bad ClusterRole), crb2 (bad SA), and crb7 (kor/used=false) to be unused
-	// crb3 should be used (valid SA and CR)
-	// crb4 should be used (has at least one valid SA)
-	// crb5 should be used (valid cross-namespace SA and CR)
-	// crb6 should be filtered out (kor/used=true even though it has non-existing SA)
+	// We expect crb1 (bad ClusterRole), crb2 (bad ServiceAccount), and crb7 (kor/used=false) to be unused
+	// crb3 should be used (valid ServiceAccount and ClusterRole)
+	// crb4 should be used (has at least one valid ServiceAccount)
+	// crb5 should be used (valid cross-namespace ServiceAccount and ClusterRole)
+	// crb6 should be filtered out (kor/used=true even though it has non-existing ServiceAccount)
 	expectedClusterRoleBindingNames := []string{"test-crb1", "test-crb2", "test-crb7"}
 
 	if len(unusedClusterRoleBindings) != len(expectedClusterRoleBindingNames) {
-		t.Errorf("Expected %d unused cluster role bindings, got %d", len(expectedClusterRoleBindingNames), len(unusedClusterRoleBindings))
+		t.Errorf("Expected %d unused ClusterRoleBindings, got %d", len(expectedClusterRoleBindingNames), len(unusedClusterRoleBindings))
 	}
 
 	foundNames := make(map[string]bool)
@@ -265,7 +265,7 @@ func TestProcessClusterRoleBindingsWithMixedSubjects(t *testing.T) {
 
 	// Should be 0 unused since we have mixed subjects (User + ServiceAccount) and we assume Users exist
 	if len(unusedClusterRoleBindings) != 0 {
-		t.Errorf("Expected 0 unused cluster role bindings with mixed subjects, got %d", len(unusedClusterRoleBindings))
+		t.Errorf("Expected 0 unused ClusterRoleBindings with mixed subjects, got %d", len(unusedClusterRoleBindings))
 	}
 }
 
@@ -349,7 +349,7 @@ func TestIsUsingValidServiceAccountClusterScoped(t *testing.T) {
 		t.Fatalf("Error creating sa3: %v", err)
 	}
 
-	// Test case 1: valid SA exists
+	// Test case 1: valid ServiceAccount exists
 	subjects := []rbacv1.Subject{
 		{
 			Kind:      "ServiceAccount",
@@ -362,7 +362,7 @@ func TestIsUsingValidServiceAccountClusterScoped(t *testing.T) {
 		t.Errorf("Expected to find valid ServiceAccount sa1 in namespace1")
 	}
 
-	// Test case 2: SA doesn't exist
+	// Test case 2: ServiceAccount doesn't exist
 	subjects = []rbacv1.Subject{
 		{
 			Kind:      "ServiceAccount",
@@ -520,7 +520,7 @@ func TestProcessClusterRoleBindingsClusterRoleExistenceIgnoresFilters(t *testing
 				got[crb.Name] = crb.Reason
 			}
 			if !reflect.DeepEqual(got, expected) {
-				t.Errorf("Expected unused cluster role bindings %v, got %v", expected, got)
+				t.Errorf("Expected unused ClusterRoleBindings %v, got %v", expected, got)
 			}
 		})
 	}
@@ -536,7 +536,7 @@ func TestProcessClusterRoleBindingsServiceAccountLookupError(t *testing.T) {
 		t.Fatalf("Error creating fake ClusterRole: %v", err)
 	}
 
-	// Reading service accounts of the other namespace is not allowed, so we cannot tell if "builder" exists.
+	// Reading ServiceAccounts of the other namespace is not allowed, so we cannot tell if "builder" exists.
 	clientset.PrependReactor("get", "serviceaccounts", func(action clienttesting.Action) (bool, runtime.Object, error) {
 		if action.GetNamespace() != otherNamespace {
 			return false, nil, nil
@@ -567,7 +567,7 @@ func TestProcessClusterRoleBindingsServiceAccountLookupError(t *testing.T) {
 	}
 	expected := []string{"lookup-not-found"}
 	if !stringSlicesEqual(got, expected) {
-		t.Errorf("Expected unused cluster role bindings %v, got %v", expected, got)
+		t.Errorf("Expected unused ClusterRoleBindings %v, got %v", expected, got)
 	}
 }
 
@@ -607,7 +607,7 @@ func TestProcessClusterRoleBindingsWithoutSubjects(t *testing.T) {
 		"no-subjects-missing-role": "ClusterRoleBinding references a non-existing ClusterRole",
 	}
 	if !reflect.DeepEqual(got, expected) {
-		t.Errorf("Expected unused cluster role bindings %v, got %v", expected, got)
+		t.Errorf("Expected unused ClusterRoleBindings %v, got %v", expected, got)
 	}
 }
 

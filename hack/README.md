@@ -11,4 +11,5 @@ The explanations and descriptions of these scripts are helpful for contributors.
 
 ## Key scripts
 
+- [`naming`](naming): This Go test checks that the names of Kubernetes resources follow the [naming convention](../CONTRIBUTING.md#resource-naming-convention). Run it with `make validate-naming`.
 - [`find_exceptions.sh`](find_exceptions.sh): This script could be used to discover false-positive default resources in different K8s distributions. The output could be later merged into `pkg/kor/exceptions` for kor to ignore it in future releases.

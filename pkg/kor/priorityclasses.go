@@ -47,7 +47,7 @@ func processPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.
 		return nil, err
 	}
 
-	// Skip global default PriorityClasses as they are used by pods without explicit priority class
+	// Skip global default PriorityClasses as they are used by Pods without explicit PriorityClass
 	items := slices.DeleteFunc(pcs.Items, func(pc schedulingv1.PriorityClass) bool { return pc.GlobalDefault })
 
 	priorityClassNames, unusedPriorityClasses, err := splitCandidates(items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionPriorityClasses})

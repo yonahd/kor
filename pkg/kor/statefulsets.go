@@ -12,7 +12,7 @@ import (
 )
 
 //go:embed exceptions/statefulsets/statefulsets.json
-var statefulsetConfig []byte
+var statefulSetConfig []byte
 
 func processNamespaceStatefulSets(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 	statefulSetsList, err := clientset.AppsV1().StatefulSets(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
@@ -20,7 +20,7 @@ func processNamespaceStatefulSets(clientset kubernetes.Interface, namespace stri
 		return nil, err
 	}
 
-	config, err := unmarshalConfig(statefulsetConfig)
+	config, err := unmarshalConfig(statefulSetConfig)
 	if err != nil {
 		return nil, err
 	}

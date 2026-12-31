@@ -34,8 +34,9 @@ func resourceDiffJobPanicHandler(recovered any) {
 
 // newResourceDiff wraps the result of scanning one resource type, and prints err if
 // the scan failed. namespace is empty for cluster-scoped types.
-func newResourceDiff(resourceType, label, namespace string, diff []ResourceInfo, err error) ResourceDiff {
+func newResourceDiff(resourceType, namespace string, diff []ResourceInfo, err error) ResourceDiff {
 	if err != nil {
+		label := pluralResourceType(resourceType)
 		if namespace != "" {
 			label += " namespace " + namespace
 		}
@@ -44,14 +45,14 @@ func newResourceDiff(resourceType, label, namespace string, diff []ResourceInfo,
 	return ResourceDiff{resourceType, diff}
 }
 
-func getUnusedCMs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
-	diff, err := processNamespaceCM(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("ConfigMap", "configmaps", namespace, diff, err)
+func getUnusedConfigMaps(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
+	diff, err := processNamespaceConfigMaps(clientset, namespace, filterOpts, opts)
+	return newResourceDiff("ConfigMap", namespace, diff, err)
 }
 
-func getUnusedSVCs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
+func getUnusedServices(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processNamespaceServices(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("Service", "services", namespace, diff, err)
+	return newResourceDiff("Service", namespace, diff, err)
 }
 
 func getUnusedSecrets(clientset kubernetes.Interface, namespace string, pvSecrets func() (map[string][]string, error), filterOpts *filters.Options, opts common.Opts) ResourceDiff {
@@ -60,115 +61,115 @@ func getUnusedSecrets(clientset kubernetes.Interface, namespace string, pvSecret
 	if err == nil {
 		secretDiff, err = processNamespaceSecret(clientset, namespace, refs[namespace], filterOpts, opts)
 	}
-	return newResourceDiff("Secret", "secrets", namespace, secretDiff, err)
+	return newResourceDiff("Secret", namespace, secretDiff, err)
 }
 
 func getUnusedServiceAccounts(clientset kubernetes.Interface, namespace string, boundServiceAccounts func() (map[string][]string, error), filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	bound, err := boundServiceAccounts()
 	if err != nil {
-		return newResourceDiff("ServiceAccount", "serviceaccounts", namespace, nil, err)
+		return newResourceDiff("ServiceAccount", namespace, nil, err)
 	}
-	diff, err := processNamespaceSA(clientset, namespace, bound[namespace], filterOpts, opts)
-	return newResourceDiff("ServiceAccount", "serviceaccounts", namespace, diff, err)
+	diff, err := processNamespaceServiceAccounts(clientset, namespace, bound[namespace], filterOpts, opts)
+	return newResourceDiff("ServiceAccount", namespace, diff, err)
 }
 
 func getUnusedDeployments(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processNamespaceDeployments(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("Deployment", "deployments", namespace, diff, err)
+	return newResourceDiff("Deployment", namespace, diff, err)
 }
 
 func getUnusedStatefulSets(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processNamespaceStatefulSets(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("StatefulSet", "statefulSets", namespace, diff, err)
+	return newResourceDiff("StatefulSet", namespace, diff, err)
 }
 
 func getUnusedRoles(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processNamespaceRoles(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("Role", "roles", namespace, diff, err)
+	return newResourceDiff("Role", namespace, diff, err)
 }
 
 func getUnusedClusterRoles(clientset kubernetes.Interface, filterOpts *filters.Options) ResourceDiff {
 	diff, err := processClusterRoles(clientset, filterOpts)
-	return newResourceDiff("ClusterRole", "clusterRoles", "", diff, err)
+	return newResourceDiff("ClusterRole", "", diff, err)
 }
 
 func getUnusedClusterRoleBindings(clientset kubernetes.Interface, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processClusterRoleBindings(clientset, filterOpts, opts)
-	return newResourceDiff("ClusterRoleBinding", "clusterRoleBindings", "", diff, err)
+	return newResourceDiff("ClusterRoleBinding", "", diff, err)
 }
 
-func getUnusedHpas(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
-	diff, err := processNamespaceHpas(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("Hpa", "hpas", namespace, diff, err)
+func getUnusedHPAs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
+	diff, err := processNamespaceHPAs(clientset, namespace, filterOpts, opts)
+	return newResourceDiff("Hpa", namespace, diff, err)
 }
 
-func getUnusedPvcs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
-	diff, err := processNamespacePvcs(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("Pvc", "pvcs", namespace, diff, err)
+func getUnusedPVCs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
+	diff, err := processNamespacePVCs(clientset, namespace, filterOpts, opts)
+	return newResourceDiff("Pvc", namespace, diff, err)
 }
 
 func getUnusedIngresses(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processNamespaceIngresses(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("Ingress", "ingresses", namespace, diff, err)
+	return newResourceDiff("Ingress", namespace, diff, err)
 }
 
-func getUnusedPdbs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
-	diff, err := processNamespacePdbs(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("Pdb", "pdbs", namespace, diff, err)
+func getUnusedPDBs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
+	diff, err := processNamespacePDBs(clientset, namespace, filterOpts, opts)
+	return newResourceDiff("Pdb", namespace, diff, err)
 }
 
-func getUnusedCrds(apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, filterOpts *filters.Options) ResourceDiff {
-	diff, err := processCrds(apiExtClient, dynamicClient, filterOpts)
-	return newResourceDiff("Crd", "Crds", "", diff, err)
+func getUnusedCRDs(apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, filterOpts *filters.Options) ResourceDiff {
+	diff, err := processCRDs(apiExtClient, dynamicClient, filterOpts)
+	return newResourceDiff("Crd", "", diff, err)
 }
 
-func getUnusedPvs(clientset kubernetes.Interface, filterOpts *filters.Options) ResourceDiff {
-	diff, err := processPvs(clientset, filterOpts)
-	return newResourceDiff("Pv", "Pvs", "", diff, err)
+func getUnusedPVs(clientset kubernetes.Interface, filterOpts *filters.Options) ResourceDiff {
+	diff, err := processPVs(clientset, filterOpts)
+	return newResourceDiff("Pv", "", diff, err)
 }
 
 func getUnusedPods(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processNamespacePods(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("Pod", "pods", namespace, diff, err)
+	return newResourceDiff("Pod", namespace, diff, err)
 }
 
 func getUnusedJobs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processNamespaceJobs(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("Job", "jobs", namespace, diff, err)
+	return newResourceDiff("Job", namespace, diff, err)
 }
 
 func getUnusedReplicaSets(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processNamespaceReplicaSets(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("ReplicaSet", "ReplicaSets", namespace, diff, err)
+	return newResourceDiff("ReplicaSet", namespace, diff, err)
 }
 
 func getUnusedDaemonSets(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processNamespaceDaemonSets(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("DaemonSet", "DaemonSets", namespace, diff, err)
+	return newResourceDiff("DaemonSet", namespace, diff, err)
 }
 
 func getUnusedStorageClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ResourceDiff {
 	diff, err := processStorageClasses(clientset, filterOpts)
-	return newResourceDiff("StorageClass", "StorageClasses", "", diff, err)
+	return newResourceDiff("StorageClass", "", diff, err)
 }
 func getUnusedVolumeAttachments(clientset kubernetes.Interface, filterOpts *filters.Options) ResourceDiff {
 	diff, err := processVolumeAttachments(clientset, filterOpts)
-	return newResourceDiff("VolumeAttachment", "VolumeAttachments", "", diff, err)
+	return newResourceDiff("VolumeAttachment", "", diff, err)
 }
 
 func getUnusedPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ResourceDiff {
 	diff, err := processPriorityClasses(clientset, filterOpts)
-	return newResourceDiff("PriorityClass", "PriorityClasses", "", diff, err)
+	return newResourceDiff("PriorityClass", "", diff, err)
 }
 
 func getUnusedNodes(clientset kubernetes.Interface, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processNodes(clientset, filterOpts, opts)
-	return newResourceDiff("Node", "Nodes", "", diff, err)
+	return newResourceDiff("Node", "", diff, err)
 }
 
 func getUnusedNetworkPolicies(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processNamespaceNetworkPolicies(clientset, namespace, filterOpts, opts)
-	return newResourceDiff("NetworkPolicy", "NetworkPolicies", namespace, diff, err)
+	return newResourceDiff("NetworkPolicy", namespace, diff, err)
 }
 
 func getUnusedRoleBindings(clientset kubernetes.Interface, namespace string, clusterRoleNames func() (sets.Set[string], error), filterOpts *filters.Options, opts common.Opts) ResourceDiff {
@@ -177,7 +178,7 @@ func getUnusedRoleBindings(clientset kubernetes.Interface, namespace string, clu
 	if err == nil {
 		roleBindingDiff, err = processNamespaceRoleBindings(clientset, namespace, names, filterOpts, opts)
 	}
-	return newResourceDiff("RoleBinding", "RoleBindings", namespace, roleBindingDiff, err)
+	return newResourceDiff("RoleBinding", namespace, roleBindingDiff, err)
 }
 
 func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
@@ -207,8 +208,8 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 		ns := namespace
 		namespaceJobs = append(namespaceJobs, func() namespaceResult {
 			resourceDiffs := utils.RunJobs([]func() ResourceDiff{
-				func() ResourceDiff { return getUnusedCMs(clientset, ns, filterOpts, collectOpts) },
-				func() ResourceDiff { return getUnusedSVCs(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedConfigMaps(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedServices(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedSecrets(clientset, ns, pvSecrets, filterOpts, collectOpts) },
 				func() ResourceDiff {
 					return getUnusedServiceAccounts(clientset, ns, boundServiceAccounts, filterOpts, collectOpts)
@@ -216,11 +217,11 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 				func() ResourceDiff { return getUnusedDeployments(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedStatefulSets(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedRoles(clientset, ns, filterOpts, collectOpts) },
-				func() ResourceDiff { return getUnusedHpas(clientset, ns, filterOpts, collectOpts) },
-				func() ResourceDiff { return getUnusedPvcs(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedHPAs(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedPVCs(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedPods(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedIngresses(clientset, ns, filterOpts, collectOpts) },
-				func() ResourceDiff { return getUnusedPdbs(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff { return getUnusedPDBs(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedJobs(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedReplicaSets(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedDaemonSets(clientset, ns, filterOpts, collectOpts) },
@@ -287,8 +288,8 @@ func GetUnusedAllNonNamespaced(filterOpts *filters.Options, clientset kubernetes
 	collectOpts.DeleteFlag = false
 
 	resourceDiffs := utils.RunJobs([]func() ResourceDiff{
-		func() ResourceDiff { return getUnusedCrds(apiExtClient, dynamicClient, filterOpts) },
-		func() ResourceDiff { return getUnusedPvs(clientset, filterOpts) },
+		func() ResourceDiff { return getUnusedCRDs(apiExtClient, dynamicClient, filterOpts) },
+		func() ResourceDiff { return getUnusedPVs(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedClusterRoles(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedClusterRoleBindings(clientset, filterOpts, collectOpts) },
 		func() ResourceDiff { return getUnusedStorageClasses(clientset, filterOpts) },

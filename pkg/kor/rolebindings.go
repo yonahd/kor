@@ -29,8 +29,8 @@ func filterSubjects(subjects []v1.Subject, kind string) []v1.Subject {
 	return serviceAccountSubjects
 }
 
-// Check if any valid service accounts exist in the RoleBinding.
-// serviceAccountNames holds the service accounts of the RoleBinding namespace. A subject
+// Check if any valid ServiceAccounts exist in the RoleBinding.
+// serviceAccountNames holds the ServiceAccounts of the RoleBinding namespace. A subject
 // without a namespace refers to that namespace, any other subject is looked up in its own namespace.
 func isUsingValidServiceAccount(ctx context.Context, clientset kubernetes.Interface, namespace string, serviceAccounts []v1.Subject, serviceAccountNames sets.Set[string]) bool {
 	for _, sa := range serviceAccounts {
@@ -45,7 +45,7 @@ func isUsingValidServiceAccount(ctx context.Context, clientset kubernetes.Interf
 		if err == nil {
 			return true
 		}
-		// Only NotFound proves the service account is missing, so do not report the RoleBinding on other errors.
+		// Only NotFound proves the ServiceAccount is missing, so do not report the RoleBinding on other errors.
 		if !isMissing(err) {
 			fmt.Fprintf(os.Stderr, "Warning: failed to get ServiceAccount %s/%s, assuming it exists: %v\n", sa.Namespace, sa.Name, err)
 			return true
@@ -105,7 +105,7 @@ func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace stri
 			return "", false, nil
 		}
 
-		// Check if RoleBinding uses a valid service account
+		// Check if RoleBinding uses a valid ServiceAccount
 		valid := isUsingValidServiceAccount(filterOpts.RequestContext(), clientset, namespace, serviceAccountSubjects, serviceAccountNames)
 		return "RoleBinding references a non-existing ServiceAccount", !valid, nil
 	})

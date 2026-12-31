@@ -18,10 +18,10 @@ import (
 var rolesConfig []byte
 
 func retrieveUsedRoles(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
-	// Get a list of all role bindings in the specified namespace
+	// Get a list of all RoleBindings in the specified namespace
 	roleBindings, err := clientset.RbacV1().RoleBindings(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("failed to list role bindings in namespace %s: %v", namespace, err)
+		return nil, fmt.Errorf("failed to list RoleBindings in namespace %s: %v", namespace, err)
 	}
 
 	usedRoles := make(map[string]bool)

@@ -29,32 +29,32 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 		fmt.Fprintf(os.Stderr, "Failed to retrieve namespaces: %v\n", err)
 		os.Exit(1)
 	}
-	roleBindingsAllNameSpaces := make([]v1.RoleBinding, 0)
+	roleBindingsAllNamespaces := make([]v1.RoleBinding, 0)
 
 	for _, ns := range namespaceList.Items {
-		// Get a list of all role bindings in the specified namespace
+		// Get a list of all RoleBindings in the specified namespace
 		roleBindings, err := clientset.RbacV1().RoleBindings(ns.Name).List(filterOpts.RequestContext(), metav1.ListOptions{})
 		if err != nil {
-			return nil, fmt.Errorf("failed to list role bindings in namespace %s: %v", ns.Name, err)
+			return nil, fmt.Errorf("failed to list RoleBindings in namespace %s: %v", ns.Name, err)
 		}
 
-		roleBindingsAllNameSpaces = append(roleBindingsAllNameSpaces, roleBindings.Items...)
+		roleBindingsAllNamespaces = append(roleBindingsAllNamespaces, roleBindings.Items...)
 	}
 
 	usedClusterRoles := make(map[string]bool)
 
-	for _, rb := range roleBindingsAllNameSpaces {
+	for _, rb := range roleBindingsAllNamespaces {
 		usedClusterRoles[rb.RoleRef.Name] = true
 		if rb.RoleRef.Kind == "ClusterRole" {
 			usedClusterRoles[rb.RoleRef.Name] = true
 		}
 	}
 
-	// Get a list of all cluster role bindings in the specified namespace
+	// Get a list of all ClusterRoleBindings in the specified namespace
 	clusterRoleBindings, err := clientset.RbacV1().ClusterRoleBindings().List(filterOpts.RequestContext(), metav1.ListOptions{})
 
 	if err != nil {
-		return nil, fmt.Errorf("failed to list cluster role bindings %v", err)
+		return nil, fmt.Errorf("failed to list ClusterRoleBindings %v", err)
 	}
 
 	for _, crb := range clusterRoleBindings.Items {
@@ -64,7 +64,7 @@ func retrieveUsedClusterRoles(clientset kubernetes.Interface, filterOpts *filter
 	// Get a list of all ClusterRoles
 	clusterRoles, err := existingClusterRoles(filterOpts.RequestContext(), clientset)
 	if err != nil {
-		return nil, fmt.Errorf("failed to list cluster roles %v", err)
+		return nil, fmt.Errorf("failed to list ClusterRoles %v", err)
 	}
 	if err := addAggregatedClusterRoles(usedClusterRoles, clusterRoles); err != nil {
 		return nil, err
@@ -91,7 +91,7 @@ func addAggregatedClusterRoles(used map[string]bool, clusterRoles []v1.ClusterRo
 			for _, clusterRoleSelector := range aggregator.AggregationRule.ClusterRoleSelectors {
 				selector, err := metav1.LabelSelectorAsSelector(&clusterRoleSelector)
 				if err != nil {
-					return fmt.Errorf("invalid aggregation rule in cluster role %s: %v", aggregator.Name, err)
+					return fmt.Errorf("invalid aggregation rule in ClusterRole %s: %v", aggregator.Name, err)
 				}
 				for _, clusterRole := range clusterRoles {
 					if !used[clusterRole.Name] && selector.Matches(labels.Set(clusterRole.Labels)) {

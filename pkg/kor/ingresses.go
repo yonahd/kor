@@ -88,7 +88,7 @@ func processNamespaceIngresses(clientset kubernetes.Interface, namespace string,
 		return nil, err
 	}
 
-	diff := unreferenced(usedIngresses, ingressNames, "Ingress does not have a valid backend service")
+	diff := unreferenced(usedIngresses, ingressNames, "Ingress does not have a valid backend Service")
 	diff = append(diff, unusedIngressNames...)
 
 	return deleteUnused("Ingress", diff, clientset, namespace, filterOpts, opts), nil

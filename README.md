@@ -94,7 +94,7 @@ kubectl krew install kor
 helm repo add kor https://yonahd.github.io/kor
 ```
 
-Run as a cronjob in your Cluster (with an option for sending slack updates)
+Run as a CronJob in your Cluster (with an option for sending slack updates)
 
 ```sh
 helm upgrade -i kor \
@@ -104,7 +104,7 @@ helm upgrade -i kor \
     ./charts/kor
 ```
 
-Run as a deployment in your Cluster exposing prometheus metrics
+Run as a Deployment in your Cluster exposing prometheus metrics
 
 ```sh
 helm upgrade -i kor \
@@ -138,8 +138,8 @@ Kor provides various subcommands to identify and list unused resources. The avai
 - `ingress` - Gets unused Ingresses for the specified namespace or all namespaces.
 - `pdb` - Gets unused PDBs for the specified namespace or all namespaces.
 - `crd` - Gets unused CRDs in the cluster (non namespaced resource).
-- `job` - Gets unused jobs for the specified namespace or all namespaces.
-- `replicaset` - Gets unused replicaSets for the specified namespace or all namespaces.
+- `job` - Gets unused Jobs for the specified namespace or all namespaces.
+- `replicaset` - Gets unused ReplicaSets for the specified namespace or all namespaces.
 - `daemonset`- Gets unused DaemonSets for the specified namespace or all namespaces.
 - `volumeattachment` - Gets unused VolumeAttachments in the cluster (non-namespaced resource).
 - `priorityclass` - Gets unused PriorityClasses in the cluster (non-namespaced resource).
@@ -162,7 +162,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
   -k, --kubeconfig string            Path to kubeconfig file (optional)
       --newer-than string            The maximum age of the resources to be considered unused. This flag cannot be used together with older-than flag. Example: --newer-than=1h2m
       --no-interactive               Do not prompt for confirmation when deleting resources. Be careful when using this flag!
-      --not-ready-threshold duration How long a node must be NotReady before it can be reported as unused (default 15m0s)
+      --not-ready-threshold duration How long a Node must be NotReady before it can be reported as unused (default 15m0s)
       --older-than string            The minimum age of the resources to be considered unused. This flag cannot be used together with newer-than flag. Example: --older-than=1h2m
   -o, --output string                Output format (table, json or yaml) (default "table")
       --show-reason                  Print reason resource is considered unused
@@ -194,15 +194,15 @@ kor [subcommand] --help
 | CRDs            | CRDs not used the cluster                                                                                                                                                                                                         |                                                                                                                                                                       |
 | ClusterRoleBindings | ClusterRoleBindings referencing invalid ClusterRole or ServiceAccounts                                                                                                                                                            |                                                                                                                                                                       |
 | ClusterRoles    | ClusterRoles not used in RoleBinding or ClusterRoleBinding<br/>ClusterRoles not used in ClusterRole aggregation                                                                                                                   |                                                                                                                                                                       |
-| DaemonSets      | DaemonSets not scheduled on any nodes                                                                                                                                                                                             |                                                                                                                                                                       |
+| DaemonSets      | DaemonSets not scheduled on any Nodes                                                                                                                                                                                             |                                                                                                                                                                       |
 | Deployments     | Deployments with no replicas                                                                                                                                                                                                      |                                                                                                                                                                       |
 | HPAs            | HPAs not used in Deployments<br/> HPAs not used in StatefulSets                                                                                                                                                                   |                                                                                                                                                                       |
 | Ingresses       | Ingresses not pointing at any Service                                                                                                                                                                                             |                                                                                                                                                                       |
-| Jobs            | Jobs status is completed<br/> Jobs status is suspended<br/> Jobs failed with backoff limit exceeded (including indexed jobs) <br/> Jobs failed with dedaline exceeded                                                             |                                                                                                                                                                       |
+| Jobs            | Jobs status is completed<br/> Jobs status is suspended<br/> Jobs failed with backoff limit exceeded (including indexed Jobs) <br/> Jobs failed with dedaline exceeded                                                             |                                                                                                                                                                       |
 | NetworkPolicies | NetworkPolicies with no Pods selected by podSelector or Ingress / Egress rules                                                                                                                                                    |
 | Nodes           | Nodes with no workload Pods in any namespace and none of the `node-role.kubernetes.io/` labels for `control-plane`, `master`, `etcd`, or `controlplane`. The Node must be Ready or have been NotReady longer than `--not-ready-threshold` (since creation if Ready is missing). DaemonSet, mirror, Succeeded, and Failed Pods are excluded. |
-| PDBs            | PDBs not used in Deployments / StatefulSets (templates) or in arbitrary Pods<br/>PDBs with empty selectors (match every pod) but no running pods in namespace<br/>PDBs with no selector (match no pods)                           |                                                                                                                                                                       |
-| Pods            | Pods in `Failed` phase with reason `Evicted` (i.e., evicted pods)<br/> Pods in Crashloopbackoff                                                                                                                                   |                                                                                                   |
+| PDBs            | PDBs not used in Deployments / StatefulSets (templates) or in arbitrary Pods<br/>PDBs with empty selectors (match every Pod) but no running Pods in namespace<br/>PDBs with no selector (match no Pods)                           |                                                                                                                                                                       |
+| Pods            | Pods in `Failed` phase with reason `Evicted` (i.e., evicted Pods)<br/> Pods in Crashloopbackoff                                                                                                                                   |                                                                                                   |
 | PVs             | PVs not bound to a PVC                                                                                                                                                                                                            |                                                                                                                                                                       |
 | PVCs            | PVCs not used in Pods or CronJobs                                                                                                                                                                                                 |                                                                                                                                                                       |
 | PriorityClasses | PriorityClasses not used by any Pods or CronJobs                                                                                                                                                                                  |                                                                                                                                                                       |
@@ -303,18 +303,18 @@ kor all -n test --show-reason
 
 ```
 Unused resources in namespace: "test"
-+---+----------------+----------------------------------------------+--------------------------------------------------------+
-| # | RESOURCE TYPE  |                RESOURCE NAME                 |                         REASON                         |
-+---+----------------+----------------------------------------------+--------------------------------------------------------+
-| 1 | Service        | do-not-delete                                | Marked with unused label                               |
-| 2 | Ingress        | example-ingress                              | Ingress does not have a valid backend service          |
-| 3 | Ingress        | example-ingress2                             | Ingress does not have a valid backend service          |
-| 4 | ConfigMap      | prober-blackbox-config                       | ConfigMap is not used in any pod or container          |
-| 5 | ConfigMap      | release-name-prober-operator-blackbox-config | ConfigMap is not used in any pod or container          |
-| 6 | ConfigMap      | unused-cm                                    | ConfigMap is not used in any pod or container          |
-| 7 | ServiceAccount | my-service-account2                          | ServiceAccount is not in use                           |
-| 8 | Pdb            | my-pdb                                       | Pdb is not referencing any deployments or statefulsets |
-+---+----------------+----------------------------------------------+--------------------------------------------------------+
++---+----------------+----------------------------------------------+--------------------------------------------------------------+
+| # | RESOURCE TYPE  |                RESOURCE NAME                 |                            REASON                            |
++---+----------------+----------------------------------------------+--------------------------------------------------------------+
+| 1 | Service        | do-not-delete                                | Marked with unused label                                     |
+| 2 | Ingress        | example-ingress                              | Ingress does not have a valid backend Service                |
+| 3 | Ingress        | example-ingress2                             | Ingress does not have a valid backend Service                |
+| 4 | ConfigMap      | prober-blackbox-config                       | ConfigMap is not used in any Pod or container                |
+| 5 | ConfigMap      | release-name-prober-operator-blackbox-config | ConfigMap is not used in any Pod or container                |
+| 6 | ConfigMap      | unused-cm                                    | ConfigMap is not used in any Pod or container                |
+| 7 | ServiceAccount | my-service-account2                          | ServiceAccount is not in use                                 |
+| 8 | Pdb            | my-pdb                                       | PDB is not referencing any Deployments, StatefulSets or Pods |
++---+----------------+----------------------------------------------+--------------------------------------------------------------+
 ```
 
 #### Group by resource
@@ -425,7 +425,7 @@ helm upgrade -i kor \
 
 For the CronJob, use `--set "cronJob.args={all,--as,<user>}"`.
 
-The kor service account must be allowed to impersonate that user, and the user needs read access to the scanned resources. Limit the permission to that single user with `resourceNames`, since without it the service account can impersonate anyone:
+The kor ServiceAccount must be allowed to impersonate that user, and the user needs read access to the scanned resources. Limit the permission to that single user with `resourceNames`, since without it the ServiceAccount can impersonate anyone:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1

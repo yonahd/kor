@@ -15,7 +15,7 @@ import (
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-// isDriverOnNode checks if the CSI driver is registered on the node. The CSIDriver object is
+// isDriverOnNode checks if the CSI driver is registered on the Node. The CSIDriver object is
 // optional, so a driver without one can still have volumes attached.
 func isDriverOnNode(ctx context.Context, clientset kubernetes.Interface, driver, nodeName string) bool {
 	csiNode, err := clientset.StorageV1().CSINodes().Get(ctx, nodeName, metav1.GetOptions{})
@@ -52,7 +52,7 @@ func processVolumeAttachments(clientset kubernetes.Interface, filterOpts *filter
 
 		nodeName := va.Spec.NodeName
 		if nodeName == "" {
-			return "No node specified in VolumeAttachment", true, nil
+			return "No Node specified in VolumeAttachment", true, nil
 		}
 		if _, err := clientset.CoreV1().Nodes().Get(filterOpts.RequestContext(), nodeName, metav1.GetOptions{}); err != nil {
 			if isMissing(err) {

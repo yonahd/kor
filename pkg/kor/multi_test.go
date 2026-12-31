@@ -49,13 +49,13 @@ func createTestMultiResources(t *testing.T) *fake.Clientset {
 	deployment1 := CreateTestDeployment(testNamespace, "test-deployment1", 0, AppLabels)
 	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake deployment: %v", err)
+		t.Fatalf("Error creating fake Deployment: %v", err)
 	}
 
-	configmap1 := CreateTestConfigmap(testNamespace, "configmap-1", AppLabels)
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configmap1, v1.CreateOptions{})
+	configMap1 := CreateTestConfigMap(testNamespace, "configmap-1", AppLabels)
+	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configMap1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
 
 	return clientset
@@ -199,19 +199,19 @@ func TestGetUnusedMultiWithMultipleResources(t *testing.T) {
 	deployment1 := CreateTestDeployment(testNamespace, "test-deployment1", 0, AppLabels)
 	_, err = clientset.AppsV1().Deployments(testNamespace).Create(context.TODO(), deployment1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake deployment: %v", err)
+		t.Fatalf("Error creating fake Deployment: %v", err)
 	}
 
-	configmap1 := CreateTestConfigmap(testNamespace, "configmap-1", AppLabels)
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configmap1, v1.CreateOptions{})
+	configMap1 := CreateTestConfigMap(testNamespace, "configmap-1", AppLabels)
+	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), configMap1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
 
 	secret1 := CreateTestSecret(testNamespace, "secret-1", AppLabels)
 	_, err = clientset.CoreV1().Secrets(testNamespace).Create(context.TODO(), secret1, v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake secret: %v", err)
+		t.Fatalf("Error creating fake Secret: %v", err)
 	}
 
 	resourceList := "configmap,secret,deployment"
@@ -297,7 +297,7 @@ func TestRetrieveNoNamespaceDiff(t *testing.T) {
 		},
 	}
 
-	_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{})
+	_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPV("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PV: %v", err)
 	}
@@ -319,7 +319,7 @@ func TestRetrieveNoNamespaceDiff(t *testing.T) {
 	)
 
 	if len(clearedResourceList) != 1 || clearedResourceList[0] != "configmap" {
-		t.Errorf("Expected only configmap to remain, got %v", clearedResourceList)
+		t.Errorf("Expected only ConfigMap to remain, got %v", clearedResourceList)
 	}
 
 	if len(noNamespaceDiff) != 3 {
@@ -368,12 +368,12 @@ func TestGetUnusedMultiWithNonNamespacedResources(t *testing.T) {
 		t.Fatalf("Error creating namespace %s: %v", testNamespace, err)
 	}
 
-	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigmap(testNamespace, "configmap-1", AppLabels), v1.CreateOptions{})
+	_, err = clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigMap(testNamespace, "configmap-1", AppLabels), v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake configmap: %v", err)
+		t.Fatalf("Error creating fake ConfigMap: %v", err)
 	}
 
-	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{})
+	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPV("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake PV: %v", err)
 	}
@@ -476,7 +476,7 @@ func mutationNames(clientset *fake.Clientset, resource string) []string {
 }
 
 func TestGetUnusedMultiDeletesEachResourceOnce(t *testing.T) {
-	// Kinds collected with opts (ConfigMap, ClusterRoleBinding, Pvc, Pdb, Hpa) used
+	// Kinds collected with opts (ConfigMap, ClusterRoleBinding, PVC, PDB, HPA) used
 	// to be deleted by their collector and again by multi, on the -DELETED names.
 	// Kinds collected without opts (PV) are deleted by multi only. The result type
 	// names ("Pvc", "Pdb", "Hpa", "Pv") must map to the types DeleteResource knows.
@@ -517,7 +517,7 @@ func TestGetUnusedMultiDeletesEachResourceOnce(t *testing.T) {
 			kinds:    "pv",
 			resource: "persistentvolumes",
 			setup: func(t *testing.T, clientset *fake.Clientset) {
-				if _, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{}); err != nil {
+				if _, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPV("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{}); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -529,7 +529,7 @@ func TestGetUnusedMultiDeletesEachResourceOnce(t *testing.T) {
 			kinds:    "pvc",
 			resource: "persistentvolumeclaims",
 			setup: func(t *testing.T, clientset *fake.Clientset) {
-				pvc := CreateTestPvc(testNamespace, "test-pvc", UnusedLabels, "test-sc1")
+				pvc := CreateTestPVC(testNamespace, "test-pvc", UnusedLabels, "test-sc1")
 				if _, err := clientset.CoreV1().PersistentVolumeClaims(testNamespace).Create(context.TODO(), pvc, v1.CreateOptions{}); err != nil {
 					t.Fatal(err)
 				}
@@ -542,7 +542,7 @@ func TestGetUnusedMultiDeletesEachResourceOnce(t *testing.T) {
 			kinds:    "pdb",
 			resource: "poddisruptionbudgets",
 			setup: func(t *testing.T, clientset *fake.Clientset) {
-				pdb := CreateTestPdb(testNamespace, "test-pdb", AppLabels, UnusedLabels)
+				pdb := CreateTestPDB(testNamespace, "test-pdb", AppLabels, UnusedLabels)
 				if _, err := clientset.PolicyV1().PodDisruptionBudgets(testNamespace).Create(context.TODO(), pdb, v1.CreateOptions{}); err != nil {
 					t.Fatal(err)
 				}
@@ -555,7 +555,7 @@ func TestGetUnusedMultiDeletesEachResourceOnce(t *testing.T) {
 			kinds:    "hpa",
 			resource: "horizontalpodautoscalers",
 			setup: func(t *testing.T, clientset *fake.Clientset) {
-				hpa := CreateTestHpa(testNamespace, "test-hpa", "missing-deployment", 1, 3, UnusedLabels)
+				hpa := CreateTestHPA(testNamespace, "test-hpa", "missing-deployment", 1, 3, UnusedLabels)
 				if _, err := clientset.AutoscalingV2().HorizontalPodAutoscalers(testNamespace).Create(context.TODO(), hpa, v1.CreateOptions{}); err != nil {
 					t.Fatal(err)
 				}
@@ -593,7 +593,7 @@ func TestGetUnusedMultiNeverMutatesDisplayNames(t *testing.T) {
 	// name, and nothing may be requested under the display name of the first.
 	clientset := createTestMultiResources(t)
 	for _, name := range []string{"foo", "foo-DELETED"} {
-		if _, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigmap(testNamespace, name, AppLabels), v1.CreateOptions{}); err != nil {
+		if _, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigMap(testNamespace, name, AppLabels), v1.CreateOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -680,7 +680,7 @@ func TestGetUnusedMultiRepeatedKinds(t *testing.T) {
 	t.Run("cluster-scoped delete", func(t *testing.T) {
 		clientset := createTestMultiResources(t)
 		ResourceKindList["persistentvolume"] = ResourceKind{Plural: "persistentvolumes", ShortNames: []string{"pv"}}
-		if _, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{}); err != nil {
+		if _, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPV("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		clientset.ClearActions()
@@ -694,14 +694,14 @@ func TestGetUnusedMultiRepeatedKinds(t *testing.T) {
 	})
 }
 
-func TestGetUnusedMultiDeleteLeavesCrdEntriesAsReported(t *testing.T) {
+func TestGetUnusedMultiDeleteLeavesCRDEntriesAsReported(t *testing.T) {
 	// CRDs have no delete flow. DeleteResource used to drop every CRD entry from
 	// the result ("not supported"), so with --delete the report lost them. They
 	// are not sent to the deletion now, and the other kinds are still deleted.
 	clientset := createTestMultiResources(t)
 	ResourceKindList["persistentvolume"] = ResourceKind{Plural: "persistentvolumes", ShortNames: []string{"pv"}}
 	ResourceKindList["customresourcedefinition"] = ResourceKind{Plural: "customresourcedefinitions", ShortNames: []string{"crd"}}
-	if _, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{}); err != nil {
+	if _, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPV("test-pv", "Available", AppLabels, "test-sc1"), v1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	apiExtClient, dynamicClient := createTestCRDs(t)
@@ -742,7 +742,7 @@ func TestGetUnusedMultiClearsFinalizersOnceUnderItsOwnName(t *testing.T) {
 	if _, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), stuck, v1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigmap(testNamespace, "foo", AppLabels), v1.CreateOptions{}); err != nil {
+	if _, err := clientset.CoreV1().ConfigMaps(testNamespace).Create(context.TODO(), CreateTestConfigMap(testNamespace, "foo", AppLabels), v1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	clientset.ClearActions()

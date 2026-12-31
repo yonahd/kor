@@ -73,7 +73,7 @@ func nodeReadinessReason(node corev1.Node, now time.Time, threshold time.Duratio
 		}
 		switch condition.Status {
 		case corev1.ConditionTrue:
-			return "No workload pods"
+			return "No workload Pods"
 		case corev1.ConditionFalse, corev1.ConditionUnknown:
 			if condition.LastTransitionTime.IsZero() {
 				return ""
@@ -88,7 +88,7 @@ func nodeReadinessReason(node corev1.Node, now time.Time, threshold time.Duratio
 	if elapsed <= threshold {
 		return ""
 	}
-	return fmt.Sprintf("NotReady for %s, no workload pods", duration.HumanDuration(elapsed))
+	return fmt.Sprintf("NotReady for %s, no workload Pods", duration.HumanDuration(elapsed))
 }
 
 func GetUnusedNodes(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
