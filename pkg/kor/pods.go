@@ -1,6 +1,8 @@
 package kor
 
 import (
+	"slices"
+
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -10,6 +12,17 @@ import (
 	"github.com/yonahd/kor/pkg/kinds"
 )
 
+// isCrashLooping reports whether a container of the Pod is in CrashLoopBackOff. The kubelet
+// sets it as the waiting reason of the container, while the Pod stays Running or Pending.
+func isCrashLooping(pod *corev1.Pod) bool {
+	for _, status := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
+		if status.State.Waiting != nil && status.State.Waiting.Reason == "CrashLoopBackOff" {
+			return true
+		}
+	}
+	return false
+}
+
 func processNamespacePods(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
 	podsList, err := clientset.CoreV1().Pods(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
@@ -17,18 +30,15 @@ func processNamespacePods(clientset kubernetes.Interface, namespace string, filt
 	}
 
 	unused, err := findUnused(podsList.Items, commonChecks{filterOpts: filterOpts}, func(pod *corev1.Pod) (string, bool, error) {
-		if pod.Status.Phase != corev1.PodFailed {
-			return "", false, nil
+		if pod.Status.Phase == corev1.PodFailed && pod.Status.Reason == "Evicted" {
+			return "Pod is evicted", true, nil
 		}
 
-		switch pod.Status.Reason {
-		case "Evicted":
-			return "Pod is evicted", true, nil
-		case "CrashLoopBackOff":
+		if isCrashLooping(pod) {
 			return "Pod is in CrashLoopBackOff", true, nil
-		default:
-			return "", false, nil
 		}
+
+		return "", false, nil
 	})
 	if err != nil {
 		return nil, err
