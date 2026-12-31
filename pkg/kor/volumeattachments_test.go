@@ -148,6 +148,59 @@ func TestProcessVolumeAttachmentsLookupError(t *testing.T) {
 	}
 }
 
+func TestProcessVolumeAttachmentsInUse(t *testing.T) {
+	inline := CreateTestVolumeAttachment("va", "csi-driver-1", "node-1", "")
+	inline.Spec.Source = storagev1.VolumeAttachmentSource{InlineVolumeSpec: &corev1.PersistentVolumeSpec{}}
+	inlineWithoutNode := inline.DeepCopy()
+	inlineWithoutNode.Spec.NodeName = "node-unknown"
+	withoutCSIDriver := CreateTestVolumeAttachment("va", "csi-driver-2", "node-1", "pv-1")
+	csiNode := func(drivers ...string) *storagev1.CSINode {
+		node := &storagev1.CSINode{ObjectMeta: v1.ObjectMeta{Name: "node-1"}}
+		for _, driver := range drivers {
+			node.Spec.Drivers = append(node.Spec.Drivers, storagev1.CSINodeDriver{Name: driver, NodeID: "node-1"})
+		}
+		return node
+	}
+
+	tests := []struct {
+		name       string
+		va         *storagev1.VolumeAttachment
+		csiNode    *storagev1.CSINode
+		csiNodeErr error
+		wantReason string
+	}{
+		{name: "volume defined in the Pod", va: inline, csiNode: csiNode()},
+		{name: "volume defined in the Pod, node gone", va: inlineWithoutNode, csiNode: csiNode(), wantReason: "Node node-unknown does not exist"},
+		{name: "no CSIDriver, driver on the node", va: withoutCSIDriver, csiNode: csiNode("csi-driver-1", "csi-driver-2")},
+		{name: "no CSIDriver, driver not on the node", va: withoutCSIDriver, csiNode: csiNode("csi-driver-1"), wantReason: "CSIDriver csi-driver-2 does not exist"},
+		{name: "no CSIDriver, csinodes forbidden", va: withoutCSIDriver, csiNode: csiNode(), csiNodeErr: apierrors.NewForbidden(storagev1.Resource("csinodes"), "", errors.New("not allowed"))},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clientset := fake.NewClientset(CreateTestNode("node-1"), CreateTestPv("pv-1", "", nil, ""), CreateTestCSIDriver("csi-driver-1"), tt.va, tt.csiNode)
+			if tt.csiNodeErr != nil {
+				clientset.PrependReactor("get", "csinodes", func(clienttesting.Action) (bool, runtime.Object, error) {
+					return true, nil, tt.csiNodeErr
+				})
+			}
+
+			unused, err := processVolumeAttachments(clientset, &filters.Options{})
+			if err != nil {
+				t.Fatalf("Error retrieving unused VolumeAttachments: %v", err)
+			}
+
+			var want []ResourceInfo
+			if tt.wantReason != "" {
+				want = []ResourceInfo{{Name: "va", Reason: tt.wantReason}}
+			}
+			if !reflect.DeepEqual(unused, want) {
+				t.Errorf("Expected unused VolumeAttachments %v, got %v", want, unused)
+			}
+		})
+	}
+}
+
 func TestFilterOwnerReferencedVolumeAttachments(t *testing.T) {
 	clientset := fake.NewClientset()
 
