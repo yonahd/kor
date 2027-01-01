@@ -13,18 +13,28 @@ import (
 	"github.com/yonahd/kor/pkg/kinds"
 )
 
-// listPodsAndTemplatePods returns the Pods of namespace, followed by one unnamed Pod for the Pod
-// template of each Deployment, StatefulSet, DaemonSet, Job and CronJob. A workload scaled to zero,
-// or a CronJob before its first run or after its finished Jobs are removed, has no Pods but still
-// needs the resources that its template refers to. Without access to a kind only that kind is
-// skipped.
+// listPodsAndTemplatePods returns the Pods of namespace, followed by the result of
+// listTemplatePods.
 func listPodsAndTemplatePods(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]corev1.Pod, error) {
 	podList, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, err
 	}
 
-	pods := podList.Items
+	templatePods, err := listTemplatePods(ctx, clientset, namespace)
+	if err != nil {
+		return nil, err
+	}
+
+	return append(podList.Items, templatePods...), nil
+}
+
+// listTemplatePods returns one unnamed Pod for the Pod template of each Deployment, StatefulSet,
+// DaemonSet, Job and CronJob in namespace. A workload scaled to zero, or a CronJob before its first
+// run or after its finished Jobs are removed, has no Pods but still needs the resources that its
+// template refers to. Without access to a kind only that kind is skipped.
+func listTemplatePods(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]corev1.Pod, error) {
+	var pods []corev1.Pod
 
 	if deployments, err := clientset.AppsV1().Deployments(namespace).List(ctx, metav1.ListOptions{}); err == nil {
 		for _, deployment := range deployments.Items {

@@ -7,8 +7,15 @@ import (
 	"slices"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
+	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
@@ -65,6 +72,67 @@ func TestProcessStorageClasses(t *testing.T) {
 
 	if unusedStorageClasses[0].Name != "test-sc1" {
 		t.Errorf("Expected 'test-sc1', got %s", unusedStorageClasses[0])
+	}
+}
+
+func TestProcessStorageClassesClaimTemplates(t *testing.T) {
+	statefulClass, ephemeralClass := "stateful-sc", "ephemeral-sc"
+	statefulSet := createTestStatefulSetWithClaims("database", "db", 0, "data")
+	statefulSet.Spec.VolumeClaimTemplates[0].Spec.StorageClassName = &statefulClass
+	volume := CreateEphemeralVolumeDefinition("scratch", "1Gi")
+	volume.Ephemeral.VolumeClaimTemplate.Spec.StorageClassName = &ephemeralClass
+	cronJob := CreateTestCronJob("backup", "backup", corev1.PodSpec{Volumes: []corev1.Volume{*volume}})
+
+	tests := []struct {
+		name       string
+		forbidden  schema.GroupResource
+		wantUnused []string
+	}{
+		{name: "all lists allowed", wantUnused: []string{"unused-sc"}},
+		{"StatefulSets forbidden", appsv1.Resource("statefulsets"), []string{statefulClass, "unused-sc"}},
+		{"CronJobs forbidden", batchv1.Resource("cronjobs"), []string{ephemeralClass, "unused-sc"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clientset := fake.NewClientset(statefulSet, cronJob,
+				CreateTestStorageClass(statefulClass, "kor.com"),
+				CreateTestStorageClass(ephemeralClass, "kor.com"),
+				CreateTestStorageClass("unused-sc", "kor.com"),
+			)
+			if tt.forbidden.Resource != "" {
+				clientset.PrependReactor("list", tt.forbidden.Resource, func(clienttesting.Action) (bool, runtime.Object, error) {
+					return true, nil, apierrors.NewForbidden(tt.forbidden, "", nil)
+				})
+			}
+
+			unused, err := processStorageClasses(clientset, &filters.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, class := range unused {
+				got = append(got, class.Name)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tt.wantUnused) {
+				t.Errorf("Expected unused StorageClasses %v, got %v", tt.wantUnused, got)
+			}
+		})
+	}
+}
+
+func TestRetrieveUsedStorageClassesListErrors(t *testing.T) {
+	for _, resource := range []string{"statefulsets", "cronjobs"} {
+		t.Run(resource, func(t *testing.T) {
+			clientset := fake.NewClientset()
+			clientset.PrependReactor("list", resource, func(clienttesting.Action) (bool, runtime.Object, error) {
+				return true, nil, apierrors.NewInternalError(context.DeadlineExceeded)
+			})
+			_, err := retrieveUsedStorageClasses(context.Background(), clientset)
+			if !apierrors.IsInternalError(err) {
+				t.Errorf("Expected internal error from listing %s, got %v", resource, err)
+			}
+		})
 	}
 }
 

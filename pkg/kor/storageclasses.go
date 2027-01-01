@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	storagev1 "k8s.io/api/storage/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
@@ -34,6 +35,11 @@ func retrieveUsedStorageClasses(ctx context.Context, clientset kubernetes.Interf
 	}
 
 	var usedStorageClasses []string
+	addClaimStorageClass := func(name *string) {
+		if name != nil {
+			usedStorageClasses = append(usedStorageClasses, *name)
+		}
+	}
 
 	// Iterate through each PV and check for StorageClass usage
 	for _, pv := range pvs.Items {
@@ -44,12 +50,33 @@ func retrieveUsedStorageClasses(ctx context.Context, clientset kubernetes.Interf
 
 	// Iterate through each PVC and check for StorageClass usage
 	for _, pvc := range pvcs.Items {
-		if pvc.Spec.StorageClassName != nil {
-			usedStorageClasses = append(usedStorageClasses, *pvc.Spec.StorageClassName)
+		addClaimStorageClass(pvc.Spec.StorageClassName)
+	}
+
+	if statefulSets, err := clientset.AppsV1().StatefulSets(metav1.NamespaceAll).List(ctx, metav1.ListOptions{}); err == nil {
+		for _, statefulSet := range statefulSets.Items {
+			for _, claim := range statefulSet.Spec.VolumeClaimTemplates {
+				addClaimStorageClass(claim.Spec.StorageClassName)
+			}
+		}
+	} else if !apierrors.IsForbidden(err) {
+		return nil, fmt.Errorf("failed to list %s: %w", kinds.StatefulSet.Plural(), err)
+	}
+
+	// Pods are left out, because the PVCs of their ephemeral volumes are checked above.
+	templatePods, err := listTemplatePods(ctx, clientset, metav1.NamespaceAll)
+	if err != nil {
+		return nil, err
+	}
+	for _, pod := range templatePods {
+		for _, volume := range pod.Spec.Volumes {
+			if volume.Ephemeral != nil && volume.Ephemeral.VolumeClaimTemplate != nil {
+				addClaimStorageClass(volume.Ephemeral.VolumeClaimTemplate.Spec.StorageClassName)
+			}
 		}
 	}
 
-	return usedStorageClasses, err
+	return usedStorageClasses, nil
 }
 
 func isDefaultStorageClass(sc storagev1.StorageClass) bool {
