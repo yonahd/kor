@@ -2,23 +2,11 @@ cronJob:
   enabled: true
   args:
     - all
-  config:
-    namespaced: true
-    clusterName: ci-cluster
-    delete: true
-    excludeLabels:
-      - env=dev
-    excludeNamespaces:
-      - kube-system
-    groupBy: resource
-    ignoreOwnerReferences: true
-    includeNamespaces:
+  flags:
+    cluster-name: ci-cluster
+    include-namespaces:
       - default
-    newerThan: 1h
-    noInteractive: true
-    olderThan: 24h
     output: json
-    showReason: true
-    verbose: true
+    show-reason: true
 prometheusExporter:
   enabled: false

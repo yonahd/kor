@@ -34,7 +34,10 @@ spec:
           command:
             {{- toYaml .Values.prometheusExporter.command | nindent 12 }}
           args:
-            {{- include "kor.buildArgs" (dict "args" .Values.prometheusExporter.args "config" .Values.prometheusExporter.config) | nindent 12 }}
+            {{- toYaml .Values.prometheusExporter.args | nindent 12 }}
+            {{- range $name, $value := .Values.prometheusExporter.flags }}
+            - {{ printf "--%s=%s" $name (join "," $value) | quote }}
+            {{- end }}
           {{- if ne .Values.prometheusExporter.namespaced nil}}
             - --namespaced={{ .Values.prometheusExporter.namespaced }}
           {{- end}}

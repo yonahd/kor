@@ -7,8 +7,6 @@ appVersion: "0.6.9"
 maintainers:
   - name: "yonahd"
     url: "https://github.com/yonahd/kor"
-  - name: "hurzelpurzel"
-    url: "https://github.com/hurzelpurzel"
 annotations:
   "artifacthub.io/license": MIT
   "artifacthub.io/links": |
