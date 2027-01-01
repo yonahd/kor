@@ -1,32 +1,19 @@
 package kor
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
+	"github.com/yonahd/kor/pkg/kinds"
 	"github.com/yonahd/kor/pkg/kor"
-	"github.com/yonahd/kor/pkg/utils"
 )
 
-var pvCmd = &cobra.Command{
-	Use:     "persistentvolume",
-	Aliases: []string{"pv", "persistentvolumes"},
-	Short:   "Gets unused pvs",
-	Args:    cobra.NoArgs,
-	Run: func(cmd *cobra.Command, args []string) {
-		clientset := kor.GetKubeClient(kubeconfig)
-
-		if response, err := kor.GetUnusedPvs(filterOptions, clientset, outputFormat, opts); err != nil {
-			fmt.Println(err)
-		} else {
-			utils.PrintLogo(outputFormat, opts.ClusterName)
-			fmt.Println(response)
-		}
-
-	},
-}
-
-func init() {
-	rootCmd.AddCommand(pvCmd)
+// NewPVCmd returns the command that finds unused PVs.
+func NewPVCmd(cfg *Config) *cobra.Command {
+	return &cobra.Command{
+		Use:     kinds.PersistentVolume.CommandName(),
+		Aliases: kinds.PersistentVolume.CommandAliases(),
+		Short:   "Gets unused " + kinds.PersistentVolume.DisplayPlural(),
+		Args:    cobra.NoArgs,
+		Run:     runUnused(cfg, kor.GetUnusedPVs),
+	}
 }

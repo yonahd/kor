@@ -65,7 +65,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
-Create the name of the service account to use
+Create the name of the ServiceAccount to use
 */}}
 {{- define "kor.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create }}
@@ -76,19 +76,37 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
+Port the exporter listens on in the Pod
+*/}}
+{{- define "kor.exporterPort" -}}
+{{- .Values.prometheusExporter.service.targetPort | default 8080 | int -}}
+{{- end }}
+
+{{/*
+Path the exporter serves the metrics on
+*/}}
+{{- define "kor.exporterMetricsPath" -}}
+{{- .Values.prometheusExporter.serviceMonitor.telemetryPath | default "/metrics" -}}
+{{- end }}
+
+{{/*
 Check if Role should be created
 */}}
 {{- define "kor.createRole" -}}
-{{- $create := .Values.rbac.create -}}
-{{- if or (eq (toString $create) "true") (eq $create "role") }}true{{- end }}
+{{- $create := toString (dig "rbac" "create" false (merge (dict) .Values)) -}}
+{{- if or (eq $create "true") (eq $create "role") -}}
+true
+{{- end -}}
 {{- end }}
 
 {{/*
 Check if ClusterRole should be created
 */}}
 {{- define "kor.createClusterRole" -}}
-{{- $create := .Values.rbac.create -}}
-{{- if or (eq (toString $create) "true") (eq $create "clusterrole") }}true{{- end }}
+{{- $create := toString (dig "rbac" "create" false (merge (dict) .Values)) -}}
+{{- if or (eq $create "true") (eq $create "clusterrole") -}}
+true
+{{- end -}}
 {{- end }}
 
 {{/*

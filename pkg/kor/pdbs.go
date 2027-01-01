@@ -1,13 +1,10 @@
 package kor
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
-	"encoding/json"
-	"fmt"
-	"os"
 
+	policyv1 "k8s.io/api/policy/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	labels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
@@ -15,14 +12,14 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/pdbs/pdbs.json
 var pdbsConfig []byte
 
-func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	var unusedPdbs []ResourceInfo
-	pdbs, err := clientset.PolicyV1().PodDisruptionBudgets(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+func processNamespacePDBs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+	pdbs, err := clientset.PolicyV1().PodDisruptionBudgets(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -32,83 +29,49 @@ func processNamespacePdbs(clientset kubernetes.Interface, namespace string, filt
 		return nil, err
 	}
 
-	for _, pdb := range pdbs.Items {
-		// Skip resources with ownerReferences if the general flag is set
-		if filterOpts.IgnoreOwnerReferences && len(pdb.OwnerReferences) > 0 {
-			continue
-		}
-
-		if pass, _ := filter.SetObject(&pdb).Run(filterOpts); pass {
-			continue
-		}
-
-		exceptionFound, err := isResourceException(pdb.Name, pdb.Namespace, config.ExceptionPdbs)
-		if err != nil {
-			return nil, err
-		}
-
-		if exceptionFound {
-			continue
-		}
-
-		if pdb.Labels["kor/used"] == "false" {
-			reason := "Marked with unused label"
-			unusedPdbs = append(unusedPdbs, ResourceInfo{Name: pdb.Name, Reason: reason})
-			continue
-		}
-
+	unused, err := findUnused(pdbs.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionPDBs, exceptionsFirst: true}, func(pdb *policyv1.PodDisruptionBudget) (string, bool, error) {
 		selector := pdb.Spec.Selector
-		var hasMatchingTemplates, hasMatchingWorkloads bool
+
+		// In policy/v1 a nil selector matches no Pods, while an empty one matches all of them
+		if selector == nil {
+			return "PDB has no selector, so it matches no Pods", true, nil
+		}
 
 		// Validate empty selector
-		if selector == nil || len(selector.MatchLabels) == 0 {
-			hasRunningPods, err := validateRunningPods(clientset, namespace)
-			if err != nil {
-				return nil, err
-			}
-
-			if !hasRunningPods {
-				reason := "Pdb matches every pod (empty selector) but 0 pods run"
-				unusedPdbs = append(unusedPdbs, ResourceInfo{Name: pdb.Name, Reason: reason})
-			}
-
-			continue
-		} else {
-			hasMatchingTemplates, err = validateMatchingTemplates(clientset, namespace, selector)
-			if err != nil {
-				return nil, err
-			}
-
-			hasMatchingWorkloads, err = validateMatchingWorkloads(clientset, namespace, selector)
-			if err != nil {
-				return nil, err
-			}
+		if len(selector.MatchLabels) == 0 && len(selector.MatchExpressions) == 0 {
+			hasRunningPods, err := validateRunningPods(filterOpts.RequestContext(), clientset, namespace)
+			return "PDB matches every Pod (empty selector) but 0 Pods run", !hasRunningPods, err
 		}
 
-		if !hasMatchingTemplates && !hasMatchingWorkloads {
-			reason := "Pdb is not referencing any deployments, statefulsets or pods"
-			unusedPdbs = append(unusedPdbs, ResourceInfo{Name: pdb.Name, Reason: reason})
+		hasMatchingTemplates, err := validateMatchingTemplates(filterOpts.RequestContext(), clientset, namespace, selector)
+		if err != nil {
+			return "", false, err
 		}
-	}
-	if opts.DeleteFlag {
-		if unusedPdbs, err = DeleteResource(unusedPdbs, clientset, namespace, "PDB", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete PDB %s in namespace %s: %v\n", unusedPdbs, namespace, err)
+
+		hasMatchingWorkloads, err := validateMatchingWorkloads(filterOpts.RequestContext(), clientset, namespace, selector)
+		if err != nil {
+			return "", false, err
 		}
+
+		return "PDB is not referencing any Deployments, StatefulSets or Pods", !hasMatchingTemplates && !hasMatchingWorkloads, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	return unusedPdbs, nil
+	return deleteUnused(kinds.PodDisruptionBudget, unused, clientset, namespace, filterOpts, opts), nil
 }
 
-func validateRunningPods(clientset kubernetes.Interface, namespace string) (bool, error) {
-	pods, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{
+func validateRunningPods(ctx context.Context, clientset kubernetes.Interface, namespace string) (bool, error) {
+	pods, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
 		FieldSelector: "status.phase=Running",
 	})
 	if err != nil {
 		return false, err
 	}
 
-	// Field status.phase=Running can still reference Terminating pods
-	// Return true if at least one pod is running
+	// Field status.phase=Running can still reference Terminating Pods
+	// Return true if at least one Pod is running
 	for _, pod := range pods.Items {
 		if pod.DeletionTimestamp == nil {
 			return true, nil
@@ -118,13 +81,13 @@ func validateRunningPods(clientset kubernetes.Interface, namespace string) (bool
 	return false, nil
 }
 
-func validateMatchingTemplates(clientset kubernetes.Interface, namespace string, selector *metav1.LabelSelector) (bool, error) {
+func validateMatchingTemplates(ctx context.Context, clientset kubernetes.Interface, namespace string, selector *metav1.LabelSelector) (bool, error) {
 	labelSelector, err := metav1.LabelSelectorAsSelector(selector)
 	if err != nil {
 		return false, err
 	}
 
-	deployments, err := clientset.AppsV1().Deployments(namespace).List(context.TODO(), metav1.ListOptions{})
+	deployments, err := clientset.AppsV1().Deployments(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return false, err
 	}
@@ -136,7 +99,7 @@ func validateMatchingTemplates(clientset kubernetes.Interface, namespace string,
 		}
 	}
 
-	statefulSets, err := clientset.AppsV1().StatefulSets(namespace).List(context.TODO(), metav1.ListOptions{})
+	statefulSets, err := clientset.AppsV1().StatefulSets(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return false, err
 	}
@@ -151,8 +114,8 @@ func validateMatchingTemplates(clientset kubernetes.Interface, namespace string,
 	return false, nil
 }
 
-func validateMatchingWorkloads(clientset kubernetes.Interface, namespace string, selector *metav1.LabelSelector) (bool, error) {
-	pods, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{
+func validateMatchingWorkloads(ctx context.Context, clientset kubernetes.Interface, namespace string, selector *metav1.LabelSelector) (bool, error) {
+	pods, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
 		LabelSelector: metav1.FormatLabelSelector(selector),
 	})
 	if err != nil {
@@ -165,39 +128,6 @@ func validateMatchingWorkloads(clientset kubernetes.Interface, namespace string,
 	return false, nil
 }
 
-func GetUnusedPdbs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
-	for _, namespace := range filterOpts.Namespaces(clientset) {
-		diff, err := processNamespacePdbs(clientset, namespace, filterOpts, opts)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
-			continue
-		}
-		switch opts.GroupBy {
-		case "namespace":
-			resources[namespace] = make(map[string][]ResourceInfo)
-			resources[namespace]["Pdb"] = diff
-		case "resource":
-			appendResources(resources, "Pdb", namespace, diff)
-		}
-	}
-
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedPdbs, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedPdbs, nil
+func GetUnusedPDBs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+	return getUnusedNamespaced(kinds.PodDisruptionBudget, processNamespacePDBs, filterOpts, clientset, outputFormat, opts)
 }

@@ -13,7 +13,7 @@ cronJob:
   image:
     repository: yonahdissen/kor
     tag: latest
-  # e.g. kor configmap --include-namespaces default,other-ns
+  # e.g. `kor configmap --include-namespaces default,other-ns`
   command:
     - kor
   args:
@@ -28,7 +28,9 @@ cronJob:
   restartPolicy: OnFailure
   imagePullPolicy: Always
   imagePullSecrets: []
+  podAnnotations: {}
   podSecurityContext: {}
+  priorityClassName: ""
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 2
 
@@ -52,7 +54,9 @@ prometheusExporter:
     restartPolicy: Always
     imagePullPolicy: Always
     imagePullSecrets: []
+    podAnnotations: {}
     podSecurityContext: {}
+    priorityClassName: ""
     replicaCount: 1
     resources: {}
       # limits:
@@ -73,19 +77,25 @@ prometheusExporter:
     nodeSelector: {}
     tolerations: []
     affinity: {}
+    extraEnv: []
 
   service:
+    annotations: {}
     type: ClusterIP
+    # -- Port of the Service
     port: 8080
+    # -- Port the exporter listens on in the Pod. Changing it requires an image whose exporter has the `--port` flag
+    targetPort: 8080
 
   serviceMonitor:
     enabled: true
     # -- Set the namespace the ServiceMonitor should be deployed, if empty namespace will be `.Release.Namespace`
     namespace: ""
-    # -- Service monitor labels
+    # -- ServiceMonitor labels
     labels: {}
     # -- Set how frequently Prometheus should scrape
     interval: 30s
+    # -- Path the exporter serves the metrics on, also used when the ServiceMonitor is disabled. Changing it requires an image whose exporter has the `--metrics-path` flag
     telemetryPath: /metrics
     # -- Set timeout for scrape
     timeout: 10s
@@ -98,11 +108,11 @@ prometheusExporter:
 additionalLabels: {}
 
 serviceAccount:
-  # -- Specifies whether a service account should be created
+  # -- Specifies whether a ServiceAccount should be created
   create: true
-  # -- Annotations to add to the service account
+  # -- Annotations to add to the ServiceAccount
   annotations: {}
-  # -- The name of the service account to use.
+  # -- The name of the ServiceAccount to use.
   # -- If not set and create is true, a name is generated using the fullname template
   name: ""
 
@@ -113,7 +123,7 @@ rbac:
   # -- Verbs default to [get, list, watch] if not specified
   rules:
     - apiGroups: [""]
-      resources: ["pods", "configmaps", "secrets", "services", "serviceaccounts", "persistentvolumeclaims", "endpoints", "namespaces", "persistentvolumes"]
+      resources: ["pods", "configmaps", "secrets", "services", "serviceaccounts", "persistentvolumeclaims", "endpoints", "namespaces", "persistentvolumes", "nodes"]
 
     - apiGroups: ["apps"]
       resources: ["deployments", "statefulsets", "replicasets", "daemonsets"]
@@ -131,13 +141,13 @@ rbac:
       resources: ["poddisruptionbudgets"]
 
     - apiGroups: ["batch"]
-      resources: ["jobs"]
+      resources: ["cronjobs", "jobs"]
 
     - apiGroups: ["discovery.k8s.io"]
       resources: ["endpointslices"]
 
     - apiGroups: ["storage.k8s.io"]
-      resources: ["storageclasses", "volumeattachments"]
+      resources: ["storageclasses", "volumeattachments", "csidrivers", "csinodes"]
 
     - apiGroups: ["scheduling.k8s.io"]
       resources: ["priorityclasses"]

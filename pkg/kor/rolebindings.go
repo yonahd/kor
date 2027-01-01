@@ -1,19 +1,19 @@
 package kor
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
-	"encoding/json"
 	"fmt"
 	"os"
 
 	v1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/rolebindings/rolebindings.json
@@ -30,45 +30,57 @@ func filterSubjects(subjects []v1.Subject, kind string) []v1.Subject {
 	return serviceAccountSubjects
 }
 
-// Check if any valid service accounts exist in the RoleBinding
-func isUsingValidServiceAccount(serviceAccounts []v1.Subject, serviceAccountNames map[string]bool) bool {
+// Check if any valid ServiceAccounts exist in the RoleBinding.
+// serviceAccountNames holds the ServiceAccounts of the RoleBinding namespace. A subject
+// without a namespace refers to that namespace, any other subject is looked up in its own namespace.
+func isUsingValidServiceAccount(ctx context.Context, clientset kubernetes.Interface, namespace string, serviceAccounts []v1.Subject, serviceAccountNames sets.Set[string]) bool {
 	for _, sa := range serviceAccounts {
-		if serviceAccountNames[sa.Name] {
+		if sa.Namespace == "" || sa.Namespace == namespace {
+			if serviceAccountNames.Has(sa.Name) {
+				return true
+			}
+			continue
+		}
+
+		_, err := clientset.CoreV1().ServiceAccounts(sa.Namespace).Get(ctx, sa.Name, metav1.GetOptions{})
+		if err == nil {
+			return true
+		}
+		// Only NotFound proves the ServiceAccount is missing, so do not report the RoleBinding on other errors.
+		if !isMissing(err) {
+			fmt.Fprintf(os.Stderr, "Warning: failed to get ServiceAccount %s/%s, assuming it exists: %v\n", sa.Namespace, sa.Name, err)
 			return true
 		}
 	}
 	return false
 }
 
-func validateRoleReference(rb v1.RoleBinding, roleNames, clusterRoleNames map[string]bool) *ResourceInfo {
-	if rb.RoleRef.Kind == "Role" && !roleNames[rb.RoleRef.Name] {
+func validateRoleReference(rb v1.RoleBinding, roleNames, clusterRoleNames sets.Set[string]) *ResourceInfo {
+	if rb.RoleRef.Kind == string(kinds.Role) && !roleNames.Has(rb.RoleRef.Name) {
 		return &ResourceInfo{Name: rb.Name, Reason: "RoleBinding references a non-existing Role"}
 	}
 
-	if rb.RoleRef.Kind == "ClusterRole" && !clusterRoleNames[rb.RoleRef.Name] {
+	if rb.RoleRef.Kind == string(kinds.ClusterRole) && !clusterRoleNames.Has(rb.RoleRef.Name) {
 		return &ResourceInfo{Name: rb.Name, Reason: "RoleBinding references a non-existing ClusterRole"}
 	}
 
 	return nil
 }
 
-func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	roleBindingsList, err := clientset.RbacV1().RoleBindings(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+// processNamespaceRoleBindings reports the unused RoleBindings of namespace. clusterRoleNames are
+// the names of all ClusterRoles in the cluster, see existingClusterRoleNames.
+func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace string, clusterRoleNames sets.Set[string], filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+	roleBindingsList, err := clientset.RbacV1().RoleBindings(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	roleNames, err := convertNamesToPresenseMap(retrieveRoleNames(clientset, namespace, filterOpts))
+	roleNames, err := existingRoleNames(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
 
-	clusterRoleNames, err := convertNamesToPresenseMap(retrieveClusterRoleNames(clientset, filterOpts))
-	if err != nil {
-		return nil, err
-	}
-
-	serviceAccountNames, err := convertNamesToPresenseMap(retrieveServiceAccountNames(clientset, namespace, filterOpts))
+	serviceAccountNames, err := existingServiceAccountNames(filterOpts.RequestContext(), clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
@@ -78,89 +90,41 @@ func processNamespaceRoleBindings(clientset kubernetes.Interface, namespace stri
 		return nil, err
 	}
 
-	var unusedRoleBindingNames []ResourceInfo
-
-	for _, rb := range roleBindingsList.Items {
-		// Skip resources with ownerReferences if the general flag is set
-		if filterOpts.IgnoreOwnerReferences && len(rb.OwnerReferences) > 0 {
-			continue
+	unused, err := findUnused(roleBindingsList.Items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionRoleBindings}, func(rb *v1.RoleBinding) (string, bool, error) {
+		if roleReferenceIssue := validateRoleReference(*rb, roleNames, clusterRoleNames); roleReferenceIssue != nil {
+			return roleReferenceIssue.Reason, true, nil
 		}
 
-		if pass, _ := filter.SetObject(&rb).Run(filterOpts); pass {
-			continue
+		if len(rb.Subjects) == 0 {
+			return "RoleBinding has no subjects", true, nil
 		}
 
-		if rb.Labels["kor/used"] == "false" {
-			reason := "Marked with unused label"
-			unusedRoleBindingNames = append(unusedRoleBindingNames, ResourceInfo{Name: rb.Name, Reason: reason})
-			continue
-		}
-
-		if exceptionFound, err := isResourceException(rb.Name, rb.Namespace, config.ExceptionRoleBindings); err != nil {
-			return nil, err
-		} else if exceptionFound {
-			continue
-		}
-
-		roleReferenceIssue := validateRoleReference(rb, roleNames, clusterRoleNames)
-		if roleReferenceIssue != nil {
-			unusedRoleBindingNames = append(unusedRoleBindingNames, *roleReferenceIssue)
-			continue
-		}
-
-		serviceAccountSubjects := filterSubjects(rb.Subjects, "ServiceAccount")
+		serviceAccountSubjects := filterSubjects(rb.Subjects, string(kinds.ServiceAccount))
 
 		// If other kinds (Users/Groups) are used, we assume they exists for now
 		if len(serviceAccountSubjects) != len(rb.Subjects) {
-			continue
+			return "", false, nil
 		}
 
-		// Check if RoleBinding uses a valid service account
-		if !isUsingValidServiceAccount(serviceAccountSubjects, serviceAccountNames) {
-			unusedRoleBindingNames = append(unusedRoleBindingNames, ResourceInfo{Name: rb.Name, Reason: "RoleBinding references a non-existing ServiceAccount"})
-		}
+		// Check if RoleBinding uses a valid ServiceAccount
+		valid := isUsingValidServiceAccount(filterOpts.RequestContext(), clientset, namespace, serviceAccountSubjects, serviceAccountNames)
+		return "RoleBinding references a non-existing ServiceAccount", !valid, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	if opts.DeleteFlag {
-		if unusedRoleBindingNames, err = DeleteResource(unusedRoleBindingNames, clientset, namespace, "RoleBinding", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete RoleBinding %s in namespace %s: %v\n", unusedRoleBindingNames, namespace, err)
-		}
-	}
-	return unusedRoleBindingNames, nil
+
+	return deleteUnused(kinds.RoleBinding, unused, clientset, namespace, filterOpts, opts), nil
 }
 
 func GetUnusedRoleBindings(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
-	for _, namespace := range filterOpts.Namespaces(clientset) {
-		diff, err := processNamespaceRoleBindings(clientset, namespace, filterOpts, opts)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
-			continue
-		}
-		switch opts.GroupBy {
-		case "namespace":
-			resources[namespace] = make(map[string][]ResourceInfo)
-			resources[namespace]["RoleBinding"] = diff
-		case "resource":
-			appendResources(resources, "RoleBinding", namespace, diff)
-		}
-	}
-
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", " "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedRoleBindings, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
+	clusterRoleNames, err := existingClusterRoleNames(filterOpts.RequestContext(), clientset)
 	if err != nil {
-		fmt.Printf("err: %v\n", err)
+		return "", err
 	}
 
-	return unusedRoleBindings, nil
+	scan := func(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+		return processNamespaceRoleBindings(clientset, namespace, clusterRoleNames, filterOpts, opts)
+	}
+	return getUnusedNamespaced(kinds.RoleBinding, scan, filterOpts, clientset, outputFormat, opts)
 }

@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"sync/atomic"
 
-	apiextensionsclientset "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset"
+	apiextensionsclientset "k8s.io/apiextensions-api/pkg/client/clientset/clientset"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -17,6 +19,8 @@ import (
 )
 
 var ResourceKindList map[string]ResourceKind
+
+var impersonatedUser atomic.Pointer[string]
 
 type ExceptionResource struct {
 	Namespace    string
@@ -36,15 +40,17 @@ type Config struct {
 	ExceptionClusterRoles        []ExceptionResource `json:"exceptionClusterRoles"`
 	ExceptionClusterRoleBindings []ExceptionResource `json:"exceptionClusterRoleBindings"`
 	ExceptionConfigMaps          []ExceptionResource `json:"exceptionConfigMaps"`
-	ExceptionCrds                []ExceptionResource `json:"exceptionCrds"`
+	ExceptionCRDs                []ExceptionResource `json:"exceptionCrds"`
 	ExceptionDaemonSets          []ExceptionResource `json:"exceptionDaemonSets"`
+	ExceptionDeployments         []ExceptionResource `json:"exceptionDeployments"`
 	ExceptionRoles               []ExceptionResource `json:"exceptionRoles"`
 	ExceptionSecrets             []ExceptionResource `json:"exceptionSecrets"`
 	ExceptionServiceAccounts     []ExceptionResource `json:"exceptionServiceAccounts"`
 	ExceptionServices            []ExceptionResource `json:"exceptionServices"`
+	ExceptionStatefulSets        []ExceptionResource `json:"exceptionStatefulSets"`
 	ExceptionStorageClasses      []ExceptionResource `json:"exceptionStorageClasses"`
 	ExceptionJobs                []ExceptionResource `json:"exceptionJobs"`
-	ExceptionPdbs                []ExceptionResource `json:"exceptionPdbs"`
+	ExceptionPDBs                []ExceptionResource `json:"exceptionPdbs"`
 	ExceptionRoleBindings        []ExceptionResource `json:"exceptionRoleBindings"`
 	ExceptionPriorityClasses     []ExceptionResource `json:"exceptionPriorityClasses"`
 	// Add other configurations if needed
@@ -95,7 +101,34 @@ func GetClusterName(kubeconfig string) string {
 	return contexts.Cluster
 }
 
+// SetImpersonatedUser sets the username for subsequently created clients in this
+// process. An empty user clears all impersonation settings from kubeconfig.
+func SetImpersonatedUser(user string) {
+	impersonatedUser.Store(&user)
+}
+
+// ResetImpersonatedUser removes the process-wide override so subsequently created
+// clients preserve any impersonation settings from kubeconfig.
+func ResetImpersonatedUser() {
+	impersonatedUser.Store(nil)
+}
+
 func GetConfig(kubeconfig string) (*rest.Config, error) {
+	config, err := loadConfig(kubeconfig)
+	if err != nil {
+		return nil, err
+	}
+	if user := impersonatedUser.Load(); user != nil {
+		if *user == "" {
+			config.Impersonate = rest.ImpersonationConfig{}
+		} else {
+			config.Impersonate.UserName = *user
+		}
+	}
+	return config, nil
+}
+
+func loadConfig(kubeconfig string) (*rest.Config, error) {
 	loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
 
 	if kubeconfig != "" {
@@ -228,20 +261,6 @@ func resourceInfoContains(slice []ResourceInfo, item string) bool {
 	return false
 }
 
-// Convert a slice of names into a map for fast lookup
-func convertNamesToPresenseMap(names []string, _ []string, err error) (map[string]bool, error) {
-	if err != nil {
-		return nil, err
-	}
-
-	namesMap := make(map[string]bool)
-	for _, n := range names {
-		namesMap[n] = true
-	}
-
-	return namesMap, nil
-}
-
 func GetResourceKinds(clientset kubernetes.Interface) (map[string]ResourceKind, error) {
 	resourceTypes, err := clientset.Discovery().ServerPreferredResources()
 	if err != nil {
@@ -271,4 +290,10 @@ func GetResourceKinds(clientset kubernetes.Interface) (map[string]ResourceKind, 
 	}
 
 	return kinds, nil
+}
+
+// isMissing reports whether a lookup error proves the object is gone. Only NotFound does;
+// callers treat any other error (Forbidden, timeouts, ...) as the object being present.
+func isMissing(err error) bool {
+	return apierrors.IsNotFound(err)
 }

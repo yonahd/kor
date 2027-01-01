@@ -2,13 +2,19 @@ package filters
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/rest"
 )
 
 func TestNewFilterOptions(t *testing.T) {
@@ -28,46 +34,6 @@ func TestNewFilterOptions(t *testing.T) {
 	}
 }
 
-func TestParseLabels(t *testing.T) {
-	tests := []struct {
-		name    string
-		input   string
-		want    map[string]string
-		wantErr bool
-	}{
-		{
-			name:  "single label",
-			input: "app=test",
-			want:  map[string]string{"app": "test"},
-		},
-		{
-			name:  "multiple labels",
-			input: "a=1,b=2",
-			want:  map[string]string{"a": "1", "b": "2"},
-		},
-		{
-			name:    "missing equals sign",
-			input:   "app",
-			wantErr: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := parseLabels(tt.input)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("parseLabels() error = %v, wantErr %v", err, tt.wantErr)
-			}
-			if tt.wantErr {
-				return
-			}
-			if !reflect.DeepEqual(map[string]string(got), tt.want) {
-				t.Errorf("parseLabels() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestOptionsValidate(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -82,13 +48,47 @@ func TestOptionsValidate(t *testing.T) {
 			name: "valid options",
 			opts: &Options{
 				OlderThan:     "1h",
-				NewerThan:     "30m",
 				ExcludeLabels: []string{"app=test"},
 			},
 		},
 		{
+			name: "older-than and newer-than together",
+			opts: &Options{
+				OlderThan: "1h",
+				NewerThan: "30m",
+			},
+			wantErr: true,
+		},
+		{
 			name:    "invalid exclude label",
 			opts:    &Options{ExcludeLabels: []string{"app"}},
+			wantErr: true,
+		},
+		{
+			name: "exclude label with not-equals operator",
+			opts: &Options{ExcludeLabels: []string{"app!=test"}},
+		},
+		{
+			name:    "exclude label with empty key",
+			opts:    &Options{ExcludeLabels: []string{"=test"}},
+			wantErr: true,
+		},
+		{
+			name:    "exclude label with invalid value",
+			opts:    &Options{ExcludeLabels: []string{"app=te st"}},
+			wantErr: true,
+		},
+		{
+			name: "include label with set-based selector",
+			opts: &Options{IncludeLabels: "env in (a,b)"},
+		},
+		{
+			name: "include label with existence selector",
+			opts: &Options{IncludeLabels: "app"},
+		},
+		{
+			name:    "invalid include label",
+			opts:    &Options{IncludeLabels: "=test"},
 			wantErr: true,
 		},
 		{
@@ -171,6 +171,7 @@ func TestOptionsNamespaces(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to create namespace %s: %v", name, err)
 		}
+
 	}
 
 	tests := []struct {
@@ -223,5 +224,117 @@ func TestOptionsNamespaces(t *testing.T) {
 				t.Errorf("Namespaces() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestNamespacesPropagatesCancellation(t *testing.T) {
+	requestStarted := make(chan struct{})
+	requestCanceled := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(requestStarted)
+		<-r.Context().Done()
+		close(requestCanceled)
+	}))
+	defer server.Close()
+
+	clientset, err := kubernetes.NewForConfig(&rest.Config{Host: server.URL})
+	if err != nil {
+		t.Fatalf("failed to create clientset: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	opts := &Options{Context: ctx}
+	done := make(chan struct{})
+	go func() {
+		opts.Namespaces(clientset)
+		close(done)
+	}()
+
+	select {
+	case <-requestStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("namespace list request did not start")
+	}
+	cancel()
+
+	select {
+	case <-requestCanceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("namespace list request did not receive cancellation")
+	}
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("namespace listing did not return after cancellation")
+	}
+}
+
+func TestOptionsNamespacesNotCachedAfterContextEnds(t *testing.T) {
+	clientset := fake.NewSimpleClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns1"}})
+
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	opts := &Options{Context: expired}
+	opts.Namespaces(clientset)
+
+	if _, err := clientset.CoreV1().Namespaces().Create(context.Background(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns2"}}, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("failed to create namespace: %v", err)
+	}
+
+	opts.Context = context.Background()
+	got := opts.Namespaces(clientset)
+	slices.Sort(got)
+	if want := []string{"ns1", "ns2"}; !slices.Equal(got, want) {
+		t.Fatalf("Namespaces() after a timed-out call = %v, want %v (result of the timed-out call must not be cached)", got, want)
+	}
+
+	if _, err := clientset.CoreV1().Namespaces().Create(context.Background(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns3"}}, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("failed to create namespace: %v", err)
+	}
+	if got := opts.Namespaces(clientset); len(got) != 2 {
+		t.Fatalf("Namespaces() = %v, want the cached two namespaces after a successful call", got)
+	}
+}
+
+func TestOptionsResetNamespaces(t *testing.T) {
+	clientset := fake.NewClientset(
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns1"}},
+	)
+
+	opts := &Options{}
+	if got := opts.Namespaces(clientset); !slices.Equal(got, []string{"ns1"}) {
+		t.Fatalf("expected [ns1], got %v", got)
+	}
+
+	ns2 := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "ns2"}}
+	if _, err := clientset.CoreV1().Namespaces().Create(context.Background(), ns2, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("Error creating namespace: %v", err)
+	}
+	if got := opts.Namespaces(clientset); !slices.Equal(got, []string{"ns1"}) {
+		t.Errorf("before reset: expected the cached [ns1], got %v", got)
+	}
+
+	opts.ResetNamespaces()
+	got := opts.Namespaces(clientset)
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"ns1", "ns2"}) {
+		t.Errorf("after reset: expected [ns1 ns2], got %v", got)
+	}
+}
+
+func TestOptionsResetNamespacesWithDuplicateIncludes(t *testing.T) {
+	clientset := fake.NewClientset()
+	opts := &Options{
+		IncludeNamespaces:       []string{"ns1", "ns1"},
+		SkipNamespaceValidation: true,
+	}
+
+	for lookup := 1; lookup <= 2; lookup++ {
+		if got := opts.Namespaces(clientset); !slices.Equal(got, []string{"ns1"}) {
+			t.Errorf("lookup %d: expected [ns1], got %q", lookup, got)
+		}
+		opts.ResetNamespaces()
 	}
 }

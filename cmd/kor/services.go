@@ -1,31 +1,19 @@
 package kor
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
+	"github.com/yonahd/kor/pkg/kinds"
 	"github.com/yonahd/kor/pkg/kor"
-	"github.com/yonahd/kor/pkg/utils"
 )
 
-var serviceCmd = &cobra.Command{
-	Use:     "service",
-	Aliases: []string{"svc", "services"},
-	Short:   "Gets unused services",
-	Args:    cobra.ExactArgs(0),
-	Run: func(cmd *cobra.Command, args []string) {
-		clientset := kor.GetKubeClient(kubeconfig)
-
-		if response, err := kor.GetUnusedServices(filterOptions, clientset, outputFormat, opts); err != nil {
-			fmt.Println(err)
-		} else {
-			utils.PrintLogo(outputFormat, opts.ClusterName)
-			fmt.Println(response)
-		}
-	},
-}
-
-func init() {
-	rootCmd.AddCommand(serviceCmd)
+// NewServiceCmd returns the command that finds unused Services.
+func NewServiceCmd(cfg *Config) *cobra.Command {
+	return &cobra.Command{
+		Use:     kinds.Service.CommandName(),
+		Aliases: kinds.Service.CommandAliases(),
+		Short:   "Gets unused " + kinds.Service.DisplayPlural(),
+		Args:    cobra.ExactArgs(0),
+		Run:     runUnused(cfg, kor.GetUnusedServices),
+	}
 }

@@ -41,7 +41,7 @@ func TestRetrieveUsedPriorityClasses(t *testing.T) {
 		t.Fatalf("Error creating fake Pod: %v", err)
 	}
 
-	usedPriorityClasses, err := retrieveUsedPriorityClasses(clientset)
+	usedPriorityClasses, err := retrieveUsedPriorityClasses(context.Background(), clientset)
 
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
@@ -104,7 +104,7 @@ func TestGetUnusedPriorityClassesStructured(t *testing.T) {
 func TestFilterOwnerReferencedPriorityClasses(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	// Create two priority classes - one owned by another resource, one standalone
+	// Create two PriorityClasses - one owned by another resource, one standalone
 	// PriorityClass owned by another resource
 	ownedPC := CreateTestPriorityClass("owned-pc", 1000)
 	// Add owner reference to another resource

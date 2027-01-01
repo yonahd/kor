@@ -13,6 +13,10 @@ spec:
       app: {{ .Values.prometheusExporter.name }}
   template:
     metadata:
+      {{- with .Values.prometheusExporter.deployment.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       labels:
         {{- include "kor.labels" . | nindent 8 }}
         app: {{ .Values.prometheusExporter.name }}
@@ -35,25 +39,34 @@ spec:
             {{- toYaml .Values.prometheusExporter.command | nindent 12 }}
           args:
             {{- toYaml .Values.prometheusExporter.args | nindent 12 }}
-            {{- range $name, $value := .Values.prometheusExporter.flags }}
-            - {{ printf "--%s=%s" $name (join "," $value) | quote }}
-            {{- end }}
+          {{- /* Only passed when changed, so that the defaults keep working with images that lack these flags */}}
+          {{- if ne (include "kor.exporterPort" .) "8080" }}
+            - --port={{ include "kor.exporterPort" . }}
+          {{- end }}
+          {{- if ne (include "kor.exporterMetricsPath" .) "/metrics" }}
+            - {{ printf "--metrics-path=%s" (include "kor.exporterMetricsPath" .) | quote }}
+          {{- end }}
           {{- if ne .Values.prometheusExporter.namespaced nil}}
             - --namespaced={{ .Values.prometheusExporter.namespaced }}
           {{- end}}
           ports:
-          - containerPort: 8080
+          - containerPort: {{ include "kor.exporterPort" . }}
             name: http
             protocol: TCP
           {{- with .Values.prometheusExporter.deployment.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- if .Values.prometheusExporter.exporterInterval }}
+          {{- if (or .Values.prometheusExporter.deployment.extraEnv .Values.prometheusExporter.exporterInterval) }}
           env:
-          - name: EXPORTER_INTERVAL
-            value: {{ .Values.prometheusExporter.exporterInterval | quote }}
-          {{- end}}
+            {{- with .Values.prometheusExporter.exporterInterval }}
+            - name: EXPORTER_INTERVAL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.prometheusExporter.deployment.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
       {{- with .Values.prometheusExporter.deployment.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -71,6 +84,9 @@ spec:
       dnsPolicy: ClusterFirst
       {{- with .Values.prometheusExporter.deployment.podSecurityContext }}
       securityContext: 
-        {{- toYaml . | nindent 8}}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.prometheusExporter.deployment.priorityClassName }}
+      priorityClassName: {{ . | quote }}
       {{- end }}
 {{- end }}

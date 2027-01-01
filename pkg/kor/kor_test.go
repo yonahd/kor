@@ -1,6 +1,10 @@
 package kor
 
 import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"io/fs"
 	"os"
 	"reflect"
 	"sort"
@@ -12,6 +16,31 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	clienttesting "k8s.io/client-go/testing"
 )
+
+//go:embed exceptions/*/*.json
+var exceptionFiles embed.FS
+
+func TestEmbeddedExceptionConfigs(t *testing.T) {
+	files, err := fs.Glob(exceptionFiles, "exceptions/*/*.json")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("Expected embedded exception JSON files, got %v (error: %v)", files, err)
+	}
+	for _, name := range files {
+		t.Run(name, func(t *testing.T) {
+			data, err := exceptionFiles.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			decoder := json.NewDecoder(bytes.NewReader(data))
+			decoder.DisallowUnknownFields()
+			var config Config
+			if err := decoder.Decode(&config); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
 
 func stringSlicesEqual(a, b []string) bool {
 	if len(a) != len(b) {

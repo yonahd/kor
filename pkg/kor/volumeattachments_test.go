@@ -3,12 +3,18 @@ package kor
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"sort"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
+	storagev1 "k8s.io/api/storage/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
+	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
@@ -17,14 +23,14 @@ import (
 func createTestVolumeAttachments(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
-	// Create a valid node
+	// Create a valid Node
 	_, err := clientset.CoreV1().Nodes().Create(context.TODO(), CreateTestNode("node-1"), v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating node: %v", err)
+		t.Fatalf("Error creating Node: %v", err)
 	}
 
 	// Create a valid PV
-	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("pv-1", "", map[string]string{}, ""), v1.CreateOptions{})
+	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPV("pv-1", "", map[string]string{}, ""), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating PV: %v", err)
 	}
@@ -101,17 +107,111 @@ func TestGetUnusedVolumeAttachments(t *testing.T) {
 	}
 }
 
+func TestProcessVolumeAttachmentsLookupError(t *testing.T) {
+	forbidden := func(resource string) error {
+		return apierrors.NewForbidden(corev1.Resource(resource), "", errors.New("not allowed"))
+	}
+
+	tests := []struct {
+		name       string
+		resource   string
+		err        error
+		wantUnused []string
+	}{
+		{name: "PersistentVolumes forbidden", resource: "persistentvolumes", err: forbidden("persistentvolumes"), wantUnused: []string{"va-3", "va-4"}},
+		{name: "Nodes forbidden", resource: "nodes", err: forbidden("nodes"), wantUnused: []string{"va-2", "va-4"}},
+		{name: "csidrivers forbidden", resource: "csidrivers", err: apierrors.NewForbidden(storagev1.Resource("csidrivers"), "", errors.New("not allowed")), wantUnused: []string{"va-2", "va-3"}},
+		{name: "Nodes server error", resource: "nodes", err: apierrors.NewInternalError(errors.New("etcd timeout")), wantUnused: []string{"va-2", "va-4"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clientset := createTestVolumeAttachments(t)
+			clientset.PrependReactor("get", tt.resource, func(clienttesting.Action) (bool, runtime.Object, error) {
+				return true, nil, tt.err
+			})
+
+			unused, err := processVolumeAttachments(clientset, &filters.Options{})
+			if err != nil {
+				t.Fatalf("Error retrieving unused VolumeAttachments: %v", err)
+			}
+
+			var names []string
+			for _, va := range unused {
+				names = append(names, va.Name)
+			}
+			sort.Strings(names)
+			if !reflect.DeepEqual(names, tt.wantUnused) {
+				t.Errorf("Expected unused VolumeAttachments %v, got %v", tt.wantUnused, names)
+			}
+		})
+	}
+}
+
+func TestProcessVolumeAttachmentsInUse(t *testing.T) {
+	inline := CreateTestVolumeAttachment("va", "csi-driver-1", "node-1", "")
+	inline.Spec.Source = storagev1.VolumeAttachmentSource{InlineVolumeSpec: &corev1.PersistentVolumeSpec{}}
+	inlineWithoutNode := inline.DeepCopy()
+	inlineWithoutNode.Spec.NodeName = "node-unknown"
+	withoutCSIDriver := CreateTestVolumeAttachment("va", "csi-driver-2", "node-1", "pv-1")
+	csiNode := func(drivers ...string) *storagev1.CSINode {
+		node := &storagev1.CSINode{ObjectMeta: v1.ObjectMeta{Name: "node-1"}}
+		for _, driver := range drivers {
+			node.Spec.Drivers = append(node.Spec.Drivers, storagev1.CSINodeDriver{Name: driver, NodeID: "node-1"})
+		}
+		return node
+	}
+
+	tests := []struct {
+		name       string
+		va         *storagev1.VolumeAttachment
+		csiNode    *storagev1.CSINode
+		csiNodeErr error
+		wantReason string
+	}{
+		{name: "volume defined in the Pod", va: inline, csiNode: csiNode()},
+		{name: "volume defined in the Pod, Node gone", va: inlineWithoutNode, csiNode: csiNode(), wantReason: "Node node-unknown does not exist"},
+		{name: "no CSIDriver, driver on the Node", va: withoutCSIDriver, csiNode: csiNode("csi-driver-1", "csi-driver-2")},
+		{name: "no CSIDriver, driver not on the Node", va: withoutCSIDriver, csiNode: csiNode("csi-driver-1"), wantReason: "CSIDriver csi-driver-2 does not exist"},
+		{name: "no CSIDriver, csinodes forbidden", va: withoutCSIDriver, csiNode: csiNode(), csiNodeErr: apierrors.NewForbidden(storagev1.Resource("csinodes"), "", errors.New("not allowed"))},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clientset := fake.NewClientset(CreateTestNode("node-1"), CreateTestPV("pv-1", "", nil, ""), CreateTestCSIDriver("csi-driver-1"), tt.va, tt.csiNode)
+			if tt.csiNodeErr != nil {
+				clientset.PrependReactor("get", "csinodes", func(clienttesting.Action) (bool, runtime.Object, error) {
+					return true, nil, tt.csiNodeErr
+				})
+			}
+
+			unused, err := processVolumeAttachments(clientset, &filters.Options{})
+			if err != nil {
+				t.Fatalf("Error retrieving unused VolumeAttachments: %v", err)
+			}
+
+			var want []ResourceInfo
+			if tt.wantReason != "" {
+				want = []ResourceInfo{{Name: "va", Reason: tt.wantReason}}
+			}
+			if !reflect.DeepEqual(unused, want) {
+				t.Errorf("Expected unused VolumeAttachments %v, got %v", want, unused)
+			}
+		})
+	}
+}
+
 func TestFilterOwnerReferencedVolumeAttachments(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	// Create a valid node
+	// Create a valid Node
 	_, err := clientset.CoreV1().Nodes().Create(context.TODO(), CreateTestNode("node-1"), v1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating node: %v", err)
+		t.Fatalf("Error creating Node: %v", err)
 	}
 
 	// Create a valid PV
-	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPv("pv-1", "", map[string]string{}, ""), v1.CreateOptions{})
+	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), CreateTestPV("pv-1", "", map[string]string{}, ""), v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating PV: %v", err)
 	}

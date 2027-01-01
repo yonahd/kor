@@ -1,5 +1,7 @@
 package common
 
+import "time"
+
 type Opts struct {
 	DeleteFlag    bool
 	NoInteractive bool
@@ -11,4 +13,9 @@ type Opts struct {
 	GroupBy       string
 	ShowReason    bool
 	Namespaced    bool
+	// Timeout bounds Kubernetes API work: the whole run for one-shot commands,
+	// each collection cycle for the exporter. Zero means no limit.
+	Timeout time.Duration
+
+	NotReadyThreshold time.Duration
 }

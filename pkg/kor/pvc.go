@@ -1,126 +1,121 @@
 package kor
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"os"
+	"strings"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
-func retrieveUsedPvcs(clientset kubernetes.Interface, namespace string) ([]string, error) {
-	pods, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{})
+func retrieveUsedPVCs(ctx context.Context, clientset kubernetes.Interface, namespace string) ([]string, error) {
+	pods, err := listPodsAndTemplatePods(ctx, clientset, namespace)
 	if err != nil {
-		fmt.Printf("Failed to list Pods: %v\n", err)
-		os.Exit(1)
+		return nil, err
 	}
-	var usedPvcs []string
+	var usedPVCs []string
 	// Iterate through each Pod and check for PVC usage
-	for _, pod := range pods.Items {
+	for _, pod := range pods {
 		for _, volume := range pod.Spec.Volumes {
 			if volume.PersistentVolumeClaim != nil {
-				usedPvcs = append(usedPvcs, volume.PersistentVolumeClaim.ClaimName)
+				usedPVCs = append(usedPVCs, volume.PersistentVolumeClaim.ClaimName)
 			}
 			// Include ephemeral PVC
 			if volume.Ephemeral != nil && volume.Ephemeral.VolumeClaimTemplate != nil {
 				// https://kubernetes.io/docs/concepts/storage/ephemeral-volumes/#persistentvolumeclaim-naming
-				usedPvcs = append(usedPvcs, pod.GetObjectMeta().GetName()+"-"+volume.Name)
+				usedPVCs = append(usedPVCs, pod.GetObjectMeta().GetName()+"-"+volume.Name)
 			}
 		}
 	}
-	return usedPvcs, err
+	return usedPVCs, nil
 }
 
-func processNamespacePvcs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	pvcs, err := clientset.CoreV1().PersistentVolumeClaims(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+// retrieveStatefulSetPVCs returns the names from pvcNames that match the
+// <claimTemplate>-<statefulSet>-<ordinal> naming of a StatefulSet's volumeClaimTemplates in
+// namespace. A scaled-down StatefulSet reuses these PVCs when it is scaled up again. Without
+// access to StatefulSets no PVC is matched.
+func retrieveStatefulSetPVCs(ctx context.Context, clientset kubernetes.Interface, namespace string, pvcNames []string) ([]string, error) {
+	statefulSets, err := clientset.AppsV1().StatefulSets(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		if apierrors.IsForbidden(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to list %s: %w", kinds.StatefulSet.Plural(), err)
+	}
+
+	var prefixes []string
+	for _, statefulSet := range statefulSets.Items {
+		for _, claim := range statefulSet.Spec.VolumeClaimTemplates {
+			if claim.Name != "" {
+				prefixes = append(prefixes, claim.Name+"-"+statefulSet.Name+"-")
+			}
+		}
+	}
+	if len(prefixes) == 0 {
+		return nil, nil
+	}
+
+	var usedPVCs []string
+	for _, pvcName := range pvcNames {
+		for _, prefix := range prefixes {
+			if ordinal, ok := strings.CutPrefix(pvcName, prefix); ok && isStatefulSetOrdinal(ordinal) {
+				usedPVCs = append(usedPVCs, pvcName)
+				break
+			}
+		}
+	}
+	return usedPVCs, nil
+}
+
+// isStatefulSetOrdinal reports whether s is a plain non-negative decimal integer without leading
+// zeros or sign.
+func isStatefulSetOrdinal(s string) bool {
+	if s == "" || (len(s) > 1 && s[0] == '0') {
+		return false
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func processNamespacePVCs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+	pvcs, err := clientset.CoreV1().PersistentVolumeClaims(namespace).List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	var unusedPvcNames []string
-	pvcNames := make([]string, 0, len(pvcs.Items))
-	for _, pvc := range pvcs.Items {
-		// Skip resources with ownerReferences if the general flag is set
-		if filterOpts.IgnoreOwnerReferences && len(pvc.OwnerReferences) > 0 {
-			continue
-		}
-
-		if pass, _ := filter.SetObject(&pvc).Run(filterOpts); pass {
-			continue
-		}
-
-		if pvc.Labels["kor/used"] == "false" {
-			unusedPvcNames = append(unusedPvcNames, pvc.Name)
-			continue
-		}
-
-		pvcNames = append(pvcNames, pvc.Name)
-	}
-
-	usedPvcs, err := retrieveUsedPvcs(clientset, namespace)
+	pvcNames, unusedPVCNames, err := splitCandidates(pvcs.Items, commonChecks{filterOpts: filterOpts})
 	if err != nil {
 		return nil, err
 	}
 
-	var diff []ResourceInfo
-	for _, name := range CalculateResourceDifference(usedPvcs, pvcNames) {
-		reason := "PVC is not in use"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
+	usedPVCs, err := retrieveUsedPVCs(filterOpts.RequestContext(), clientset, namespace)
+	if err != nil {
+		return nil, err
 	}
 
-	for _, name := range unusedPvcNames {
-		reason := "Marked with unused label"
-		diff = append(diff, ResourceInfo{Name: name, Reason: reason})
+	statefulSetPVCs, err := retrieveStatefulSetPVCs(filterOpts.RequestContext(), clientset, namespace, pvcNames)
+	if err != nil {
+		return nil, err
 	}
+	usedPVCs = append(usedPVCs, statefulSetPVCs...)
 
-	if opts.DeleteFlag {
-		if diff, err = DeleteResource(diff, clientset, namespace, "PVC", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete PVC %s in namespace %s: %v\n", diff, namespace, err)
-		}
-	}
-	return diff, nil
+	diff := unreferenced(usedPVCs, pvcNames, "PVC is not in use")
+	diff = append(diff, unusedPVCNames...)
+
+	return deleteUnused(kinds.PersistentVolumeClaim, diff, clientset, namespace, filterOpts, opts), nil
 }
 
-func GetUnusedPvcs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
-	for _, namespace := range filterOpts.Namespaces(clientset) {
-		diff, err := processNamespacePvcs(clientset, namespace, filterOpts, opts)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
-			continue
-		}
-		switch opts.GroupBy {
-		case "namespace":
-			resources[namespace] = make(map[string][]ResourceInfo)
-			resources[namespace]["Pvc"] = diff
-		case "resource":
-			appendResources(resources, "Pvc", namespace, diff)
-		}
-	}
-
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedPvcs, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedPvcs, nil
+func GetUnusedPVCs(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+	return getUnusedNamespaced(kinds.PersistentVolumeClaim, processNamespacePVCs, filterOpts, clientset, outputFormat, opts)
 }
