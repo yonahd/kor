@@ -102,6 +102,7 @@ func New(cfg *Config) *cobra.Command {
 		NewStorageClassCmd(cfg),
 		NewVersionCmd(),
 		NewVolumeAttachmentCmd(cfg),
+		NewVPACmd(cfg),
 	)
 
 	return cmd

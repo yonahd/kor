@@ -18,6 +18,8 @@ import (
 	storagev1 "k8s.io/api/storage/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/yonahd/kor/pkg/kinds"
@@ -333,6 +335,78 @@ func DeleteResource(ctx context.Context, diff []ResourceInfo, clientset kubernet
 	}
 
 	return deletedDiff, nil
+}
+
+func DeleteDynamicResource(ctx context.Context, diff []ResourceInfo, dynamicClient dynamic.Interface, namespace string, gvr schema.GroupVersionResource, noInteractive bool) ([]ResourceInfo, error) {
+	deletedDiff := []ResourceInfo{}
+
+	for i, resource := range diff {
+		if !noInteractive {
+			if err := ctx.Err(); err != nil {
+				return append(deletedDiff, diff[i:]...), err
+			}
+			fmt.Printf("Do you want to delete %s %s in namespace %s? (Y/N): ", gvr.Resource, resource.Name, namespace)
+			confirmation, err := readAnswer(ctx)
+			if err != nil {
+				if ctx.Err() != nil {
+					return append(deletedDiff, diff[i:]...), ctx.Err()
+				}
+				fmt.Fprintf(os.Stderr, "Failed to read input: %v\n", err)
+				continue
+			}
+
+			if strings.ToLower(confirmation) != "y" && strings.ToLower(confirmation) != "yes" {
+				deletedDiff = append(deletedDiff, resource)
+
+				if err := ctx.Err(); err != nil {
+					return append(deletedDiff, diff[i+1:]...), err
+				}
+				fmt.Printf("Do you want flag the resource %s %s in namespace %s as In Use? (Y/N): ", gvr.Resource, resource.Name, namespace)
+				inUse, err := readAnswer(ctx)
+				if err != nil {
+					if ctx.Err() != nil {
+						return append(deletedDiff, diff[i+1:]...), ctx.Err()
+					}
+					fmt.Fprintf(os.Stderr, "Failed to read input: %v\n", err)
+					continue
+				}
+
+				if strings.ToLower(inUse) == "y" || strings.ToLower(inUse) == "yes" {
+					if err := FlagDynamicResource(ctx, dynamicClient, namespace, gvr, resource.Name); err != nil {
+						fmt.Fprintf(os.Stderr, "Failed to flag resource %s %s in namespace %s as In Use: %v\n", gvr.Resource, resource.Name, namespace, err)
+					}
+					continue
+				}
+				continue
+			}
+		}
+
+		fmt.Printf("Deleting %s %s in namespace %s\n", gvr.Resource, resource.Name, namespace)
+		if err := dynamicClient.Resource(gvr).Namespace(namespace).Delete(ctx, resource.Name, metav1.DeleteOptions{}); err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", gvr.Resource, resource.Name, namespace, err)
+			continue
+		}
+		deletedResource := resource
+		deletedResource.Name += "-DELETED"
+		deletedDiff = append(deletedDiff, deletedResource)
+	}
+
+	return deletedDiff, nil
+}
+
+func FlagDynamicResource(ctx context.Context, dynamicClient dynamic.Interface, namespace string, gvr schema.GroupVersionResource, resourceName string) error {
+	resource, err := dynamicClient.Resource(gvr).Namespace(namespace).Get(ctx, resourceName, metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
+	labels := resource.GetLabels()
+	if labels == nil {
+		labels = make(map[string]string)
+	}
+	labels["kor/used"] = "true"
+	resource.SetLabels(labels)
+	_, err = dynamicClient.Resource(gvr).Namespace(namespace).Update(ctx, resource, metav1.UpdateOptions{})
+	return err
 }
 
 // readAnswer reads one answer to a Y/N prompt from stdin. It stops waiting

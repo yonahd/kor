@@ -38,6 +38,7 @@ const (
 	ServiceAccount           Kind = "ServiceAccount"
 	StatefulSet              Kind = "StatefulSet"
 	StorageClass             Kind = "StorageClass"
+	VerticalPodAutoscaler    Kind = "VerticalPodAutoscaler"
 	VolumeAttachment         Kind = "VolumeAttachment"
 )
 
@@ -87,6 +88,7 @@ var all = map[Kind]names{
 	ServiceMonitor:           {},
 	StatefulSet:              {shortNames: []string{"sts"}},
 	StorageClass:             {shortNames: []string{"sc"}},
+	VerticalPodAutoscaler:    {abbreviation: "VPA", result: "Vpa", shortNames: []string{"vpa"}},
 	VolumeAttachment:         {},
 }
 

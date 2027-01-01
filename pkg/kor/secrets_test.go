@@ -427,7 +427,7 @@ func TestGetUnusedSecretsListsPersistentVolumesOnce(t *testing.T) {
 	}
 
 	clientset.ClearActions()
-	if _, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, "json", opts); err != nil {
+	if _, err := GetUnusedAllNamespaced(&filters.Options{}, clientset, nil, "json", opts); err != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", err)
 	}
 	if got := countPersistentVolumeLists(clientset); got != 1 {

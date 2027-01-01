@@ -119,7 +119,8 @@ func retrieveNoNamespaceDiff(clientset kubernetes.Interface, apiExtClient apiext
 	return noNamespaceDiff, clearedResourceList
 }
 
-func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, resourceList []string, pvSecrets, boundServiceAccounts func() (map[string][]string, error), clusterRoleNames func() (sets.Set[string], error), filterOpts *filters.Options, opts common.Opts) []ResourceDiff {
+func retrieveNamespaceDiffs(clientset kubernetes.Interface, dynamicClient dynamic.Interface, namespace string, resourceList []string, pvSecrets, boundServiceAccounts func() (map[string][]string, error), clusterRoleNames func() (sets.Set[string], error), filterOpts *filters.Options, opts common.Opts) []ResourceDiff {
+	vpaSupported := isVpaSupported(clientset)
 	return retrieveResourceDiffs(resourceList, func(resource string) ResourceDiff {
 		kind, _ := kinds.FromCommandName(getCanonicalResourceType(resource))
 		switch kind {
@@ -139,6 +140,11 @@ func retrieveNamespaceDiffs(clientset kubernetes.Interface, namespace string, re
 			return getUnusedRoles(clientset, namespace, filterOpts, opts)
 		case kinds.HorizontalPodAutoscaler:
 			return getUnusedHPAs(clientset, namespace, filterOpts, opts)
+		case kinds.VerticalPodAutoscaler:
+			if !vpaSupported {
+				return ResourceDiff{}
+			}
+			return getUnusedVPAs(clientset, dynamicClient, namespace, filterOpts, opts)
 		case kinds.PersistentVolumeClaim:
 			return getUnusedPVCs(clientset, namespace, filterOpts, opts)
 		case kinds.Ingress:
@@ -238,7 +244,7 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 		namespaceJobs = append(namespaceJobs, func() namespaceResult {
 			return namespaceResult{
 				namespace: ns,
-				diffs:     retrieveNamespaceDiffs(clientset, ns, resourceList, pvSecrets, boundServiceAccounts, clusterRoleNames, filterOpts, collectOpts),
+				diffs:     retrieveNamespaceDiffs(clientset, dynamicClient, ns, resourceList, pvSecrets, boundServiceAccounts, clusterRoleNames, filterOpts, collectOpts),
 			}
 		})
 	}
@@ -249,9 +255,17 @@ func GetUnusedMulti(resourceNames string, filterOpts *filters.Options, clientset
 		}
 
 		for _, diff := range result.diffs {
-			if opts.DeleteFlag && canDelete(filterOpts.RequestContext(), diff.kind) {
-				if diff.diff, err = DeleteResource(filterOpts.RequestContext(), diff.diff, clientset, result.namespace, diff.kind, opts.NoInteractive); err != nil {
-					fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", diff.kind.DisplayName(), diff.diff, result.namespace, err)
+			if opts.DeleteFlag {
+				if diff.kind == kinds.VerticalPodAutoscaler {
+					if diff.diff, err = DeleteDynamicResource(filterOpts.RequestContext(), diff.diff, dynamicClient, result.namespace, VpaGVR, opts.NoInteractive); err != nil {
+						fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", diff.kind.DisplayName(), diff.diff, result.namespace, err)
+					}
+				} else if canDelete(filterOpts.RequestContext(), diff.kind) {
+					if diff.diff, err = DeleteResource(filterOpts.RequestContext(), diff.diff, clientset, result.namespace, diff.kind, opts.NoInteractive); err != nil {
+						fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", diff.kind.DisplayName(), diff.diff, result.namespace, err)
+					}
+				} else {
+					fmt.Fprintf(os.Stderr, "Deleting %s is not supported, leaving the entries as reported\n", diff.kind.DisplayName())
 				}
 			}
 			switch opts.GroupBy {

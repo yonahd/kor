@@ -104,6 +104,11 @@ func getUnusedHPAs(clientset kubernetes.Interface, namespace string, filterOpts 
 	return newResourceDiff(kinds.HorizontalPodAutoscaler, namespace, diff, err)
 }
 
+func getUnusedVPAs(clientset kubernetes.Interface, dynamicClient dynamic.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
+	diff, err := processNamespaceVPAs(clientset, dynamicClient, namespace, filterOpts, opts)
+	return newResourceDiff(kinds.VerticalPodAutoscaler, namespace, diff, err)
+}
+
 func getUnusedPVCs(clientset kubernetes.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ResourceDiff {
 	diff, err := processNamespacePVCs(clientset, namespace, filterOpts, opts)
 	return newResourceDiff(kinds.PersistentVolumeClaim, namespace, diff, err)
@@ -182,8 +187,9 @@ func getUnusedRoleBindings(clientset kubernetes.Interface, namespace string, clu
 	return newResourceDiff(kinds.RoleBinding, namespace, roleBindingDiff, err)
 }
 
-func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
+func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
 	resources := make(map[string]map[string][]ResourceInfo)
+	vpaSupported := isVpaSupported(clientset)
 	maxWorkers := utils.MaxParallelWorkers()
 	namespaces := filterOpts.Namespaces(clientset)
 	pvSecrets := persistentVolumeSecretsOnce(filterOpts.RequestContext(), clientset)
@@ -218,6 +224,12 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 				func() ResourceDiff { return getUnusedStatefulSets(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedRoles(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedHPAs(clientset, ns, filterOpts, collectOpts) },
+				func() ResourceDiff {
+					if !vpaSupported {
+						return ResourceDiff{}
+					}
+					return getUnusedVPAs(clientset, dynamicClient, ns, filterOpts, collectOpts)
+				},
 				func() ResourceDiff { return getUnusedPVCs(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedPods(clientset, ns, filterOpts, collectOpts) },
 				func() ResourceDiff { return getUnusedIngresses(clientset, ns, filterOpts, collectOpts) },
@@ -230,7 +242,6 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 					return getUnusedRoleBindings(clientset, ns, clusterRoleNames, filterOpts, collectOpts)
 				},
 			}, maxWorkers, resourceDiffJobPanicHandler)
-
 			return namespaceResult{namespace: ns, diffs: resourceDiffs}
 		})
 	}
@@ -238,7 +249,7 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 	namespaceResults := utils.RunJobs(namespaceJobs, maxWorkers, resourceDiffJobPanicHandler)
 	for _, result := range namespaceResults {
 		if opts.DeleteFlag {
-			deleteNamespaceDiffs(filterOpts.RequestContext(), clientset, result.namespace, result.diffs, opts)
+			deleteNamespaceDiffs(filterOpts.RequestContext(), clientset, dynamicClient, result.namespace, result.diffs, opts)
 		}
 		switch opts.GroupBy {
 		case "namespace":
@@ -259,7 +270,7 @@ func GetUnusedAllNamespaced(filterOpts *filters.Options, clientset kubernetes.In
 // deleteNamespaceDiffs deletes the resources of one namespace, one kind at a
 // time, and replaces each diff with the outcome. Once ctx ends, the remaining
 // diffs are left as reported.
-func deleteNamespaceDiffs(ctx context.Context, clientset kubernetes.Interface, namespace string, diffs []ResourceDiff, opts common.Opts) {
+func deleteNamespaceDiffs(ctx context.Context, clientset kubernetes.Interface, dynamicClient dynamic.Interface, namespace string, diffs []ResourceDiff, opts common.Opts) {
 	for i, diff := range diffs {
 		if ctx.Err() != nil {
 			return
@@ -268,11 +279,17 @@ func deleteNamespaceDiffs(ctx context.Context, clientset kubernetes.Interface, n
 			diffs[i].diff = []ResourceInfo{} // [] instead of null in JSON
 			continue
 		}
+		var err error
+		if diff.kind == kinds.VerticalPodAutoscaler {
+			if diffs[i].diff, err = DeleteDynamicResource(ctx, diff.diff, dynamicClient, namespace, VpaGVR, opts.NoInteractive); err != nil {
+				fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", diff.kind.DisplayName(), diffs[i].diff, namespace, err)
+			}
+			continue
+		}
 		if !canDelete(ctx, diff.kind) {
 			fmt.Fprintf(os.Stderr, "Deleting %s is not supported, leaving the entries as reported\n", diff.kind.DisplayName())
 			continue
 		}
-		var err error
 		if diffs[i].diff, err = DeleteResource(ctx, diff.diff, clientset, namespace, diff.kind, opts.NoInteractive); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", diff.kind.DisplayName(), diffs[i].diff, namespace, err)
 		}
@@ -331,12 +348,12 @@ func GetUnusedAllNonNamespaced(filterOpts *filters.Options, clientset kubernetes
 func GetUnusedAll(filterOpts *filters.Options, clientset kubernetes.Interface, apiExtClient apiextensionsclientset.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
 	if NamespacedFlagUsed {
 		if opts.Namespaced {
-			return GetUnusedAllNamespaced(filterOpts, clientset, outputFormat, opts)
+			return GetUnusedAllNamespaced(filterOpts, clientset, dynamicClient, outputFormat, opts)
 		}
 		return GetUnusedAllNonNamespaced(filterOpts, clientset, apiExtClient, dynamicClient, outputFormat, opts)
 	}
 
-	unusedAllNamespaced, err := GetUnusedAllNamespaced(filterOpts, clientset, outputFormat, opts)
+	unusedAllNamespaced, err := GetUnusedAllNamespaced(filterOpts, clientset, dynamicClient, outputFormat, opts)
 	if err != nil {
 		fmt.Printf("err: %v\n", err)
 	}

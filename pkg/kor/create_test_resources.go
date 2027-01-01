@@ -16,6 +16,7 @@ import (
 	storagev1 "k8s.io/api/storage/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/yonahd/kor/pkg/kinds"
 )
@@ -518,5 +519,30 @@ func CreateTestPriorityClass(name string, value int32) *schedulingv1.PriorityCla
 	return &schedulingv1.PriorityClass{
 		ObjectMeta: v1.ObjectMeta{Name: name},
 		Value:      value,
+	}
+}
+
+func CreateTestVpa(namespace, name, kind, targetName string, labels map[string]string) *unstructured.Unstructured {
+	labelsMap := make(map[string]interface{}, len(labels))
+	for k, v := range labels {
+		labelsMap[k] = v
+	}
+	return &unstructured.Unstructured{
+		Object: map[string]interface{}{
+			"apiVersion": "autoscaling.k8s.io/v1",
+			"kind":       string(kinds.VerticalPodAutoscaler),
+			"metadata": map[string]interface{}{
+				"namespace": namespace,
+				"name":      name,
+				"labels":    labelsMap,
+			},
+			"spec": map[string]interface{}{
+				"targetRef": map[string]interface{}{
+					"apiVersion": "apps/v1",
+					"kind":       kind,
+					"name":       targetName,
+				},
+			},
+		},
 	}
 }

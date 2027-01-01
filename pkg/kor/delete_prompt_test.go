@@ -136,7 +136,7 @@ func TestGetUnusedAllNamespacedInteractiveDeletePromptsOneAtATime(t *testing.T) 
 		}
 		return yesNo[deleted[p.resource]]
 	}, func() {
-		output, runErr = GetUnusedAllNamespaced(&filters.Options{}, clientset, "json", common.Opts{GroupBy: "namespace", DeleteFlag: true})
+		output, runErr = GetUnusedAllNamespaced(&filters.Options{}, clientset, nil, "json", common.Opts{GroupBy: "namespace", DeleteFlag: true})
 	})
 	if runErr != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", runErr)
@@ -188,7 +188,7 @@ func TestGetUnusedAllNamespacedInteractiveDeleteStopsPromptingWhenCancelled(t *t
 		cancel() // interrupted while the first prompt is open
 		return "n"
 	}, func() {
-		output, runErr = GetUnusedAllNamespaced(&filters.Options{Context: ctx}, clientset, "json", common.Opts{GroupBy: "namespace", DeleteFlag: true})
+		output, runErr = GetUnusedAllNamespaced(&filters.Options{Context: ctx}, clientset, nil, "json", common.Opts{GroupBy: "namespace", DeleteFlag: true})
 	})
 	if runErr != nil {
 		t.Fatalf("Error calling GetUnusedAllNamespaced: %v", runErr)
