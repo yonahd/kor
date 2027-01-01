@@ -38,6 +38,7 @@ Kor is a tool to discover unused Kubernetes resources. Currently, Kor can identi
 - RoleBindings
 - VolumeAttachments
 - PriorityClasses
+- RuntimeClasses
 - Nodes
 
 > **Looking for cost analysis and multi-cluster management?** Check out [KorPro](#korpro), our cloud-based platform built on top of Kor.
@@ -143,6 +144,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
 - `daemonset`- Gets unused DaemonSets for the specified namespace or all namespaces.
 - `volumeattachment` - Gets unused VolumeAttachments in the cluster (non-namespaced resource).
 - `priorityclass` - Gets unused PriorityClasses in the cluster (non-namespaced resource).
+- `runtimeclass` - Gets unused RuntimeClasses in the cluster (non-namespaced resource).
 - `node` (alias `nodes`) - Gets unused Nodes in the cluster (non-namespaced resource).
 - `networkpolicy` - Gets unused NetworkPolicies for the specified namespace or all namespaces.
 - `exporter` - Export Prometheus metrics.
@@ -205,6 +207,7 @@ kor [subcommand] --help
 | Pods            | Pods in `Failed` phase with reason `Evicted` (i.e., evicted Pods)                                                                                                                                                                 |                                                                                                   |
 | PVs             | PVs not bound to a PVC                                                                                                                                                                                                            |                                                                                                                                                                       |
 | PVCs            | PVCs not used in Pods or CronJobs                                                                                                                                                                                                 |                                                                                                                                                                       |
+| RuntimeClasses | RuntimeClasses not set in `spec.runtimeClassName` of any Pod or workload template | |
 | PriorityClasses | PriorityClasses not used by any Pods or CronJobs                                                                                                                                                                                  |                                                                                                                                                                       |
 | ReplicaSets     | ReplicaSets that specify replicas to 0 and has already completed it's work                                                                                                                                                        |                                                                                                                                                                       |
 | RoleBindings    | RoleBindings referencing invalid Role, ClusterRole, or ServiceAccounts                                                                                                                                                            |                                                                                                                                                                       |

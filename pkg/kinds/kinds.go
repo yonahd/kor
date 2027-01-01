@@ -31,6 +31,7 @@ const (
 	PodDisruptionBudget      Kind = "PodDisruptionBudget"
 	PriorityClass            Kind = "PriorityClass"
 	ReplicaSet               Kind = "ReplicaSet"
+	RuntimeClass             Kind = "RuntimeClass"
 	Role                     Kind = "Role"
 	RoleBinding              Kind = "RoleBinding"
 	Secret                   Kind = "Secret"
@@ -81,6 +82,7 @@ var all = map[Kind]names{
 	ReplicaSet:               {shortNames: []string{"rs"}},
 	Role:                     {},
 	RoleBinding:              {},
+	RuntimeClass:             {},
 	Secret:                   {},
 	Service:                  {shortNames: []string{"svc"}},
 	ServiceAccount:           {shortNames: []string{"sa"}},

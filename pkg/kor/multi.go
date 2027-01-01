@@ -98,6 +98,11 @@ func retrieveNoNamespaceDiff(clientset kubernetes.Interface, apiExtClient apiext
 				return getUnusedPriorityClasses(clientset, filterOpts)
 			})
 			markedForRemoval[counter] = true
+		case kinds.RuntimeClass:
+			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
+				return getUnusedRuntimeClasses(clientset, filterOpts)
+			})
+			markedForRemoval[counter] = true
 		case kinds.Node:
 			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
 				return getUnusedNodes(clientset, filterOpts, opts)
