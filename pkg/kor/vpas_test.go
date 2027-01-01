@@ -42,7 +42,7 @@ func createTestVpas(t *testing.T) (*fake.Clientset, *dynamicfake.FakeDynamicClie
 	statefulSet1 := CreateTestStatefulSet(testNamespace, statefulSetName, 1, AppLabels)
 	_, err = clientset.AppsV1().StatefulSets(testNamespace).Create(context.TODO(), statefulSet1, metav1.CreateOptions{})
 	if err != nil {
-		t.Fatalf("Error creating fake statefulset: %v", err)
+		t.Fatalf("Error creating fake StatefulSet: %v", err)
 	}
 
 	scheme := runtime.NewScheme()
@@ -62,7 +62,7 @@ func createTestVpas(t *testing.T) (*fake.Clientset, *dynamicfake.FakeDynamicClie
 	for _, vpa := range objects {
 		_, err = dynamicClient.Resource(VpaGVR).Namespace(testNamespace).Create(context.TODO(), vpa, metav1.CreateOptions{})
 		if err != nil {
-			t.Fatalf("Error creating fake Vpa: %v", err)
+			t.Fatalf("Error creating fake VPA: %v", err)
 		}
 	}
 
@@ -294,7 +294,7 @@ func TestProcessNamespaceVpasSkipsInvalidTargetRef(t *testing.T) {
 
 	for _, vpa := range []*unstructured.Unstructured{vpaNoTargetRef, vpaNoKind, vpaDaemonSet} {
 		if _, err := dynamicClient.Resource(VpaGVR).Namespace(testNamespace).Create(context.TODO(), vpa, metav1.CreateOptions{}); err != nil {
-			t.Fatalf("Error creating fake Vpa: %v", err)
+			t.Fatalf("Error creating fake VPA: %v", err)
 		}
 	}
 

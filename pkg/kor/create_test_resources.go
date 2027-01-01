@@ -530,7 +530,7 @@ func CreateTestVpa(namespace, name, kind, targetName string, labels map[string]s
 	return &unstructured.Unstructured{
 		Object: map[string]interface{}{
 			"apiVersion": "autoscaling.k8s.io/v1",
-			"kind":       "VerticalPodAutoscaler",
+			"kind":       string(kinds.VerticalPodAutoscaler),
 			"metadata": map[string]interface{}{
 				"namespace": namespace,
 				"name":      name,

@@ -37,12 +37,12 @@ func getVpaScaleTargetRef(vpa *unstructured.Unstructured) (kind, name string, er
 		return "", "", err
 	}
 	if !found {
-		return "", "", fmt.Errorf("vpa %s has no spec.targetRef", vpa.GetName())
+		return "", "", fmt.Errorf("VPA %s has no spec.targetRef", vpa.GetName())
 	}
 	kind, _ = targetRef["kind"].(string)
 	name, _ = targetRef["name"].(string)
 	if kind == "" || name == "" {
-		return "", "", fmt.Errorf("vpa %s has incomplete spec.targetRef", vpa.GetName())
+		return "", "", fmt.Errorf("VPA %s has incomplete spec.targetRef", vpa.GetName())
 	}
 	return kind, name, nil
 }
