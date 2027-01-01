@@ -9,15 +9,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: "go.mod"
 
       - name: Run goreleaser
-        uses: goreleaser/goreleaser-action@v6
+        uses: goreleaser/goreleaser-action@v7
         with:
           # You can pass flags to goreleaser via GORELEASER_ARGS
           # --clean will save you deleting the dist dir
@@ -26,6 +26,20 @@ jobs:
           version: "~> v2" # or 'latest', 'nightly', semver
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN }}
+
+      # GitHub generates the release notes from the PR titles. Repeat the breaking
+      # changes, which have a "!" before the colon ("feat!: ..."), at the top.
+      - name: Highlight breaking changes in the release notes
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN }}
+        run: |
+          notes="$RUNNER_TEMP/notes.md"
+          gh release view "$GITHUB_REF_NAME" --json body --jq .body > "$notes"
+          if ! grep -q '^## .*Breaking Changes' "$notes" && breaking=$(grep -E '^[*-] [a-zA-Z]+(\([^)]*\))?!:' "$notes"); then
+            printf '## ⚠️ Breaking Changes\n%s\n\n' "$breaking" | cat - "$notes" > "$notes.new"
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$notes.new"
+          fi
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -55,4 +69,4 @@ jobs:
           platforms: linux/amd64,linux/arm64
 
       - name: Update new version in krew-index
-        uses: rajatjindal/krew-release-bot@v0.0.46
+        uses: rajatjindal/krew-release-bot@v0.0.51

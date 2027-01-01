@@ -2,6 +2,7 @@ package kor
 
 import (
 	"fmt"
+	"maps"
 
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
@@ -16,6 +17,8 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 var testNamespace = "test-namespace"
@@ -132,7 +135,7 @@ func CreateTestServiceAccount(namespace, name string, labels map[string]string) 
 
 func CreateTestRbacSubject(namespace, serviceAccountName string) *rbacv1.Subject {
 	return &rbacv1.Subject{
-		Kind:      "ServiceAccount",
+		Kind:      string(kinds.ServiceAccount),
 		Name:      serviceAccountName,
 		Namespace: namespace,
 	}
@@ -140,7 +143,7 @@ func CreateTestRbacSubject(namespace, serviceAccountName string) *rbacv1.Subject
 
 func CreateTestRoleRef(roleName string) *rbacv1.RoleRef {
 	return &rbacv1.RoleRef{
-		Kind: "Role",
+		Kind: string(kinds.Role),
 		Name: roleName,
 	}
 }
@@ -200,6 +203,8 @@ func CreateTestEndpoint(namespace, name string, endpointCount int, labels map[st
 			},
 		}
 	}
+	// Callers share label maps such as AppLabels
+	labels = maps.Clone(labels)
 	labels["kubernetes.io/service-name"] = name
 
 	return &discoveryv1.EndpointSlice{
@@ -228,7 +233,7 @@ func ptrToProtocol(p corev1.Protocol) *corev1.Protocol {
 	return &p
 }
 
-func CreateTestHpa(namespace, name, deploymentName string, minReplicas, maxReplicas int32, labels map[string]string) *autoscalingv2.HorizontalPodAutoscaler {
+func CreateTestHPA(namespace, name, deploymentName string, minReplicas, maxReplicas int32, labels map[string]string) *autoscalingv2.HorizontalPodAutoscaler {
 	return &autoscalingv2.HorizontalPodAutoscaler{
 		ObjectMeta: v1.ObjectMeta{
 			Namespace: namespace,
@@ -239,7 +244,7 @@ func CreateTestHpa(namespace, name, deploymentName string, minReplicas, maxRepli
 			MinReplicas: &minReplicas,
 			MaxReplicas: maxReplicas,
 			ScaleTargetRef: autoscalingv2.CrossVersionObjectReference{
-				Kind: "Deployment",
+				Kind: string(kinds.Deployment),
 				Name: deploymentName,
 			},
 		},
@@ -281,7 +286,7 @@ func CreateTestIngress(namespace, name, ServiceName, secretName string, labels m
 	}
 }
 
-func CreateTestPvc(namespace, name string, labels map[string]string, storageClass string) *corev1.PersistentVolumeClaim {
+func CreateTestPVC(namespace, name string, labels map[string]string, storageClass string) *corev1.PersistentVolumeClaim {
 	return &corev1.PersistentVolumeClaim{
 		ObjectMeta: v1.ObjectMeta{
 			Namespace: namespace,
@@ -294,7 +299,7 @@ func CreateTestPvc(namespace, name string, labels map[string]string, storageClas
 	}
 }
 
-func CreateTestPv(name, phase string, labels map[string]string, storageClass string) *corev1.PersistentVolume {
+func CreateTestPV(name, phase string, labels map[string]string, storageClass string) *corev1.PersistentVolume {
 	return &corev1.PersistentVolume{
 		ObjectMeta: v1.ObjectMeta{
 			Name:   name,
@@ -318,7 +323,7 @@ func CreateTestStorageClass(name, provisioner string) *storagev1.StorageClass {
 	}
 }
 
-func CreateTestPdb(namespace, name string, matchLabels, pdbLabels map[string]string) *policyv1.PodDisruptionBudget {
+func CreateTestPDB(namespace, name string, matchLabels, pdbLabels map[string]string) *policyv1.PodDisruptionBudget {
 	return &policyv1.PodDisruptionBudget{
 		ObjectMeta: v1.ObjectMeta{
 			Namespace: namespace,
@@ -344,7 +349,7 @@ func CreateTestSecret(namespace, name string, labels map[string]string) *corev1.
 	}
 }
 
-func CreateTestConfigmap(namespace, name string, labels map[string]string) *corev1.ConfigMap {
+func CreateTestConfigMap(namespace, name string, labels map[string]string) *corev1.ConfigMap {
 	return &corev1.ConfigMap{
 		ObjectMeta: v1.ObjectMeta{
 			Namespace: namespace,
@@ -375,6 +380,23 @@ func CreateTestJob(namespace, name string, status *batchv1.JobStatus, labels map
 			},
 		},
 		Status: *status,
+	}
+}
+
+func CreateTestCronJob(namespace, name string, podSpec corev1.PodSpec) *batchv1.CronJob {
+	return &batchv1.CronJob{
+		ObjectMeta: v1.ObjectMeta{
+			Name:      name,
+			Namespace: namespace,
+		},
+		Spec: batchv1.CronJobSpec{
+			Schedule: "0 3 * * *",
+			JobTemplate: batchv1.JobTemplateSpec{
+				Spec: batchv1.JobSpec{
+					Template: corev1.PodTemplateSpec{Spec: podSpec},
+				},
+			},
+		},
 	}
 }
 
@@ -431,7 +453,7 @@ func CreateTestClusterRoleBindingRoleRef(namespace, name, serviceAccountName str
 
 func CreateTestRoleRefForClusterRole(roleName string) *rbacv1.RoleRef {
 	return &rbacv1.RoleRef{
-		Kind: "ClusterRole",
+		Kind: string(kinds.ClusterRole),
 		Name: roleName,
 	}
 }
@@ -444,20 +466,6 @@ func CreateTestDaemonSet(namespace, name string, labels map[string]string, statu
 			Labels:    labels,
 		},
 		Status: *status,
-	}
-}
-
-func CreateTestUnstructered(kind, apiVersion, namespace, name string) *unstructured.Unstructured {
-	return &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"kind":       kind,
-			"apiVersion": apiVersion,
-			"metadata": map[string]interface{}{
-				"name":      name,
-				"namespace": namespace,
-			},
-			"spec": map[string]interface{}{},
-		},
 	}
 }
 

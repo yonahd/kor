@@ -13,28 +13,28 @@ import (
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-func createTestPvs(t *testing.T) *fake.Clientset {
+func createTestPVs(t *testing.T) *fake.Clientset {
 	clientset := fake.NewClientset()
 
-	pv1 := CreateTestPv("test-pv1", "Bound", AppLabels, "test-sc1")
+	pv1 := CreateTestPV("test-pv1", "Bound", AppLabels, "test-sc1")
 	_, err := clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv1, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "PV", err)
 	}
 
-	pv2 := CreateTestPv("test-pv2", "Available", AppLabels, "test-sc1")
+	pv2 := CreateTestPV("test-pv2", "Available", AppLabels, "test-sc1")
 	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv2, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "PV", err)
 	}
 
-	pv3 := CreateTestPv("test-pv3", "Bound", UsedLabels, "test-sc1")
+	pv3 := CreateTestPV("test-pv3", "Bound", UsedLabels, "test-sc1")
 	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv3, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "PV", err)
 	}
 
-	pv4 := CreateTestPv("test-pv4", "Available", UnusedLabels, "test-sc1")
+	pv4 := CreateTestPV("test-pv4", "Available", UnusedLabels, "test-sc1")
 	_, err = clientset.CoreV1().PersistentVolumes().Create(context.TODO(), pv4, v1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("Error creating fake %s: %v", "PV", err)
@@ -43,24 +43,24 @@ func createTestPvs(t *testing.T) *fake.Clientset {
 	return clientset
 }
 
-func TestProcessPvs(t *testing.T) {
-	clientset := createTestPvs(t)
-	usedPvs, err := processPvs(clientset, &filters.Options{})
+func TestProcessPVs(t *testing.T) {
+	clientset := createTestPVs(t)
+	usedPVs, err := processPVs(clientset, &filters.Options{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
 
-	if len(usedPvs) != 2 {
-		t.Errorf("Expected 2 used pv, got %d", len(usedPvs))
+	if len(usedPVs) != 2 {
+		t.Errorf("Expected 2 used PV, got %d", len(usedPVs))
 	}
 
-	if usedPvs[0].Name != "test-pv2" && usedPvs[1].Name != "test-pv3" {
-		t.Errorf("Expected 'test-pv2', got %s", usedPvs[0])
+	if usedPVs[0].Name != "test-pv2" && usedPVs[1].Name != "test-pv3" {
+		t.Errorf("Expected 'test-pv2', got %s", usedPVs[0])
 	}
 }
 
-func TestGetUnusedPvs(t *testing.T) {
-	clientset := createTestPvs(t)
+func TestGetUnusedPVs(t *testing.T) {
+	clientset := createTestPVs(t)
 
 	opts := common.Opts{
 		WebhookURL:    "",
@@ -71,9 +71,9 @@ func TestGetUnusedPvs(t *testing.T) {
 		GroupBy:       "namespace",
 	}
 
-	output, err := GetUnusedPvs(&filters.Options{}, clientset, "json", opts)
+	output, err := GetUnusedPVs(&filters.Options{}, clientset, "json", opts)
 	if err != nil {
-		t.Fatalf("Error calling GetUnusedPvs: %v", err)
+		t.Fatalf("Error calling GetUnusedPVs: %v", err)
 	}
 
 	expectedOutput := map[string]map[string][]string{

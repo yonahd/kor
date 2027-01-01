@@ -6,15 +6,14 @@ import (
 	"github.com/yonahd/kor/pkg/utils"
 )
 
-var versionCmd = &cobra.Command{
-	Use:   "version",
-	Short: "Print kor version information",
-	Args:  cobra.ExactArgs(0),
-	Run: func(cmd *cobra.Command, args []string) {
-		utils.PrintVersion("")
-	},
-}
-
-func init() {
-	rootCmd.AddCommand(versionCmd)
+// NewVersionCmd returns the command that prints the kor version.
+func NewVersionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print kor version information",
+		Args:  cobra.ExactArgs(0),
+		Run: func(cmd *cobra.Command, args []string) {
+			utils.PrintVersion("")
+		},
+	}
 }

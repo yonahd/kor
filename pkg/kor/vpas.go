@@ -1,9 +1,6 @@
 package kor
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -17,6 +14,7 @@ import (
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 var VpaGVR = schema.GroupVersionResource{
@@ -49,99 +47,72 @@ func getVpaScaleTargetRef(vpa *unstructured.Unstructured) (kind, name string, er
 	return kind, name, nil
 }
 
-func processNamespaceVpas(clientset kubernetes.Interface, dynamicClient dynamic.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
-	deploymentNames, err := getDeploymentNames(clientset, namespace)
+func processNamespaceVPAs(clientset kubernetes.Interface, dynamicClient dynamic.Interface, namespace string, filterOpts *filters.Options, opts common.Opts) ([]ResourceInfo, error) {
+	ctx := filterOpts.RequestContext()
+	deploymentNames, err := getDeploymentNames(ctx, clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
 
-	statefulsetNames, err := getStatefulSetNames(clientset, namespace)
+	statefulSetNames, err := getStatefulSetNames(ctx, clientset, namespace)
 	if err != nil {
 		return nil, err
 	}
 
-	vpas, err := dynamicClient.Resource(VpaGVR).Namespace(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	vpas, err := dynamicClient.Resource(VpaGVR).Namespace(namespace).List(ctx, metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
 
-	var unusedVpas []ResourceInfo
-	for _, vpa := range vpas.Items {
-		vpaObject := vpa
-		if pass, _ := filter.SetObject(&vpaObject).Run(filterOpts); pass {
-			continue
-		}
-
-		// Skip if resource has owner references and ignore flag is set
-		if filterOpts.IgnoreOwnerReferences && len(vpaObject.GetOwnerReferences()) > 0 {
-			continue
-		}
-
-		if vpaObject.GetLabels()["kor/used"] == "false" {
-			unusedVpas = append(unusedVpas, ResourceInfo{Name: vpaObject.GetName(), Reason: "Marked with unused label"})
-			continue
-		}
-
-		kind, name, err := getVpaScaleTargetRef(&vpaObject)
+	unused, err := findUnused(vpas.Items, commonChecks{filterOpts: filterOpts}, func(vpa *unstructured.Unstructured) (string, bool, error) {
+		kind, name, err := getVpaScaleTargetRef(vpa)
 		if err != nil {
-			continue
+			return "", false, nil
 		}
 
 		switch kind {
-		case "Deployment":
-			if !slices.Contains(deploymentNames, name) {
-				unusedVpas = append(unusedVpas, ResourceInfo{Name: vpaObject.GetName(), Reason: "Scale target Deployment does not exist"})
-			}
-		case "StatefulSet":
-			if !slices.Contains(statefulsetNames, name) {
-				unusedVpas = append(unusedVpas, ResourceInfo{Name: vpaObject.GetName(), Reason: "Scale target StatefulSet does not exist"})
-			}
+		case string(kinds.Deployment):
+			return "Scale target Deployment does not exist", !slices.Contains(deploymentNames, name), nil
+		case string(kinds.StatefulSet):
+			return "Scale target StatefulSet does not exist", !slices.Contains(statefulSetNames, name), nil
+		default:
+			return "", false, nil
 		}
+	})
+	if err != nil {
+		return nil, err
 	}
+
 	if opts.DeleteFlag {
-		if unusedVpas, err = DeleteDynamicResource(unusedVpas, dynamicClient, namespace, VpaGVR, opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete VPA %s in namespace %s: %v\n", unusedVpas, namespace, err)
+		unused, err = DeleteDynamicResource(ctx, unused, dynamicClient, namespace, VpaGVR, opts.NoInteractive)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to delete %s %s in namespace %s: %v\n", kinds.VerticalPodAutoscaler.DisplayName(), unused, namespace, err)
 		}
 	}
-	return unusedVpas, nil
+	return unused, nil
 }
 
-func GetUnusedVpas(filterOpts *filters.Options, clientset kubernetes.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
+func GetUnusedVPAs(filterOpts *filters.Options, clientset kubernetes.Interface, dynamicClient dynamic.Interface, outputFormat string, opts common.Opts) (string, error) {
 	resources := make(map[string]map[string][]ResourceInfo)
 
-	if isVpaSupported(clientset) {
-		for _, namespace := range filterOpts.Namespaces(clientset) {
-			diff, err := processNamespaceVpas(clientset, dynamicClient, namespace, filterOpts, opts)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
-				continue
-			}
-			switch opts.GroupBy {
-			case "namespace":
-				resources[namespace] = make(map[string][]ResourceInfo)
-				resources[namespace]["Vpa"] = diff
-			case "resource":
-				appendResources(resources, "Vpa", namespace, diff)
-			}
+	if !isVpaSupported(clientset) {
+		return formatResources(resources, outputFormat, opts)
+	}
+
+	for _, namespace := range filterOpts.Namespaces(clientset) {
+		diff, err := processNamespaceVPAs(clientset, dynamicClient, namespace, filterOpts, opts)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to process namespace %s: %v\n", namespace, err)
+			continue
+		}
+		switch opts.GroupBy {
+		case "namespace":
+			resources[namespace] = make(map[string][]ResourceInfo)
+			resources[namespace][kinds.VerticalPodAutoscaler.ResultName()] = diff
+		case "resource":
+			appendResources(resources, kinds.VerticalPodAutoscaler.ResultName(), namespace, diff)
 		}
 	}
 
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedVpas, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedVpas, nil
+	return formatResources(resources, outputFormat, opts)
 }

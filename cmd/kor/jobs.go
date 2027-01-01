@@ -1,31 +1,19 @@
 package kor
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
+	"github.com/yonahd/kor/pkg/kinds"
 	"github.com/yonahd/kor/pkg/kor"
-	"github.com/yonahd/kor/pkg/utils"
 )
 
-var jobCmd = &cobra.Command{
-	Use:     "job",
-	Aliases: []string{"jobs"},
-	Short:   "Gets unused jobs",
-	Args:    cobra.ExactArgs(0),
-	Run: func(cmd *cobra.Command, args []string) {
-		clientset := kor.GetKubeClient(kubeconfig)
-
-		if response, err := kor.GetUnusedJobs(filterOptions, clientset, outputFormat, opts); err != nil {
-			fmt.Println(err)
-		} else {
-			utils.PrintLogo(outputFormat, opts.ClusterName)
-			fmt.Println(response)
-		}
-	},
-}
-
-func init() {
-	rootCmd.AddCommand(jobCmd)
+// NewJobCmd returns the command that finds unused Jobs.
+func NewJobCmd(cfg *Config) *cobra.Command {
+	return &cobra.Command{
+		Use:     kinds.Job.CommandName(),
+		Aliases: kinds.Job.CommandAliases(),
+		Short:   "Gets unused " + kinds.Job.DisplayPlural(),
+		Args:    cobra.ExactArgs(0),
+		Run:     runUnused(cfg, kor.GetUnusedJobs),
+	}
 }

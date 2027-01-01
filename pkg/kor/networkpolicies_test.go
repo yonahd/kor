@@ -50,7 +50,7 @@ func createTestNetworkPolicies(t *testing.T) *fake.Clientset {
 	for _, pod := range pods {
 		_, err := clientset.CoreV1().Pods(pod.Namespace).Create(context.TODO(), pod, v1.CreateOptions{})
 		if err != nil {
-			t.Fatalf("Error creating fake pod: %v", err)
+			t.Fatalf("Error creating fake Pod: %v", err)
 		}
 	}
 
@@ -59,8 +59,8 @@ func createTestNetworkPolicies(t *testing.T) *fake.Clientset {
 		CreateTestNetworkPolicy("netpol-1", testNamespace, UsedLabels, v1.LabelSelector{}, nil, nil),
 		CreateTestNetworkPolicy("netpol-2", testNamespace, UnusedLabels, v1.LabelSelector{}, nil, nil),
 
-		// with pod selectors
-		// no pods are selected
+		// with Pod selectors
+		// no Pods are selected
 		CreateTestNetworkPolicy("netpol-3", testNamespace, AppLabels, *v1.SetAsLabelSelector(podLabels2), nil, nil),
 
 		// with ingress/egress rules
@@ -68,7 +68,7 @@ func createTestNetworkPolicies(t *testing.T) *fake.Clientset {
 		CreateTestNetworkPolicy("netpol-4", testNamespace, AppLabels, *v1.SetAsLabelSelector(podLabels1), nil, nil),
 		// allow-all ingress
 		CreateTestNetworkPolicy("netpol-5", testNamespace, AppLabels, *v1.SetAsLabelSelector(podLabels1), []networkingv1.NetworkPolicyIngressRule{{}}, nil),
-		// allow ingress to some pods
+		// allow ingress to some Pods
 		CreateTestNetworkPolicy("netpol-6", testNamespace, AppLabels, *v1.SetAsLabelSelector(podLabels1), []networkingv1.NetworkPolicyIngressRule{{
 			From: []networkingv1.NetworkPolicyPeer{
 				{
@@ -78,7 +78,7 @@ func createTestNetworkPolicies(t *testing.T) *fake.Clientset {
 				},
 			},
 		}}, nil),
-		// ingress matches 0 pods
+		// ingress peers match 0 Pods, still in use because selected Pods are isolated
 		CreateTestNetworkPolicy("netpol-7", testNamespace, AppLabels, *v1.SetAsLabelSelector(podLabels1), []networkingv1.NetworkPolicyIngressRule{{
 			From: []networkingv1.NetworkPolicyPeer{
 				{
@@ -108,14 +108,14 @@ func createTestNetworkPolicies(t *testing.T) *fake.Clientset {
 				},
 			},
 		},
-	}}) // egress only - matches 0 pods
+	}}) // egress only - peers match 0 Pods, still in use because selected Pods are isolated
 	netpol9.Spec.PolicyTypes = []networkingv1.PolicyType{networkingv1.PolicyTypeEgress}
 	netpols = append(netpols, netpol9)
 
 	for _, netpol := range netpols {
 		_, err := clientset.NetworkingV1().NetworkPolicies(netpol.Namespace).Create(context.TODO(), netpol, v1.CreateOptions{})
 		if err != nil {
-			t.Fatalf("Error creating fake networkpolicy: %v", err)
+			t.Fatalf("Error creating fake NetworkPolicy: %v", err)
 		}
 	}
 
@@ -165,9 +165,9 @@ func TestRetrievePodsForSelector(t *testing.T) {
 			"app.kubernetes.io/version": "v1",
 		},
 	}
-	pods, err := retrievePodsForSelector(clientset, testNamespace, selector)
+	pods, err := retrievePodsForSelector(context.Background(), clientset, testNamespace, selector)
 	if err != nil {
-		t.Errorf("Error retrieving pods for selector %v: %v", selector, err)
+		t.Errorf("Error retrieving Pods for selector %v: %v", selector, err)
 	}
 
 	expectedPods := []string{
@@ -175,66 +175,13 @@ func TestRetrievePodsForSelector(t *testing.T) {
 	}
 
 	if len(pods) != len(expectedPods) {
-		t.Errorf("Expected %d pods, got %d", len(expectedPods), len(pods))
+		t.Errorf("Expected %d Pods, got %d", len(expectedPods), len(pods))
 	}
 
 	for i, pod := range pods {
 		if pod.Name != expectedPods[i] {
-			t.Errorf("Expected pod %s, got %v", expectedPods[i], pod)
+			t.Errorf("Expected Pod %s, got %v", expectedPods[i], pod)
 		}
-	}
-}
-
-func TestIsAnyPodMatchedInSources(t *testing.T) {
-	clientset := createTestNetworkPolicies(t)
-
-	sources := []networkingv1.NetworkPolicyPeer{
-		{
-			PodSelector: &v1.LabelSelector{
-				MatchLabels: map[string]string{
-					"app.kubernetes.io/version": "v1",
-				},
-			},
-		},
-	}
-
-	matched, err := isAnyPodMatchedInSources(clientset, sources)
-	if err != nil {
-		t.Errorf("Error checking if sources match any pods: %v", err)
-	}
-
-	if !matched {
-		t.Error("Expected matching pods, got none")
-	}
-}
-
-func TestIsAnyIngressRuleUsed(t *testing.T) {
-	clientset := createTestNetworkPolicies(t)
-
-	netpol := CreateTestNetworkPolicy("netpol-0", testNamespace, AppLabels, v1.LabelSelector{}, nil, nil)
-
-	used, err := isAnyIngressRuleUsed(clientset, *netpol)
-	if err != nil {
-		t.Errorf("Error checking if any ingress rule is used: %v", err)
-	}
-
-	if !used {
-		t.Error("Expected ingress rules in use, got none")
-	}
-}
-
-func TestIsAnyEgressRuleUsed(t *testing.T) {
-	clientset := createTestNetworkPolicies(t)
-
-	netpol := CreateTestNetworkPolicy("netpol-0", testNamespace, AppLabels, v1.LabelSelector{}, nil, nil)
-
-	used, err := isAnyEgressRuleUsed(clientset, *netpol)
-	if err != nil {
-		t.Errorf("Error checking if any egress rule is used: %v", err)
-	}
-
-	if used {
-		t.Error("Expected ingress rules not in use, got used rules")
 	}
 }
 
@@ -249,17 +196,18 @@ func TestProcessNamespaceNetworkPolicies(t *testing.T) {
 	expectedUnusedNetpols := []string{
 		"netpol-2",
 		"netpol-3",
-		"netpol-7",
-		"netpol-9",
 	}
 
 	if len(unusedNetpols) != len(expectedUnusedNetpols) {
-		t.Errorf("Expected %d unused networkpolicies, got %d", len(expectedUnusedNetpols), len(unusedNetpols))
+		t.Fatalf("Expected %d unused NetworkPolicies, got %d", len(expectedUnusedNetpols), len(unusedNetpols))
 	}
 
 	for i, netpol := range unusedNetpols {
 		if netpol.Name != expectedUnusedNetpols[i] {
-			t.Errorf("Expected unused networkpolicy %s, got %s", expectedUnusedNetpols[i], netpol)
+			t.Errorf("Expected unused NetworkPolicy %s, got %s", expectedUnusedNetpols[i], netpol)
+		}
+		if netpol.Name == "netpol-3" && netpol.Reason != "NetworkPolicy applies to 0 Pods" {
+			t.Errorf("Expected reason %q for netpol-3, got %q", "NetworkPolicy applies to 0 Pods", netpol.Reason)
 		}
 	}
 }
@@ -311,8 +259,6 @@ func TestGetUnusedNetworkPolicies(t *testing.T) {
 			"NetworkPolicy": []string{
 				"netpol-2",
 				"netpol-3",
-				"netpol-7",
-				"netpol-9",
 			},
 		},
 	}

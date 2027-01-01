@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -26,8 +27,8 @@ func createTestStorageClass(t *testing.T) *fake.Clientset {
 }
 
 func TestRetrieveUsedStorageClassesFromPVCs(t *testing.T) {
-	clientset := createTestPvcs(t)
-	usedStorageClasses, err := retrieveUsedStorageClasses(clientset)
+	clientset := createTestPVCs(t)
+	usedStorageClasses, err := retrieveUsedStorageClasses(context.Background(), clientset)
 
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
@@ -39,8 +40,8 @@ func TestRetrieveUsedStorageClassesFromPVCs(t *testing.T) {
 }
 
 func TestRetrieveUsedStorageClassesFromPVs(t *testing.T) {
-	clientset := createTestPvs(t)
-	usedStorageClasses, err := retrieveUsedStorageClasses(clientset)
+	clientset := createTestPVs(t)
+	usedStorageClasses, err := retrieveUsedStorageClasses(context.Background(), clientset)
 
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
@@ -103,7 +104,7 @@ func TestGetUnusedStorageClassesStructured(t *testing.T) {
 func TestFilterOwnerReferencedStorageClasses(t *testing.T) {
 	clientset := fake.NewClientset()
 
-	// Create two storage classes - one owned by another resource, one standalone
+	// Create two StorageClasses - one owned by another resource, one standalone
 	// StorageClass owned by another resource
 	ownedSC := CreateTestStorageClass("owned-sc", "kor.com")
 	// Add owner reference to another resource
@@ -151,5 +152,54 @@ func TestFilterOwnerReferencedStorageClasses(t *testing.T) {
 
 	if unusedWithFilter[0].Name != "standalone-sc" {
 		t.Errorf("Expected standalone-sc to be unused, got %s", unusedWithFilter[0].Name)
+	}
+}
+
+func TestSkipDefaultStorageClasses(t *testing.T) {
+	clientset := fake.NewClientset()
+
+	classes := []struct {
+		name        string
+		annotations map[string]string
+	}{
+		{
+			name:        "default-sc",
+			annotations: map[string]string{"storageclass.kubernetes.io/is-default-class": "true"},
+		},
+		{
+			name:        "beta-default-sc",
+			annotations: map[string]string{"storageclass.beta.kubernetes.io/is-default-class": "true"},
+		},
+		{
+			name:        "non-default-sc",
+			annotations: map[string]string{"storageclass.kubernetes.io/is-default-class": "false"},
+		},
+		{
+			name: "regular-sc",
+		},
+	}
+
+	for _, tc := range classes {
+		sc := CreateTestStorageClass(tc.name, "kor.com")
+		sc.Annotations = tc.annotations
+		if _, err := clientset.StorageV1().StorageClasses().Create(context.TODO(), sc, v1.CreateOptions{}); err != nil {
+			t.Fatalf("Error creating fake StorageClass %s: %v", tc.name, err)
+		}
+	}
+
+	unusedStorageClasses, err := processStorageClasses(clientset, &filters.Options{})
+	if err != nil {
+		t.Fatalf("Error processing StorageClasses: %v", err)
+	}
+
+	got := make([]string, len(unusedStorageClasses))
+	for i, sc := range unusedStorageClasses {
+		got[i] = sc.Name
+	}
+	slices.Sort(got)
+
+	want := []string{"non-default-sc", "regular-sc"}
+	if !slices.Equal(got, want) {
+		t.Errorf("Expected unused StorageClasses %v, got %v", want, got)
 	}
 }

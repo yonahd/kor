@@ -1,31 +1,19 @@
 package kor
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
+	"github.com/yonahd/kor/pkg/kinds"
 	"github.com/yonahd/kor/pkg/kor"
-	"github.com/yonahd/kor/pkg/utils"
 )
 
-var roleCmd = &cobra.Command{
-	Use:     "role",
-	Aliases: []string{"roles"},
-	Short:   "Gets unused roles",
-	Args:    cobra.NoArgs,
-	Run: func(cmd *cobra.Command, args []string) {
-		clientset := kor.GetKubeClient(kubeconfig)
-
-		if response, err := kor.GetUnusedRoles(filterOptions, clientset, outputFormat, opts); err != nil {
-			fmt.Println(err)
-		} else {
-			utils.PrintLogo(outputFormat, opts.ClusterName)
-			fmt.Println(response)
-		}
-	},
-}
-
-func init() {
-	rootCmd.AddCommand(roleCmd)
+// NewRoleCmd returns the command that finds unused Roles.
+func NewRoleCmd(cfg *Config) *cobra.Command {
+	return &cobra.Command{
+		Use:     kinds.Role.CommandName(),
+		Aliases: kinds.Role.CommandAliases(),
+		Short:   "Gets unused " + kinds.Role.DisplayPlural(),
+		Args:    cobra.NoArgs,
+		Run:     runUnused(cfg, kor.GetUnusedRoles),
+	}
 }

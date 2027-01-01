@@ -1,32 +1,19 @@
 package kor
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
+	"github.com/yonahd/kor/pkg/kinds"
 	"github.com/yonahd/kor/pkg/kor"
-	"github.com/yonahd/kor/pkg/utils"
 )
 
-var hpaCmd = &cobra.Command{
-	Use:     "horizontalpodautoscaler",
-	Aliases: []string{"hpa", "horizontalpodautoscalers"},
-	Short:   "Gets unused hpas",
-	Args:    cobra.NoArgs,
-	Run: func(cmd *cobra.Command, args []string) {
-		clientset := kor.GetKubeClient(kubeconfig)
-
-		if response, err := kor.GetUnusedHpas(filterOptions, clientset, outputFormat, opts); err != nil {
-			fmt.Println(err)
-		} else {
-			utils.PrintLogo(outputFormat, opts.ClusterName)
-			fmt.Println(response)
-		}
-
-	},
-}
-
-func init() {
-	rootCmd.AddCommand(hpaCmd)
+// NewHPACmd returns the command that finds unused HPAs.
+func NewHPACmd(cfg *Config) *cobra.Command {
+	return &cobra.Command{
+		Use:     kinds.HorizontalPodAutoscaler.CommandName(),
+		Aliases: kinds.HorizontalPodAutoscaler.CommandAliases(),
+		Short:   "Gets unused " + kinds.HorizontalPodAutoscaler.DisplayPlural(),
+		Args:    cobra.NoArgs,
+		Run:     runUnused(cfg, kor.GetUnusedHPAs),
+	}
 }

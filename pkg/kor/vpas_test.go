@@ -72,7 +72,7 @@ func createTestVpas(t *testing.T) (*fake.Clientset, *dynamicfake.FakeDynamicClie
 func TestExtractUnusedVpas(t *testing.T) {
 	clientset, dynamicClient := createTestVpas(t)
 
-	unusedVpas, err := processNamespaceVpas(clientset, dynamicClient, testNamespace, &filters.Options{}, common.Opts{})
+	unusedVpas, err := processNamespaceVPAs(clientset, dynamicClient, testNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -99,7 +99,7 @@ func TestProcessNamespaceVpasWithDeleteFlag(t *testing.T) {
 		DeleteFlag:    true,
 		NoInteractive: true,
 	}
-	unusedVpas, err := processNamespaceVpas(clientset, dynamicClient, testNamespace, &filters.Options{}, opts)
+	unusedVpas, err := processNamespaceVPAs(clientset, dynamicClient, testNamespace, &filters.Options{}, opts)
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -118,7 +118,7 @@ func TestProcessNamespaceVpasWithDeleteFlag(t *testing.T) {
 	}
 }
 
-func TestGetUnusedVpasStructured(t *testing.T) {
+func TestGetUnusedVPAsStructured(t *testing.T) {
 	clientset, dynamicClient := createTestVpas(t)
 
 	clientset.Discovery().(*discoveryfake.FakeDiscovery).Resources = append(
@@ -144,9 +144,9 @@ func TestGetUnusedVpasStructured(t *testing.T) {
 		GroupBy:       "namespace",
 	}
 
-	output, err := GetUnusedVpas(&filters.Options{}, clientset, dynamicClient, "json", opts)
+	output, err := GetUnusedVPAs(&filters.Options{}, clientset, dynamicClient, "json", opts)
 	if err != nil {
-		t.Fatalf("Error calling GetUnusedVpas: %v", err)
+		t.Fatalf("Error calling GetUnusedVPAs: %v", err)
 	}
 
 	expectedOutput := map[string]map[string][]string{
@@ -169,7 +169,7 @@ func TestGetUnusedVpasStructured(t *testing.T) {
 	}
 }
 
-func TestGetUnusedVpasUnsupported(t *testing.T) {
+func TestGetUnusedVPAsUnsupported(t *testing.T) {
 	clientset, dynamicClient := createTestVpas(t)
 
 	opts := common.Opts{
@@ -181,9 +181,9 @@ func TestGetUnusedVpasUnsupported(t *testing.T) {
 		GroupBy:       "namespace",
 	}
 
-	output, err := GetUnusedVpas(&filters.Options{}, clientset, dynamicClient, "json", opts)
+	output, err := GetUnusedVPAs(&filters.Options{}, clientset, dynamicClient, "json", opts)
 	if err != nil {
-		t.Fatalf("Error calling GetUnusedVpas: %v", err)
+		t.Fatalf("Error calling GetUnusedVPAs: %v", err)
 	}
 
 	if output != "{}" {
@@ -256,7 +256,7 @@ func TestProcessNamespaceVpasWithExcludeLabels(t *testing.T) {
 	filterOpts := &filters.Options{
 		ExcludeLabels: []string{"kor/used=false"},
 	}
-	unusedVpas, err := processNamespaceVpas(clientset, dynamicClient, testNamespace, filterOpts, common.Opts{})
+	unusedVpas, err := processNamespaceVPAs(clientset, dynamicClient, testNamespace, filterOpts, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -298,7 +298,7 @@ func TestProcessNamespaceVpasSkipsInvalidTargetRef(t *testing.T) {
 		}
 	}
 
-	unusedVpas, err := processNamespaceVpas(clientset, dynamicClient, testNamespace, &filters.Options{}, common.Opts{})
+	unusedVpas, err := processNamespaceVPAs(clientset, dynamicClient, testNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -317,7 +317,7 @@ func TestProcessNamespaceVpasSkipsInvalidTargetRef(t *testing.T) {
 func TestProcessNamespaceVpasMarkedUnusedReason(t *testing.T) {
 	clientset, dynamicClient := createTestVpas(t)
 
-	unusedVpas, err := processNamespaceVpas(clientset, dynamicClient, testNamespace, &filters.Options{}, common.Opts{})
+	unusedVpas, err := processNamespaceVPAs(clientset, dynamicClient, testNamespace, &filters.Options{}, common.Opts{})
 	if err != nil {
 		t.Errorf("Expected no error, got %v", err)
 	}
@@ -334,7 +334,7 @@ func TestProcessNamespaceVpasMarkedUnusedReason(t *testing.T) {
 	t.Errorf("Expected %s in unused VPAs, got %v", target, unusedVpas)
 }
 
-func TestGetUnusedVpasYamlOutput(t *testing.T) {
+func TestGetUnusedVPAsYamlOutput(t *testing.T) {
 	clientset, dynamicClient := createTestVpas(t)
 
 	clientset.Discovery().(*discoveryfake.FakeDiscovery).Resources = append(
@@ -354,9 +354,9 @@ func TestGetUnusedVpasYamlOutput(t *testing.T) {
 	opts := common.Opts{
 		GroupBy: "namespace",
 	}
-	output, err := GetUnusedVpas(&filters.Options{}, clientset, dynamicClient, "yaml", opts)
+	output, err := GetUnusedVPAs(&filters.Options{}, clientset, dynamicClient, "yaml", opts)
 	if err != nil {
-		t.Fatalf("Error calling GetUnusedVpas: %v", err)
+		t.Fatalf("Error calling GetUnusedVPAs: %v", err)
 	}
 
 	for _, name := range []string{"test-vpa2", "test-vpa4", "test-vpa6"} {
@@ -366,7 +366,7 @@ func TestGetUnusedVpasYamlOutput(t *testing.T) {
 	}
 }
 
-func TestGetUnusedVpasGroupByResource(t *testing.T) {
+func TestGetUnusedVPAsGroupByResource(t *testing.T) {
 	clientset, dynamicClient := createTestVpas(t)
 
 	clientset.Discovery().(*discoveryfake.FakeDiscovery).Resources = append(
@@ -386,9 +386,9 @@ func TestGetUnusedVpasGroupByResource(t *testing.T) {
 	opts := common.Opts{
 		GroupBy: "resource",
 	}
-	output, err := GetUnusedVpas(&filters.Options{}, clientset, dynamicClient, "json", opts)
+	output, err := GetUnusedVPAs(&filters.Options{}, clientset, dynamicClient, "json", opts)
 	if err != nil {
-		t.Fatalf("Error calling GetUnusedVpas: %v", err)
+		t.Fatalf("Error calling GetUnusedVPAs: %v", err)
 	}
 
 	expectedOutput := map[string]map[string][]string{

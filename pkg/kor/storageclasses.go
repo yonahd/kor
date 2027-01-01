@@ -1,32 +1,33 @@
 package kor
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
-	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 
+	storagev1 "k8s.io/api/storage/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 
 	"github.com/yonahd/kor/pkg/common"
 	"github.com/yonahd/kor/pkg/filters"
+	"github.com/yonahd/kor/pkg/kinds"
 )
 
 //go:embed exceptions/storageclasses/storageclasses.json
 var storageClassesConfig []byte
 
-func retrieveUsedStorageClasses(clientset kubernetes.Interface) ([]string, error) {
-	pvs, err := clientset.CoreV1().PersistentVolumes().List(context.TODO(), metav1.ListOptions{})
+func retrieveUsedStorageClasses(ctx context.Context, clientset kubernetes.Interface) ([]string, error) {
+	pvs, err := clientset.CoreV1().PersistentVolumes().List(ctx, metav1.ListOptions{})
 	if err != nil {
 		fmt.Printf("Failed to list PVs: %v\n", err)
 		os.Exit(1)
 	}
 
-	pvcs, err := clientset.CoreV1().PersistentVolumeClaims("").List(context.TODO(), metav1.ListOptions{})
+	pvcs, err := clientset.CoreV1().PersistentVolumeClaims("").List(ctx, metav1.ListOptions{})
 	if err != nil {
 		fmt.Printf("Failed to list PVCs: %v\n", err)
 		os.Exit(1)
@@ -51,8 +52,13 @@ func retrieveUsedStorageClasses(clientset kubernetes.Interface) ([]string, error
 	return usedStorageClasses, err
 }
 
+func isDefaultStorageClass(sc storagev1.StorageClass) bool {
+	return sc.Annotations["storageclass.kubernetes.io/is-default-class"] == "true" ||
+		sc.Annotations["storageclass.beta.kubernetes.io/is-default-class"] == "true"
+}
+
 func processStorageClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ([]ResourceInfo, error) {
-	scs, err := clientset.StorageV1().StorageClasses().List(context.TODO(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
+	scs, err := clientset.StorageV1().StorageClasses().List(filterOpts.RequestContext(), metav1.ListOptions{LabelSelector: filterOpts.IncludeLabels})
 	if err != nil {
 		return nil, err
 	}
@@ -62,83 +68,22 @@ func processStorageClasses(clientset kubernetes.Interface, filterOpts *filters.O
 		return nil, err
 	}
 
-	var unusedStorageClasses []ResourceInfo
-	storageClassNames := make([]string, 0, len(scs.Items))
+	// Skip default StorageClasses as they are used by PVCs without an explicit StorageClass
+	items := slices.DeleteFunc(scs.Items, isDefaultStorageClass)
 
-	for _, sc := range scs.Items {
-		// Skip resources with ownerReferences if the general flag is set
-		if filterOpts.IgnoreOwnerReferences && len(sc.OwnerReferences) > 0 {
-			continue
-		}
-
-		if pass, _ := filter.SetObject(&sc).Run(filterOpts); pass {
-			continue
-		}
-
-		if sc.Labels["kor/used"] == "false" {
-			unusedStorageClasses = append(unusedStorageClasses, ResourceInfo{Name: sc.Name, Reason: "Marked with unused label"})
-			continue
-		}
-
-		exceptionFound, err := isResourceException(sc.Name, sc.Namespace, config.ExceptionStorageClasses)
-		if err != nil {
-			return nil, err
-		}
-
-		if exceptionFound {
-			continue
-		}
-
-		storageClassNames = append(storageClassNames, sc.Name)
-	}
-
-	usedStorageClasses, err := retrieveUsedStorageClasses(clientset)
+	storageClassNames, unusedStorageClasses, err := splitCandidates(items, commonChecks{filterOpts: filterOpts, exceptions: config.ExceptionStorageClasses})
 	if err != nil {
 		return nil, err
 	}
 
-	diff := CalculateResourceDifference(usedStorageClasses, storageClassNames)
-	for _, name := range diff {
-		unusedStorageClasses = append(unusedStorageClasses, ResourceInfo{Name: name, Reason: "Not in Use"})
+	usedStorageClasses, err := retrieveUsedStorageClasses(filterOpts.RequestContext(), clientset)
+	if err != nil {
+		return nil, err
 	}
-	return unusedStorageClasses, nil
+
+	return append(unusedStorageClasses, unreferenced(usedStorageClasses, storageClassNames, "Not in Use")...), nil
 }
 
 func GetUnusedStorageClasses(filterOpts *filters.Options, clientset kubernetes.Interface, outputFormat string, opts common.Opts) (string, error) {
-	resources := make(map[string]map[string][]ResourceInfo)
-	diff, err := processStorageClasses(clientset, filterOpts)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to process storageClasses: %v\n", err)
-	}
-	if opts.DeleteFlag {
-		if diff, err = DeleteResource(diff, clientset, "", "StorageClass", opts.NoInteractive); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to delete StorageClass %s: %v\n", diff, err)
-		}
-	}
-	switch opts.GroupBy {
-	case "namespace":
-		resources[""] = make(map[string][]ResourceInfo)
-		resources[""]["StorageClass"] = diff
-	case "resource":
-		appendResources(resources, "StorageClass", "", diff)
-	}
-
-	var outputBuffer bytes.Buffer
-	var jsonResponse []byte
-	switch outputFormat {
-	case "table":
-		outputBuffer = FormatOutput(resources, opts)
-	case "json", "yaml":
-		var err error
-		if jsonResponse, err = json.MarshalIndent(resources, "", "  "); err != nil {
-			return "", err
-		}
-	}
-
-	unusedStorageClasses, err := unusedResourceFormatter(outputFormat, outputBuffer, opts, jsonResponse)
-	if err != nil {
-		fmt.Printf("err: %v\n", err)
-	}
-
-	return unusedStorageClasses, nil
+	return getUnusedClusterScoped(kinds.StorageClass, processStorageClasses, filterOpts, clientset, outputFormat, opts)
 }

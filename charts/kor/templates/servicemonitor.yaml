@@ -5,19 +5,20 @@ metadata:
   labels:
     {{- include "kor.labels" . | nindent 4 }}
     app: {{ .Values.prometheusExporter.name }}
+    {{- with .Values.prometheusExporter.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
   name: {{ .Values.prometheusExporter.name }}
 {{- if .Values.prometheusExporter.serviceMonitor.namespace }}
   namespace: {{ .Values.prometheusExporter.serviceMonitor.namespace }}
 {{- end }}
 spec:
   endpoints:
-  - targetPort: 8080
+  - targetPort: {{ include "kor.exporterPort" . }}
 {{- if .Values.prometheusExporter.serviceMonitor.interval }}
     interval: {{ .Values.prometheusExporter.serviceMonitor.interval }}
 {{- end }}
-{{- if .Values.prometheusExporter.serviceMonitor.telemetryPath }}
-    path: {{ .Values.prometheusExporter.serviceMonitor.telemetryPath }}
-{{- end }}
+    path: {{ include "kor.exporterMetricsPath" . }}
 {{- if .Values.prometheusExporter.serviceMonitor.timeout }}
     scrapeTimeout: {{ .Values.prometheusExporter.serviceMonitor.timeout }}
 {{- end }}
