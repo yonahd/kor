@@ -34,6 +34,7 @@ Kor is a tool to discover unused Kubernetes resources. Currently, Kor can identi
 - ReplicaSets
 - DaemonSets
 - StorageClasses
+- IngressClasses
 - NetworkPolicies
 - RoleBindings
 - VolumeAttachments
@@ -136,6 +137,7 @@ Kor provides various subcommands to identify and list unused resources. The avai
 - `pv` - Gets unused PVs in the cluster (non namespaced resource).
 - `storageclass` - Gets unused StorageClasses in the cluster (non namespaced resource).
 - `ingress` - Gets unused Ingresses for the specified namespace or all namespaces.
+- `ingressclass` - Gets unused IngressClasses in the cluster (non namespaced resource).
 - `pdb` - Gets unused PDBs for the specified namespace or all namespaces.
 - `crd` - Gets unused CRDs in the cluster (non namespaced resource).
 - `job` - Gets unused Jobs for the specified namespace or all namespaces.
@@ -214,6 +216,7 @@ kor [subcommand] --help
 | Services        | Services with no endpoints                                                                                                                                                                                                        |                                                                                                                                                                       |
 | StatefulSets    | StatefulSets with no replicas                                                                                                                                                                                                     |                                                                                                                                                                       |
 | StorageClasses  | StorageClasses not used by any PVs / PVCs                                                                                                                                                                                         |                                                                                                                                                                       |
+| IngressClasses  | IngressClasses not referenced by any Ingress in any namespace, through `spec.ingressClassName` or the legacy `kubernetes.io/ingress.class` annotation. Default IngressClasses (`ingressclass.kubernetes.io/is-default-class: "true"`) are skipped | IngressClasses used only by Ingresses created on demand, such as those of cert-manager HTTP-01 solvers, which are not seen between runs |
 | VolumeAttachments | VolumeAttachments referencing a non-existent Node, PV, or CSI driver (no CSIDriver object, and not registered on the Node)                                                                                                        |
 
 Resources of these types other than Nodes that are stuck in deletion on finalizers are also reported, with the reason `Pending deletion waiting for finalizers`.

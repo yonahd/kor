@@ -88,6 +88,11 @@ func retrieveNoNamespaceDiff(clientset kubernetes.Interface, apiExtClient apiext
 				return getUnusedStorageClasses(clientset, filterOpts)
 			})
 			markedForRemoval[counter] = true
+		case kinds.IngressClass:
+			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
+				return getUnusedIngressClasses(clientset, filterOpts)
+			})
+			markedForRemoval[counter] = true
 		case kinds.VolumeAttachment:
 			noNamespaceJobs = append(noNamespaceJobs, func() ResourceDiff {
 				return getUnusedVolumeAttachments(clientset, filterOpts)

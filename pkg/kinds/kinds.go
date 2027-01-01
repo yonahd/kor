@@ -22,6 +22,7 @@ const (
 	Deployment               Kind = "Deployment"
 	HorizontalPodAutoscaler  Kind = "HorizontalPodAutoscaler"
 	Ingress                  Kind = "Ingress"
+	IngressClass             Kind = "IngressClass"
 	Job                      Kind = "Job"
 	NetworkPolicy            Kind = "NetworkPolicy"
 	Node                     Kind = "Node"
@@ -70,6 +71,7 @@ var all = map[Kind]names{
 	EndpointSlice:            {},
 	HorizontalPodAutoscaler:  {abbreviation: "HPA", result: "Hpa", shortNames: []string{"hpa"}},
 	Ingress:                  {shortNames: []string{"ing"}},
+	IngressClass:             {},
 	Job:                      {},
 	NetworkPolicy:            {shortNames: []string{"netpol"}},
 	Node:                     {},

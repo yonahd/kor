@@ -92,6 +92,7 @@ func TestProcessReportsResourcesPendingDeletion(t *testing.T) {
 		}},
 		{"StatefulSet", CreateTestStatefulSet(testNamespace, "test-statefulset", 1, AppLabels), namespaced(processNamespaceStatefulSets)},
 		{"StorageClass", CreateTestStorageClass("test-sc", "test-provisioner"), clusterScoped(processStorageClasses)},
+		{"IngressClass", CreateTestIngressClass("test-ingressclass", "example.com/ingress"), clusterScoped(processIngressClasses)},
 		{"VolumeAttachment", CreateTestVolumeAttachment("test-va", "test-attacher", "test-node", "test-pv"), clusterScoped(processVolumeAttachments)},
 	}
 
