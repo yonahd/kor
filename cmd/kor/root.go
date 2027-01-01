@@ -90,6 +90,7 @@ func New(cfg *Config) *cobra.Command {
 		NewPDBCmd(cfg),
 		NewPodCmd(cfg),
 		NewPriorityClassCmd(cfg),
+		NewRuntimeClassCmd(cfg),
 		NewPVCmd(cfg),
 		NewPVCCmd(cfg),
 		NewReplicaSetCmd(cfg),

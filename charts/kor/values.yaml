@@ -148,5 +148,8 @@ rbac:
     - apiGroups: ["scheduling.k8s.io"]
       resources: ["priorityclasses"]
 
+    - apiGroups: ["node.k8s.io"]
+      resources: ["runtimeclasses"]
+
     - apiGroups: ["apiextensions.k8s.io"]
       resources: ["customresourcedefinitions"]

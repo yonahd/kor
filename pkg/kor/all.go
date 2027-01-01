@@ -158,6 +158,11 @@ func getUnusedVolumeAttachments(clientset kubernetes.Interface, filterOpts *filt
 	return newResourceDiff(kinds.VolumeAttachment, "", diff, err)
 }
 
+func getUnusedRuntimeClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ResourceDiff {
+	diff, err := processRuntimeClasses(clientset, filterOpts)
+	return newResourceDiff(kinds.RuntimeClass, "", diff, err)
+}
+
 func getUnusedPriorityClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ResourceDiff {
 	diff, err := processPriorityClasses(clientset, filterOpts)
 	return newResourceDiff(kinds.PriorityClass, "", diff, err)
@@ -295,6 +300,7 @@ func GetUnusedAllNonNamespaced(filterOpts *filters.Options, clientset kubernetes
 		func() ResourceDiff { return getUnusedStorageClasses(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedVolumeAttachments(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedPriorityClasses(clientset, filterOpts) },
+		func() ResourceDiff { return getUnusedRuntimeClasses(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedNodes(clientset, filterOpts, collectOpts) },
 	}, utils.MaxParallelWorkers(), resourceDiffJobPanicHandler)
 	if opts.DeleteFlag {

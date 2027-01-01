@@ -12,6 +12,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	nodev1 "k8s.io/api/node/v1"
 	policyv1 "k8s.io/api/policy/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
@@ -96,6 +97,9 @@ func DeleteResourceCmd(ctx context.Context) map[kinds.Kind]func(clientset kubern
 		kinds.PriorityClass: func(clientset kubernetes.Interface, namespace, name string) error {
 			return clientset.SchedulingV1().PriorityClasses().Delete(ctx, name, metav1.DeleteOptions{})
 		},
+		kinds.RuntimeClass: func(clientset kubernetes.Interface, namespace, name string) error {
+			return clientset.NodeV1().RuntimeClasses().Delete(ctx, name, metav1.DeleteOptions{})
+		},
 	}
 
 	return deleteResourceApiMap
@@ -171,6 +175,8 @@ func updateResource(ctx context.Context, clientset kubernetes.Interface, namespa
 		return clientset.StorageV1().VolumeAttachments().Update(ctx, resource.(*storagev1.VolumeAttachment), metav1.UpdateOptions{})
 	case kinds.PriorityClass:
 		return clientset.SchedulingV1().PriorityClasses().Update(ctx, resource.(*schedulingv1.PriorityClass), metav1.UpdateOptions{})
+	case kinds.RuntimeClass:
+		return clientset.NodeV1().RuntimeClasses().Update(ctx, resource.(*nodev1.RuntimeClass), metav1.UpdateOptions{})
 	}
 	return nil, fmt.Errorf("resource type '%s' is not supported", kind.DisplayName())
 }
@@ -223,6 +229,8 @@ func getResource(ctx context.Context, clientset kubernetes.Interface, namespace 
 		return clientset.StorageV1().VolumeAttachments().Get(ctx, resourceName, metav1.GetOptions{})
 	case kinds.PriorityClass:
 		return clientset.SchedulingV1().PriorityClasses().Get(ctx, resourceName, metav1.GetOptions{})
+	case kinds.RuntimeClass:
+		return clientset.NodeV1().RuntimeClasses().Get(ctx, resourceName, metav1.GetOptions{})
 	}
 	return nil, fmt.Errorf("resource type '%s' is not supported", kind.DisplayName())
 }
