@@ -2,13 +2,17 @@ package kor
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 	clienttesting "k8s.io/client-go/testing"
@@ -17,12 +21,12 @@ import (
 	"github.com/yonahd/kor/pkg/filters"
 )
 
-// createTestCronJobReferences creates a CronJob without any Pods, and for each kind of resource
-// that a Pod template can refer to by name one that the CronJob uses and one that nothing uses.
-func createTestCronJobReferences(t *testing.T) *fake.Clientset {
+// createTestWorkloadReferences creates a workload without any Pods, and for each kind of resource
+// that a Pod template can refer to by name one that the workload uses and one that nothing uses.
+func createTestWorkloadReferences(t *testing.T, workload func(corev1.PodSpec) runtime.Object) *fake.Clientset {
 	t.Helper()
 
-	cronJob := CreateTestCronJob(testNamespace, "backup", corev1.PodSpec{
+	podSpec := corev1.PodSpec{
 		ServiceAccountName: "used-sa",
 		PriorityClassName:  "used-pc",
 		InitContainers: []corev1.Container{{
@@ -44,11 +48,11 @@ func createTestCronJobReferences(t *testing.T) *fake.Clientset {
 			{Name: "key", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "used-volume-secret"}}},
 			*CreateTestVolume("data", "used-pvc"),
 		},
-	})
+	}
 
 	objects := []runtime.Object{
 		&corev1.Namespace{ObjectMeta: v1.ObjectMeta{Name: testNamespace}},
-		cronJob,
+		workload(podSpec),
 		CreateTestServiceAccount(testNamespace, "used-sa", AppLabels),
 		CreateTestServiceAccount(testNamespace, "unused-sa", AppLabels),
 		CreateTestPriorityClass("used-pc", 1000),
@@ -65,8 +69,37 @@ func createTestCronJobReferences(t *testing.T) *fake.Clientset {
 	return fake.NewClientset(objects...)
 }
 
-func TestResourcesOfCronJobsWithoutPodsAreUsed(t *testing.T) {
-	tests := []struct {
+func TestResourcesOfWorkloadsWithoutPodsAreUsed(t *testing.T) {
+	workloads := []struct {
+		name  string
+		build func(corev1.PodSpec) runtime.Object
+	}{
+		{"Deployment", func(spec corev1.PodSpec) runtime.Object {
+			deployment := CreateTestDeployment(testNamespace, "app", 0, AppLabels)
+			deployment.Spec.Template.Spec = spec
+			return deployment
+		}},
+		{"StatefulSet", func(spec corev1.PodSpec) runtime.Object {
+			statefulSet := CreateTestStatefulSet(testNamespace, "db", 0, AppLabels)
+			statefulSet.Spec.Template.Spec = spec
+			return statefulSet
+		}},
+		{"DaemonSet", func(spec corev1.PodSpec) runtime.Object {
+			daemonSet := CreateTestDaemonSet(testNamespace, "agent", AppLabels, &appsv1.DaemonSetStatus{})
+			daemonSet.Spec.Template.Spec = spec
+			return daemonSet
+		}},
+		{"Job", func(spec corev1.PodSpec) runtime.Object {
+			job := CreateTestJob(testNamespace, "migrate", &batchv1.JobStatus{}, AppLabels)
+			job.Spec.Template.Spec = spec
+			return job
+		}},
+		{"CronJob", func(spec corev1.PodSpec) runtime.Object {
+			return CreateTestCronJob(testNamespace, "backup", spec)
+		}},
+	}
+
+	resources := []struct {
 		name     string
 		find     func(kubernetes.Interface) ([]ResourceInfo, error)
 		expected string
@@ -88,9 +121,142 @@ func TestResourcesOfCronJobsWithoutPodsAreUsed(t *testing.T) {
 		}, "unused-pc"},
 	}
 
+	for _, workload := range workloads {
+		t.Run(workload.name, func(t *testing.T) {
+			for _, resource := range resources {
+				t.Run(resource.name, func(t *testing.T) {
+					unused, err := resource.find(createTestWorkloadReferences(t, workload.build))
+					if err != nil {
+						t.Fatalf("Expected no error, got %v", err)
+					}
+					if len(unused) != 1 || unused[0].Name != resource.expected {
+						t.Errorf("Expected only %q to be unused, got %v", resource.expected, unused)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestListPodsAndTemplatePodsAccessErrors(t *testing.T) {
+	newClientset := func() *fake.Clientset {
+		deployment := CreateTestDeployment(testNamespace, "app", 0, AppLabels)
+		deployment.Spec.Template.Spec = corev1.PodSpec{ServiceAccountName: "deployment-sa"}
+
+		statefulSet := CreateTestStatefulSet(testNamespace, "db", 0, AppLabels)
+		statefulSet.Spec.Template.Spec = corev1.PodSpec{ServiceAccountName: "statefulset-sa"}
+
+		daemonSet := CreateTestDaemonSet(testNamespace, "agent", AppLabels, &appsv1.DaemonSetStatus{})
+		daemonSet.Spec.Template.Spec = corev1.PodSpec{ServiceAccountName: "daemonset-sa"}
+
+		job := CreateTestJob(testNamespace, "migrate", &batchv1.JobStatus{}, AppLabels)
+		job.Spec.Template.Spec = corev1.PodSpec{ServiceAccountName: "job-sa"}
+
+		return fake.NewClientset(
+			CreateTestPod(testNamespace, "test-pod", "pod-sa", nil, AppLabels),
+			deployment,
+			statefulSet,
+			daemonSet,
+			job,
+			CreateTestCronJob(testNamespace, "backup", corev1.PodSpec{ServiceAccountName: "cronjob-sa"}),
+		)
+	}
+
+	allServiceAccounts := []string{"pod-sa", "deployment-sa", "statefulset-sa", "daemonset-sa", "job-sa", "cronjob-sa"}
+
+	tests := []struct {
+		resource              string
+		groupResource         schema.GroupResource
+		skippedServiceAccount string
+		errPrefix             string
+	}{
+		{"deployments", appsv1.Resource("deployments"), "deployment-sa", "failed to list Deployments:"},
+		{"statefulsets", appsv1.Resource("statefulsets"), "statefulset-sa", "failed to list StatefulSets:"},
+		{"daemonsets", appsv1.Resource("daemonsets"), "daemonset-sa", "failed to list DaemonSets:"},
+		{"jobs", batchv1.Resource("jobs"), "job-sa", "failed to list Jobs:"},
+		{"cronjobs", batchv1.Resource("cronjobs"), "cronjob-sa", "failed to list CronJobs:"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.resource, func(t *testing.T) {
+			clientset := newClientset()
+			forbidden := true
+			clientset.PrependReactor("list", tt.resource, func(clienttesting.Action) (bool, runtime.Object, error) {
+				if forbidden {
+					return true, nil, apierrors.NewForbidden(tt.groupResource, "", nil)
+				}
+				return true, nil, apierrors.NewInternalError(context.DeadlineExceeded)
+			})
+
+			pods, err := listPodsAndTemplatePods(context.Background(), clientset, testNamespace)
+			if err != nil {
+				t.Fatalf("Expected no error when %s is forbidden, got %v", tt.resource, err)
+			}
+
+			var gotServiceAccounts []string
+			for _, pod := range pods {
+				gotServiceAccounts = append(gotServiceAccounts, pod.Spec.ServiceAccountName)
+			}
+			wantServiceAccounts := slices.DeleteFunc(slices.Clone(allServiceAccounts), func(name string) bool {
+				return name == tt.skippedServiceAccount
+			})
+			if !slices.Equal(gotServiceAccounts, wantServiceAccounts) {
+				t.Errorf("Expected ServiceAccounts %v, got %v", wantServiceAccounts, gotServiceAccounts)
+			}
+
+			forbidden = false
+			_, err = listPodsAndTemplatePods(context.Background(), clientset, testNamespace)
+			if err == nil {
+				t.Fatalf("Expected error when listing %s fails", tt.resource)
+			}
+			if !strings.HasPrefix(err.Error(), tt.errPrefix) {
+				t.Errorf("Expected error starting with %q, got %q", tt.errPrefix, err.Error())
+			}
+			if !apierrors.IsInternalError(err) {
+				t.Errorf("Expected wrapped internal error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestStatefulSetVolumeClaimTemplatesOverridePodVolumes(t *testing.T) {
+	statefulSet := createTestStatefulSetWithClaims(testNamespace, "db", 0, "data", "config", "secret")
+	statefulSet.Spec.Template.Spec.Volumes = []corev1.Volume{
+		*CreateTestVolume("data", "legacy-data"),
+		{Name: "config", VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{LocalObjectReference: corev1.LocalObjectReference{Name: "overridden-cm"}}}},
+		{Name: "secret", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "overridden-secret"}}},
+		*CreateTestVolume("shared", "shared-pvc"),
+	}
+
+	clientset := fake.NewClientset(
+		&corev1.Namespace{ObjectMeta: v1.ObjectMeta{Name: testNamespace}},
+		statefulSet,
+		CreateTestPVC(testNamespace, "legacy-data", AppLabels, ""),
+		CreateTestPVC(testNamespace, "data-db-0", AppLabels, ""),
+		CreateTestPVC(testNamespace, "shared-pvc", AppLabels, ""),
+		CreateTestConfigMap(testNamespace, "overridden-cm", AppLabels),
+		CreateTestSecret(testNamespace, "overridden-secret", AppLabels),
+	)
+
+	tests := []struct {
+		name     string
+		find     func(kubernetes.Interface) ([]ResourceInfo, error)
+		expected string
+	}{
+		{"PVC", func(c kubernetes.Interface) ([]ResourceInfo, error) {
+			return processNamespacePVCs(c, testNamespace, &filters.Options{}, common.Opts{})
+		}, "legacy-data"},
+		{"ConfigMap", func(c kubernetes.Interface) ([]ResourceInfo, error) {
+			return processNamespaceConfigMaps(c, testNamespace, &filters.Options{}, common.Opts{})
+		}, "overridden-cm"},
+		{"Secret", func(c kubernetes.Interface) ([]ResourceInfo, error) {
+			return processNamespaceSecret(c, testNamespace, nil, &filters.Options{}, common.Opts{})
+		}, "overridden-secret"},
+	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			unused, err := tt.find(createTestCronJobReferences(t))
+			unused, err := tt.find(clientset)
 			if err != nil {
 				t.Fatalf("Expected no error, got %v", err)
 			}
@@ -98,32 +264,5 @@ func TestResourcesOfCronJobsWithoutPodsAreUsed(t *testing.T) {
 				t.Errorf("Expected only %q to be unused, got %v", tt.expected, unused)
 			}
 		})
-	}
-}
-
-func TestListPodsAndCronJobPodsWithoutAccessToCronJobs(t *testing.T) {
-	clientset := fake.NewClientset(
-		CreateTestPod(testNamespace, "test-pod", "test-sa", nil, AppLabels),
-		CreateTestCronJob(testNamespace, "backup", corev1.PodSpec{ServiceAccountName: "used-sa"}),
-	)
-	forbidden := true
-	clientset.PrependReactor("list", "cronjobs", func(clienttesting.Action) (bool, runtime.Object, error) {
-		if forbidden {
-			return true, nil, apierrors.NewForbidden(batchv1.Resource("cronjobs"), "", nil)
-		}
-		return true, nil, apierrors.NewInternalError(context.DeadlineExceeded)
-	})
-
-	pods, err := listPodsAndCronJobPods(context.Background(), clientset, testNamespace)
-	if err != nil {
-		t.Fatalf("Expected no error without access to CronJobs, got %v", err)
-	}
-	if len(pods) != 1 || pods[0].Name != "test-pod" {
-		t.Errorf("Expected only the Pod, got %v", pods)
-	}
-
-	forbidden = false
-	if _, err := listPodsAndCronJobPods(context.Background(), clientset, testNamespace); err == nil {
-		t.Error("Expected other errors to be returned")
 	}
 }

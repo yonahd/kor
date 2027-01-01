@@ -9,6 +9,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
@@ -95,7 +96,7 @@ func TestRetrieveUsedPVCs(t *testing.T) {
 }
 
 func TestProcessNamespacePVCsListError(t *testing.T) {
-	for _, resource := range []string{"pods", "cronjobs"} {
+	for _, resource := range []string{"pods", "deployments", "statefulsets", "daemonsets", "jobs", "cronjobs"} {
 		t.Run(resource, func(t *testing.T) {
 			clientset := createTestPVCs(t)
 			clientset.PrependReactor("list", resource, func(clienttesting.Action) (bool, runtime.Object, error) {
@@ -105,6 +106,110 @@ func TestProcessNamespacePVCsListError(t *testing.T) {
 			unusedPVCs, err := processNamespacePVCs(clientset, testNamespace, &filters.Options{}, common.Opts{})
 			if err == nil {
 				t.Errorf("Expected an error, got unused PVCs %v", unusedPVCs)
+			}
+		})
+	}
+}
+
+func createTestStatefulSetWithClaims(namespace, name string, replicas int32, claimNames ...string) *appsv1.StatefulSet {
+	statefulSet := CreateTestStatefulSet(namespace, name, replicas, AppLabels)
+	for _, claimName := range claimNames {
+		statefulSet.Spec.VolumeClaimTemplates = append(statefulSet.Spec.VolumeClaimTemplates, corev1.PersistentVolumeClaim{
+			ObjectMeta: v1.ObjectMeta{Name: claimName},
+		})
+	}
+	return statefulSet
+}
+
+func TestProcessNamespacePVCsStatefulSetClaims(t *testing.T) {
+	tests := []struct {
+		name     string
+		objects  []runtime.Object
+		prepare  func(*testing.T, *fake.Clientset)
+		expected []ResourceInfo
+	}{
+		{
+			name: "zero replicas and unmatched names",
+			objects: []runtime.Object{
+				createTestStatefulSetWithClaims(testNamespace, "db", 0, "data"),
+				CreateTestPVC(testNamespace, "data-db-0", AppLabels, ""),
+				CreateTestPVC(testNamespace, "data-db-10", AppLabels, ""),
+				CreateTestPVC(testNamespace, "data-db-x", AppLabels, ""),
+				CreateTestPVC(testNamespace, "data-db-0-old", AppLabels, ""),
+				CreateTestPVC(testNamespace, "data-db-", AppLabels, ""),
+				CreateTestPVC(testNamespace, "data-db-01", AppLabels, ""),
+				CreateTestPVC(testNamespace, "data-other-0", AppLabels, ""),
+				CreateTestPVC(testNamespace, "data-db-2", UnusedLabels, ""),
+			},
+			expected: []ResourceInfo{
+				{Name: "data-db-", Reason: "PVC is not in use"},
+				{Name: "data-db-0-old", Reason: "PVC is not in use"},
+				{Name: "data-db-01", Reason: "PVC is not in use"},
+				{Name: "data-db-x", Reason: "PVC is not in use"},
+				{Name: "data-other-0", Reason: "PVC is not in use"},
+				{Name: "data-db-2", Reason: unusedLabelReason},
+			},
+		},
+		{
+			name: "after StatefulSet is deleted",
+			objects: []runtime.Object{
+				createTestStatefulSetWithClaims(testNamespace, "db", 0, "data"),
+				CreateTestPVC(testNamespace, "data-db-0", AppLabels, ""),
+			},
+			prepare: func(t *testing.T, c *fake.Clientset) {
+				if err := c.AppsV1().StatefulSets(testNamespace).Delete(context.Background(), "db", v1.DeleteOptions{}); err != nil {
+					t.Fatalf("Error deleting StatefulSet: %v", err)
+				}
+			},
+			expected: []ResourceInfo{
+				{Name: "data-db-0", Reason: "PVC is not in use"},
+			},
+		},
+		{
+			name: "StatefulSet in another namespace",
+			objects: []runtime.Object{
+				createTestStatefulSetWithClaims("other-namespace", "db", 0, "data"),
+				CreateTestPVC(testNamespace, "data-db-0", AppLabels, ""),
+			},
+			expected: []ResourceInfo{
+				{Name: "data-db-0", Reason: "PVC is not in use"},
+			},
+		},
+		{
+			name: "without access to StatefulSets",
+			objects: []runtime.Object{
+				createTestStatefulSetWithClaims(testNamespace, "db", 0, "data"),
+				CreateTestPod(testNamespace, "app-pod", "default", []corev1.Volume{*CreateTestVolume("vol", "pod-pvc")}, AppLabels),
+				CreateTestPVC(testNamespace, "data-db-0", AppLabels, ""),
+				CreateTestPVC(testNamespace, "pod-pvc", AppLabels, ""),
+			},
+			prepare: func(_ *testing.T, c *fake.Clientset) {
+				c.PrependReactor("list", "statefulsets", func(clienttesting.Action) (bool, runtime.Object, error) {
+					return true, nil, apierrors.NewForbidden(appsv1.Resource("statefulsets"), "", nil)
+				})
+			},
+			expected: []ResourceInfo{
+				{Name: "data-db-0", Reason: "PVC is not in use"},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			objects := append([]runtime.Object{
+				&corev1.Namespace{ObjectMeta: v1.ObjectMeta{Name: testNamespace}},
+			}, tt.objects...)
+			clientset := fake.NewClientset(objects...)
+			if tt.prepare != nil {
+				tt.prepare(t, clientset)
+			}
+
+			unused, err := processNamespacePVCs(clientset, testNamespace, &filters.Options{}, common.Opts{})
+			if err != nil {
+				t.Fatalf("Expected no error, got %v", err)
+			}
+			if !reflect.DeepEqual(unused, tt.expected) {
+				t.Errorf("Expected unused PVCs %v, got %v", tt.expected, unused)
 			}
 		})
 	}

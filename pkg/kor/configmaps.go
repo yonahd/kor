@@ -22,7 +22,7 @@ func retrieveUsedConfigMaps(ctx context.Context, clientset kubernetes.Interface,
 	var envFromConfigMaps []string
 	var envFromInitContainerConfigMaps []string
 
-	pods, err := listPodsAndCronJobPods(ctx, clientset, namespace)
+	pods, err := listPodsAndTemplatePods(ctx, clientset, namespace)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
