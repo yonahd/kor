@@ -18,6 +18,8 @@ cronJob:
     - kor
   args:
     - all
+  # -- kor flags by name, without the leading `--`, e.g. `include-namespaces: [ns1, ns2]`
+  flags: {}
   # -- Set true/false to explicitly return namespaced/non-namespaced resources
   namespaced: null
   slackWebhookUrl: ""
@@ -41,6 +43,8 @@ prometheusExporter:
     - kor
   args:
     - exporter
+  # -- kor flags by name, without the leading `--`, e.g. `include-namespaces: [ns1, ns2]`
+  flags: {}
   # -- Set true/false to explicitly return namespaced/non-namespaced resources
   namespaced: null
   deployment:

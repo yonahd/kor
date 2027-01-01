@@ -1,2 +1,12 @@
 cronJob:
   enabled: true
+  args:
+    - all
+  flags:
+    cluster-name: ci-cluster
+    include-namespaces:
+      - default
+    output: json
+    show-reason: true
+prometheusExporter:
+  enabled: false

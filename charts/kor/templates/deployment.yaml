@@ -39,6 +39,9 @@ spec:
             {{- toYaml .Values.prometheusExporter.command | nindent 12 }}
           args:
             {{- toYaml .Values.prometheusExporter.args | nindent 12 }}
+            {{- range $name, $value := .Values.prometheusExporter.flags }}
+            - {{ printf "--%s=%s" $name (join "," $value) | quote }}
+            {{- end }}
           {{- /* Only passed when changed, so that the defaults keep working with images that lack these flags */}}
           {{- if ne (include "kor.exporterPort" .) "8080" }}
             - --port={{ include "kor.exporterPort" . }}

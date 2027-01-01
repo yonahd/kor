@@ -39,6 +39,9 @@ spec:
                 {{- toYaml .Values.cronJob.command | nindent 16 }}
               args:
                 {{- toYaml .Values.cronJob.args | nindent 16 }}
+                {{- range $name, $value := .Values.cronJob.flags }}
+                - {{ printf "--%s=%s" $name (join "," $value) | quote }}
+                {{- end }}
               {{- if ne .Values.cronJob.namespaced nil }}
                 - --namespaced={{ .Values.cronJob.namespaced }}
               {{- end}}

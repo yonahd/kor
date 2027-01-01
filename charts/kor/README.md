@@ -1,6 +1,6 @@
 # kor
 
-![Version: 0.3.7](https://img.shields.io/badge/Version-0.3.7-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.8.3](https://img.shields.io/badge/AppVersion-0.8.3-informational?style=flat-square)
+![Version: 0.3.8](https://img.shields.io/badge/Version-0.3.8-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.8.3](https://img.shields.io/badge/AppVersion-0.8.3-informational?style=flat-square)
 
 A Kubernetes Helm Chart to discover orphaned resources using kor
 
@@ -19,6 +19,7 @@ A Kubernetes Helm Chart to discover orphaned resources using kor
 | cronJob.command[0] | string | `"kor"` |  |
 | cronJob.enabled | bool | `false` |  |
 | cronJob.failedJobsHistoryLimit | int | `2` |  |
+| cronJob.flags | object | `{}` | kor flags by name, without the leading `--`, e.g. `include-namespaces: [ns1, ns2]` |
 | cronJob.image.repository | string | `"yonahdissen/kor"` |  |
 | cronJob.image.tag | string | `"latest"` |  |
 | cronJob.imagePullPolicy | string | `"Always"` |  |
@@ -54,6 +55,7 @@ A Kubernetes Helm Chart to discover orphaned resources using kor
 | prometheusExporter.deployment.tolerations | list | `[]` |  |
 | prometheusExporter.enabled | bool | `true` |  |
 | prometheusExporter.exporterInterval | string | `""` |  |
+| prometheusExporter.flags | object | `{}` | kor flags by name, without the leading `--`, e.g. `include-namespaces: [ns1, ns2]` |
 | prometheusExporter.name | string | `"kor-exporter"` |  |
 | prometheusExporter.namespaced | string | `nil` | Set true/false to explicitly return namespaced/non-namespaced resources |
 | prometheusExporter.service.annotations | object | `{}` |  |
