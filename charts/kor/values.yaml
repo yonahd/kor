@@ -125,7 +125,7 @@ rbac:
       resources: ["deployments", "statefulsets", "replicasets", "daemonsets"]
 
     - apiGroups: ["networking.k8s.io"]
-      resources: ["ingresses", "networkpolicies"]
+      resources: ["ingresses", "ingressclasses", "networkpolicies"]
 
     - apiGroups: ["rbac.authorization.k8s.io"]
       resources: ["roles", "rolebindings", "clusterroles", "clusterrolebindings"]

@@ -313,6 +313,17 @@ func CreateTestPV(name, phase string, labels map[string]string, storageClass str
 	}
 }
 
+func CreateTestIngressClass(name, controller string) *networkingv1.IngressClass {
+	return &networkingv1.IngressClass{
+		ObjectMeta: v1.ObjectMeta{
+			Name: name,
+		},
+		Spec: networkingv1.IngressClassSpec{
+			Controller: controller,
+		},
+	}
+}
+
 func CreateTestStorageClass(name, provisioner string) *storagev1.StorageClass {
 	return &storagev1.StorageClass{
 		ObjectMeta: v1.ObjectMeta{

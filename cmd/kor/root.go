@@ -84,6 +84,7 @@ func New(cfg *Config) *cobra.Command {
 		NewExporterCmd(cfg),
 		NewHPACmd(cfg),
 		NewIngressCmd(cfg),
+		NewIngressClassCmd(cfg),
 		NewJobCmd(cfg),
 		NewNetworkPolicyCmd(cfg),
 		NewNodeCmd(cfg),

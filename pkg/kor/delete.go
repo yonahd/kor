@@ -84,6 +84,9 @@ func DeleteResourceCmd(ctx context.Context) map[kinds.Kind]func(clientset kubern
 		kinds.StorageClass: func(clientset kubernetes.Interface, namespace, name string) error {
 			return clientset.StorageV1().StorageClasses().Delete(ctx, name, metav1.DeleteOptions{})
 		},
+		kinds.IngressClass: func(clientset kubernetes.Interface, namespace, name string) error {
+			return clientset.NetworkingV1().IngressClasses().Delete(ctx, name, metav1.DeleteOptions{})
+		},
 		kinds.NetworkPolicy: func(clientset kubernetes.Interface, namespace, name string) error {
 			return clientset.NetworkingV1().NetworkPolicies(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 		},
@@ -163,6 +166,8 @@ func updateResource(ctx context.Context, clientset kubernetes.Interface, namespa
 		return clientset.AppsV1().DaemonSets(namespace).Update(ctx, resource.(*appsv1.DaemonSet), metav1.UpdateOptions{})
 	case kinds.StorageClass:
 		return clientset.StorageV1().StorageClasses().Update(ctx, resource.(*storagev1.StorageClass), metav1.UpdateOptions{})
+	case kinds.IngressClass:
+		return clientset.NetworkingV1().IngressClasses().Update(ctx, resource.(*networkingv1.IngressClass), metav1.UpdateOptions{})
 	case kinds.NetworkPolicy:
 		return clientset.NetworkingV1().NetworkPolicies(namespace).Update(ctx, resource.(*networkingv1.NetworkPolicy), metav1.UpdateOptions{})
 	case kinds.RoleBinding:
@@ -215,6 +220,8 @@ func getResource(ctx context.Context, clientset kubernetes.Interface, namespace 
 		return clientset.AppsV1().DaemonSets(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case kinds.StorageClass:
 		return clientset.StorageV1().StorageClasses().Get(ctx, resourceName, metav1.GetOptions{})
+	case kinds.IngressClass:
+		return clientset.NetworkingV1().IngressClasses().Get(ctx, resourceName, metav1.GetOptions{})
 	case kinds.NetworkPolicy:
 		return clientset.NetworkingV1().NetworkPolicies(namespace).Get(ctx, resourceName, metav1.GetOptions{})
 	case kinds.RoleBinding:

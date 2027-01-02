@@ -17,6 +17,7 @@ func TestNames(t *testing.T) {
 	}{
 		{ConfigMap, "ConfigMaps", "ConfigMap", "ConfigMaps", "ConfigMap", "configmap", []string{"cm", "configmaps"}},
 		{Ingress, "Ingresses", "Ingress", "Ingresses", "Ingress", "ingress", []string{"ing", "ingresses"}},
+		{IngressClass, "IngressClasses", "IngressClass", "IngressClasses", "IngressClass", "ingressclass", []string{"ingressclasses"}},
 		{NetworkPolicy, "NetworkPolicies", "NetworkPolicy", "NetworkPolicies", "NetworkPolicy", "networkpolicy", []string{"netpol", "networkpolicies"}},
 		{StorageClass, "StorageClasses", "StorageClass", "StorageClasses", "StorageClass", "storageclass", []string{"sc", "storageclasses"}},
 		{Role, "Roles", "Role", "Roles", "Role", "role", []string{"roles"}},

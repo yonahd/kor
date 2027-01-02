@@ -153,6 +153,10 @@ func getUnusedStorageClasses(clientset kubernetes.Interface, filterOpts *filters
 	diff, err := processStorageClasses(clientset, filterOpts)
 	return newResourceDiff(kinds.StorageClass, "", diff, err)
 }
+func getUnusedIngressClasses(clientset kubernetes.Interface, filterOpts *filters.Options) ResourceDiff {
+	diff, err := processIngressClasses(clientset, filterOpts)
+	return newResourceDiff(kinds.IngressClass, "", diff, err)
+}
 func getUnusedVolumeAttachments(clientset kubernetes.Interface, filterOpts *filters.Options) ResourceDiff {
 	diff, err := processVolumeAttachments(clientset, filterOpts)
 	return newResourceDiff(kinds.VolumeAttachment, "", diff, err)
@@ -293,6 +297,7 @@ func GetUnusedAllNonNamespaced(filterOpts *filters.Options, clientset kubernetes
 		func() ResourceDiff { return getUnusedClusterRoles(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedClusterRoleBindings(clientset, filterOpts, collectOpts) },
 		func() ResourceDiff { return getUnusedStorageClasses(clientset, filterOpts) },
+		func() ResourceDiff { return getUnusedIngressClasses(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedVolumeAttachments(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedPriorityClasses(clientset, filterOpts) },
 		func() ResourceDiff { return getUnusedNodes(clientset, filterOpts, collectOpts) },
